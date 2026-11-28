@@ -213,6 +213,11 @@ public final class Workspace {
     private int insetRight;
     private int insetBottom;     // barras do sistema (sem o teclado)
     private int insetBottomIme;  // barras do sistema + teclado
+    private int reportedImeBottom;
+    private final android.graphics.Rect visibleWindow = new android.graphics.Rect();
+    private final int[] rootScreenLocation = new int[2];
+    private final android.view.ViewTreeObserver.OnGlobalLayoutListener imeLayoutListener =
+        this::refreshImeOcclusion;
 
     private Workspace(Activity activity, RelativeLayout root, File gamesDir) {
         this.activity = activity;
@@ -319,6 +324,9 @@ public final class Workspace {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity) {
             workspace.disposed = true;
+            if (workspace.root.getViewTreeObserver().isAlive()) {
+                workspace.root.getViewTreeObserver().removeOnGlobalLayoutListener(workspace.imeLayoutListener);
+            }
             workspace.deleteRuntimeProject();
             currentInstance = null;
         }
@@ -494,7 +502,7 @@ public final class Workspace {
 
             @Override
             public void onFilesRequested() {
-                if (root.getHeight() <= root.getWidth()) return;
+                if (!isVerticalEditor()) return;
                 setDrawerOpen(!fileDrawerOpen);
             }
 
@@ -520,16 +528,29 @@ public final class Workspace {
         root.addView(panel);
         buildSplitDivider();
 
-        // Acompanha as barras do sistema (relogio no topo, gestos embaixo).
+        // Keep the editor footer above the IME, independently of system bars.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
-            insetLeft = insets.getSystemWindowInsetLeft();
-            insetTop = insets.getSystemWindowInsetTop();
-            insetRight = insets.getSystemWindowInsetRight();
-            insetBottom = insets.getStableInsetBottom();
-            insetBottomIme = insets.getSystemWindowInsetBottom();
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                insetLeft = bars.left;
+                insetTop = bars.top;
+                insetRight = bars.right;
+                insetBottom = bars.bottom;
+                reportedImeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            } else {
+                insetLeft = insets.getSystemWindowInsetLeft();
+                insetTop = insets.getSystemWindowInsetTop();
+                insetRight = insets.getSystemWindowInsetRight();
+                insetBottom = insets.getStableInsetBottom();
+                reportedImeBottom = insets.getSystemWindowInsetBottom();
+            }
+            insetBottomIme = Math.max(insetBottom, reportedImeBottom);
             applyLayout();
             return insets;
         });
+        // Older fullscreen windows may not dispatch an IME inset at all.
+        root.getViewTreeObserver().addOnGlobalLayoutListener(imeLayoutListener);
 
         root.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
             if ((r - l) != (oldR - oldL) || (b - t) != (oldB - oldT)) {
@@ -1518,7 +1539,7 @@ public final class Workspace {
     /** Desloca o painel sem recalcular o layout nem interromper a rolagem. */
     private void updateDrawerProgress(float progress) {
         drawerProgress = clampDrawer(progress);
-        if (root.getHeight() <= root.getWidth()) return;
+        if (!isVerticalEditor()) return;
         int width = currentDrawerWidth();
         boolean visible = drawerProgress > 0.0001f;
         panel.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -1561,7 +1582,7 @@ public final class Workspace {
         Workspace w = currentInstance;
         if (w == null || w.activity != activity || w.disposed
             || w.root.getWidth() <= 0
-            || w.root.getHeight() <= w.root.getWidth()) return 0;
+            || !w.isVerticalEditor()) return 0;
         return w.handleDrawerTouch(event);
     }
 
@@ -1697,7 +1718,7 @@ public final class Workspace {
 
     private boolean canResizePanels() {
         return root.getWidth() > 0 && root.getHeight() > 0
-            && root.getWidth() >= root.getHeight() && availableSplitWidth() > 1
+            && !isVerticalEditor() && availableSplitWidth() > 1
             && splitDivider.getVisibility() == View.VISIBLE;
     }
 
@@ -1731,19 +1752,38 @@ public final class Workspace {
         saveSplitFraction();
     }
 
-    private void applyLayout() {
-        // Antes do primeiro layout, 0x0 nao pode ser interpretado como horizontal:
-        // isso fechava a gaveta restaurada e ocultava momentaneamente o editor.
-        boolean verticalMode;
-        if (root.getWidth() > 0 && root.getHeight() > 0) {
-            verticalMode = root.getHeight() > root.getWidth();
-        } else {
-            String choice = prefs.getString(PREF_WORKSPACE_ORIENTATION, "");
-            verticalMode = "portrait".equals(choice)
-                || (!"landscape".equals(choice)
-                    && activity.getResources().getConfiguration().orientation
-                        == Configuration.ORIENTATION_PORTRAIT);
+    private void refreshImeOcclusion() {
+        if (disposed || root.getHeight() <= 0) return;
+        int next = Math.max(insetBottom, reportedImeBottom);
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            root.getWindowVisibleDisplayFrame(visibleWindow);
+            root.getLocationOnScreen(rootScreenLocation);
+            if (!visibleWindow.isEmpty()) {
+                int covered = Math.max(0,
+                    rootScreenLocation[1] + root.getHeight() - visibleWindow.bottom);
+                // Use actual overlap on old Android, avoiding double subtraction
+                // when adjustResize has already shortened the content view.
+                next = Math.max(insetBottom, covered);
+            }
         }
+        if (next != insetBottomIme) {
+            insetBottomIme = next;
+            applyLayout();
+        }
+    }
+
+    private boolean isVerticalEditor() {
+        // IME resizing can make a portrait content area wider than it is tall.
+        // Use configuration, not the temporary dimensions of the editor.
+        int orientation = activity.getResources().getConfiguration().orientation;
+        if (orientation == Configuration.ORIENTATION_PORTRAIT) return true;
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE) return false;
+        return "portrait".equals(prefs.getString(PREF_WORKSPACE_ORIENTATION, ""));
+    }
+
+    private void applyLayout() {
+        if (disposed) return;
+        boolean verticalMode = isVerticalEditor();
         if (editor != null) {
             // As abas funcionam em ambas as orientacoes do editor Java;
             // o menu hamburguer e exclusivo do vertical.
@@ -1806,7 +1846,7 @@ public final class Workspace {
         RelativeLayout.LayoutParams placeholderLp = new RelativeLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         placeholderLp.topMargin = insetTop;
-        placeholderLp.bottomMargin = insetBottom;
+        placeholderLp.bottomMargin = insetBottomIme;
         placeholderLp.leftMargin = insetLeft + (!verticalMode && onLeft ? reserved : 0);
         placeholderLp.rightMargin = insetRight + (!verticalMode && !onLeft ? reserved : 0);
         placeholder.setLayoutParams(placeholderLp);

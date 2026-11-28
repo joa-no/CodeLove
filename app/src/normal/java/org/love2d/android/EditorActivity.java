@@ -33,6 +33,11 @@ public final class EditorActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // The editor owns its insets; the SDL runtime keeps its existing window policy.
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         Workspace.applySavedOrientation(this);
         RelativeLayout root = new RelativeLayout(this);
         root.setFocusableInTouchMode(true);
