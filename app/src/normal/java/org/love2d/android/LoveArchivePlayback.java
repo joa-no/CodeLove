@@ -19,6 +19,7 @@ import java.util.zip.ZipFile;
 /** Runs an existing LOVE archive without extracting it into the workspace. */
 final class LoveArchivePlayback {
     static final String EXTRA_ARCHIVE = "org.love2d.android.RUNTIME_ARCHIVE";
+    static final String EXTRA_EXTERNAL = "org.love2d.android.RUNTIME_EXTERNAL";
     private static final long MAX_BYTES = 512L * 1024L * 1024L;
     private static final long STALE_AGE = 7L * 24L * 60L * 60L * 1000L;
     private static final AtomicBoolean BUSY = new AtomicBoolean();
@@ -138,6 +139,7 @@ final class LoveArchivePlayback {
                         Intent intent = new Intent(host, GameActivity.class);
                         intent.putExtra(Workspace.EXTRA_RUNTIME_ONLY, true);
                         intent.putExtra(EXTRA_ARCHIVE, result.getAbsolutePath());
+                        intent.putExtra(EXTRA_EXTERNAL, external);
                         host.startActivity(intent);
                         if (external) host.finish();
                     } catch (RuntimeException ignored) {

@@ -149,6 +149,8 @@ public final class RuntimeRestartActivity extends Activity {
         String archive = getIntent().getStringExtra(LoveArchivePlayback.EXTRA_ARCHIVE);
         if (archive != null) {
             next.putExtra(LoveArchivePlayback.EXTRA_ARCHIVE, archive);
+            next.putExtra(LoveArchivePlayback.EXTRA_EXTERNAL,
+                getIntent().getBooleanExtra(LoveArchivePlayback.EXTRA_EXTERNAL, false));
         } else {
             next.putExtra(Workspace.EXTRA_RUNTIME_PROJECT,
                 getIntent().getStringExtra(Workspace.EXTRA_RUNTIME_PROJECT));
@@ -168,6 +170,10 @@ public final class RuntimeRestartActivity extends Activity {
     private void fail() {
         if (launched || isFinishing() || isDestroyed()) return;
         Toast.makeText(this, R.string.cl_restart_game_failed, Toast.LENGTH_LONG).show();
+        if (getIntent().getBooleanExtra(LoveArchivePlayback.EXTRA_EXTERNAL, false)) {
+            finish();
+            return;
+        }
         Intent editor = new Intent(this, EditorActivity.class);
         editor.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(editor);

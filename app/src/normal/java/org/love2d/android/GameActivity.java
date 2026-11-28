@@ -62,6 +62,8 @@ public class GameActivity extends SDLActivity {
     private String[] args;
     private boolean isFused;
     private boolean standaloneRuntime;
+    private boolean externalArchiveRuntime;
+    private boolean leavingRuntime;
     private volatile boolean restartingRuntime;
     private final android.os.Binder restartToken = new android.os.Binder() {
         @Override protected boolean onTransact(int code, android.os.Parcel data,
@@ -150,6 +152,9 @@ public class GameActivity extends SDLActivity {
 
         Intent intent = getIntent();
         standaloneRuntime = !exportedGame && intent.getBooleanExtra(Workspace.EXTRA_RUNTIME_ONLY, false);
+        externalArchiveRuntime = standaloneRuntime
+            && intent.getStringExtra(LoveArchivePlayback.EXTRA_ARCHIVE) != null
+            && intent.getBooleanExtra(LoveArchivePlayback.EXTRA_EXTERNAL, false);
         handleIntent(intent, true);
         // Prevent SDL sending filedropped event. Let us do that instead.
         intent.setData(null);
@@ -259,20 +264,31 @@ public class GameActivity extends SDLActivity {
      * Reordena a Activity de desenvolvimento existente antes de encerrar.
      */
     private void returnToEditor() {
-        if (!standaloneRuntime || restartingRuntime) return;
+        if (!standaloneRuntime || restartingRuntime || leavingRuntime || isFinishing() || isDestroyed()) return;
+        leavingRuntime = true;
+        // An archive opened from another app belongs to its launch task.
+        // Finish only the runtime, never inject the editor into that task.
+        // A restored archive that is already the task root also has no editor below.
+        if (externalArchiveRuntime || (stagedLoveArchive != null && isTaskRoot())) {
+            finish();
+            return;
+        }
         // EditorActivity exists only in the normal flavor. Do not reference
         // its class symbol here: GameActivity must compile in embed flavors.
         Intent editorIntent = new Intent();
         editorIntent.setClassName(this, "org.love2d.android.EditorActivity");
         editorIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        startActivity(editorIntent);
-        finish();
+        try {
+            startActivity(editorIntent);
+        } finally {
+            finish();
+        }
     }
 
     /** Restart exactly the current runtime input, not the editor's selected folder. */
     private void restartStandaloneRuntime() {
-        if (!standaloneRuntime || restartingRuntime || isFinishing() || isDestroyed()) return;
+        if (!standaloneRuntime || restartingRuntime || leavingRuntime || isFinishing() || isDestroyed()) return;
         String archive = getIntent().getStringExtra(LoveArchivePlayback.EXTRA_ARCHIVE);
         String project = getIntent().getStringExtra(Workspace.EXTRA_RUNTIME_PROJECT);
         if ((archive == null) == (project == null)) return;
@@ -292,7 +308,10 @@ public class GameActivity extends SDLActivity {
                 ? current : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
         }
         extras.putInt(RuntimeRestartActivity.EXTRA_ORIENTATION, orientation);
-        if (archive != null) extras.putString(LoveArchivePlayback.EXTRA_ARCHIVE, archive);
+        if (archive != null) {
+            extras.putString(LoveArchivePlayback.EXTRA_ARCHIVE, archive);
+            extras.putBoolean(LoveArchivePlayback.EXTRA_EXTERNAL, externalArchiveRuntime || isTaskRoot());
+        }
         else extras.putString(Workspace.EXTRA_RUNTIME_PROJECT, project);
         restart.putExtras(extras);
         try {

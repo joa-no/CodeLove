@@ -46,7 +46,10 @@ public class MainActivity extends Activity {
             }
         }
 
-        startActivity(new Intent(this, EditorActivity.class));
+        // Reuse the existing editor in this task instead of creating a second workspace.
+        Intent editor = new Intent(this, EditorActivity.class);
+        editor.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(editor);
         overridePendingTransition(0, 0);
         finish();
     }
