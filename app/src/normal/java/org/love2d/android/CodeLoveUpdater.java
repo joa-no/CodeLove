@@ -321,7 +321,9 @@ final class CodeLoveUpdater {
     static Release parseRelease(JSONObject json, String installed) throws Exception {
         if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null;
         String tag = json.getString("tag_name");
-        if (!tag.matches("v[0-9]{1,9}\\.[0-9]{1,9}\\.0")) return null;
+        // Public stable releases may include emergency patch versions.
+        // Internal builds remain unpublished; drafts and prereleases are excluded above.
+        if (!tag.matches("v[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}")) return null;
         String version = tag.substring(1);
         if (!isNewer(version, installed)) return null;
         JSONArray assets = json.getJSONArray("assets");
