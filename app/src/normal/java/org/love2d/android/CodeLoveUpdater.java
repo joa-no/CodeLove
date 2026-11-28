@@ -28,7 +28,7 @@ final class CodeLoveUpdater {
     private static final String API = "https://api.github.com/repos/joa-no/CodeLove/releases/latest";
     private static final String DOWNLOAD_ROOT = "https://github.com/joa-no/CodeLove/releases/download/";
     private static final long DAY = 86400000L;
-    private static final long CHECK_INTERVAL = 3600000L;
+    private static final long CHECK_INTERVAL = 5 * 60 * 1000L;
     // A newly installed build must not inherit the previous build's check cooldown.
     private static final String LAST_SUCCESS = "last_success_" + BuildConfig.VERSION_CODE;
     private static final long RETRY = 300000L;
