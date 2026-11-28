@@ -263,7 +263,7 @@
     <string name="cl_update_check">Verificar atualizações</string>
     <string name="cl_update_current">Instalada: %1$s · GitHub Releases</string>
     <string name="cl_update_available">Atualização disponível</string>
-    <string name="cl_update_detail">Instalada: %1$s\nNova versão: %2$s\n\n%3$s</string>
+    <string name="cl_update_detail">Instalada: %1$s\nNova versão: %2$s</string>
     <string name="cl_update_download">Baixar atualização</string>
     <string name="cl_update_skip">Ignorar esta versão</string>
     <string name="cl_update_later">Mais tarde</string>

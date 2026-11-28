@@ -28,6 +28,9 @@ final class CodeLoveUpdater {
     private static final String API = "https://api.github.com/repos/joa-no/CodeLove/releases/latest";
     private static final String DOWNLOAD_ROOT = "https://github.com/joa-no/CodeLove/releases/download/";
     private static final long DAY = 86400000L;
+    private static final long CHECK_INTERVAL = 3600000L;
+    // A newly installed build must not inherit the previous build's check cooldown.
+    private static final String LAST_SUCCESS = "last_success_" + BuildConfig.VERSION_CODE;
     private static final long RETRY = 300000L;
     private static final long MAX_APK = 256L * 1024 * 1024;
     private static final int INSTALL_PERMISSION = 9741;
@@ -61,8 +64,8 @@ final class CodeLoveUpdater {
     void check(boolean manual) {
         if (closed || busy || !Workspace.canPromptForUpdate(activity)) return;
         long now = System.currentTimeMillis();
-        long last = prefs.getLong("last_success", 0);
-        if (!manual && ((now >= last && now - last < DAY)
+        long last = prefs.getLong(LAST_SUCCESS, 0);
+        if (!manual && ((now >= last && now - last < CHECK_INTERVAL)
                 || (now >= lastAttempt && now - lastAttempt < RETRY))) return;
         lastAttempt = now;
         pending = null;
@@ -89,7 +92,7 @@ final class CodeLoveUpdater {
                     if (manual) message(R.string.cl_update_check_failed);
                     return;
                 }
-                prefs.edit().putLong("last_success", System.currentTimeMillis()).apply();
+                prefs.edit().putLong(LAST_SUCCESS, System.currentTimeMillis()).apply();
                 if (result == null) {
                     if (manual) message(R.string.cl_update_latest);
                     return;
@@ -106,8 +109,8 @@ final class CodeLoveUpdater {
         if (closed) return;
         String notes = release.notes.isEmpty() ? activity.getString(R.string.cl_update_no_notes) : release.notes;
         String detail = activity.getString(R.string.cl_update_detail,
-            BuildConfig.VERSION_NAME, release.version, notes);
-        dialog = CodeLoveModal.updateOffer(activity, detail,
+            BuildConfig.VERSION_NAME, release.version);
+        dialog = CodeLoveModal.updateOffer(activity, detail, notes,
             () -> download(release),
             () -> prefs.edit().putString("skipped", release.version).apply());
     }

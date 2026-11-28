@@ -83,22 +83,63 @@ final class CodeLoveModal {
         cancel.setOnClickListener(v -> dialog.dismiss());
     }
 
-    // Keep the update offer, including its actions, scrollable on small screens.
-    static Dialog updateOffer(Activity activity, String detail, Runnable download,
-                              Runnable skip) {
+    // Keep the header and actions visible; only the release notes scroll.
+    static Dialog updateOffer(Activity activity, String detail, String notes,
+                              Runnable download, Runnable skip) {
         if (notReady(activity)) return null;
+        android.graphics.Rect visible = new android.graphics.Rect();
+        activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(visible);
+        android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+        int width = visible.width() > 0 ? visible.width() : metrics.widthPixels;
+        int height = visible.height() > 0 ? visible.height() : metrics.heightPixels;
+        boolean landscape = width > height;
+        int dialogWidth = Math.min(Math.max(dp(activity, 1), width - dp(activity, 24)),
+            dp(activity, landscape ? 640 : 440));
+        int dialogHeight = Math.min(Math.max(dp(activity, 1), height - dp(activity, 24)),
+            dp(activity, 540));
         LinearLayout body = body(activity, activity.getString(R.string.cl_update_available), detail);
+        if (landscape) {
+            body.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+            body.getChildAt(1).setPadding(0, dp(activity, 4), 0, 0);
+        }
+
+        TextView description = text(activity, "", 14, Workspace.COLOR_MUTED);
+        description.setText(ReleaseNotes.format(notes));
+        description.setLineSpacing(dp(activity, 2), 1f);
+        description.setPadding(0, 0, dp(activity, 8), dp(activity, 4));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.setFillViewport(false);
+        scroll.addView(description, new android.widget.ScrollView.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams notesParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        notesParams.topMargin = dp(activity, 10);
+        notesParams.bottomMargin = dp(activity, 8);
+        body.addView(scroll, notesParams);
+
         TextView first = button(activity, activity.getString(R.string.cl_update_download), true);
         TextView second = button(activity, activity.getString(R.string.cl_update_skip), false);
         TextView later = button(activity, activity.getString(R.string.cl_update_later), false);
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        int index = 0;
         for (TextView view : new TextView[]{first, second, later}) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 46));
-            params.topMargin = dp(activity, 10);
-            body.addView(view, params);
+            view.setPadding(dp(activity, 4), 0, dp(activity, 4), 0);
+            view.setTextSize(landscape ? 13 : 15);
+            LinearLayout.LayoutParams params = landscape
+                ? new LinearLayout.LayoutParams(0, dp(activity, 48), 1f)
+                : new LinearLayout.LayoutParams(-1, dp(activity, 44));
+            if (index++ > 0) {
+                if (landscape) params.leftMargin = dp(activity, 6);
+                else params.topMargin = dp(activity, 6);
+            }
+            actions.addView(view, params);
         }
-        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
-        scroll.addView(body, new android.widget.ScrollView.LayoutParams(-1, -2));
-        Dialog dialog = show(activity, scroll);
+        body.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        Dialog dialog = show(activity, body);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setGravity(Gravity.CENTER);
+            window.setLayout(dialogWidth, dialogHeight);
+        }
         first.setOnClickListener(v -> { dialog.dismiss(); download.run(); });
         second.setOnClickListener(v -> { dialog.dismiss(); skip.run(); });
         later.setOnClickListener(v -> dialog.dismiss());
