@@ -54,6 +54,7 @@ The entire Kotlin and NDK notice inventories do not imply that every listed comp
 | [Game signing key tests #5](https://github.com/joa-no/CodeLove/actions/runs/45642338584) | Signing identity and backup/restore |
 | [Offline APK prototype #20](https://github.com/joa-no/CodeLove/actions/runs/45642338945) | APK assembly and validation |
 | [Build #563](https://github.com/joa-no/CodeLove/actions/runs/45665178367) | Official APK signature, packaged notices, editor/runtime separation, archive-only rebuild and modified LGPL libraries |
+| [Build #580](https://github.com/joa-no/CodeLove/actions/runs/46121960707) | Internal 1.0.11: signed APK verification, notices, editor/runtime separation, archive-only rebuild and modified LGPL libraries; not an official release |
 
 The separately identified modified-library test APK was tested on Android. The exported StarGuard test APK contained the OpenAL marker across all three ABIs, no Sora classes or marker, and the applicable runtime notices. It was not an official release.
 

@@ -12,7 +12,7 @@ A native Lua and LÖVE development environment for Android.
   <img src="https://img.shields.io/badge/Android-6.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=242436" alt="Android 6.0+" />
   <img src="https://img.shields.io/badge/Lua-A78BFA?style=for-the-badge&logo=lua&logoColor=white" alt="Lua" />
   <img src="https://img.shields.io/badge/L%C3%96VE-242436?style=for-the-badge" alt="LÖVE" />
-  <img src="https://img.shields.io/badge/version-1.0.0-A78BFA?style=for-the-badge&labelColor=242436" alt="Version 1.0.0" />
+  <img src="https://img.shields.io/badge/version-1.1.0-A78BFA?style=for-the-badge&labelColor=242436" alt="Version 1.1.0" />
 </p>
 
 [Downloads](https://github.com/joa-no/CodeLove/releases) · [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Build from source](#build-from-source) · [Licenses](#licenses--credits)
@@ -51,7 +51,10 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 - Lua and LÖVE syntax highlighting, autocomplete, parameter hints, auto-pairs, indentation and line numbers.
 - File tabs, explicit saving and direct project-folder access through Android's Storage Access Framework (SAF).
 - Create, move, rename and delete files and folders.
-- Run projects with the integrated LÖVE runtime and inspect output using the collapsible in-game console controls.
+- Run and restart projects with the integrated LÖVE runtime, or open `.love` archives directly and import them as editable projects.
+- Inspect live logs, FPS, average frame time and the active renderer using a movable, resizable in-game console with adjustable background opacity.
+- Select OpenGL or Vulkan for previews on supported devices.
+- Check GitHub for official updates automatically or from Settings; downloads are verified before Android requests installation.
 - Export .love archives and standalone, individually signed APKs offline.
 - Portrait and landscape layouts, with adjustable split panels and automatically saved panel proportions in landscape mode.
 - Slim, discreet editor scrollbars with full-size touch targets.
@@ -66,7 +69,7 @@ Download and install the signed `app-release.apk` from [GitHub Releases](https:/
 - **Minimum Android version:** Android 6.0 (API 23).
 - **Architectures:** ARM64, ARMv7 and x86_64.
 
-Android may require permission to install APKs from your browser or file manager. Compatibility with every device has not been verified. Back up your projects and signing keys before uninstalling a previous build; debug and official release signatures differ.
+Android may require permission to install APKs from your browser, file manager or CodeLove itself when installing a verified in-app update. Compatibility with every device has not been verified. Back up your projects and signing keys before uninstalling a previous build; debug and official release signatures differ.
 
 ## Exporting games
 
