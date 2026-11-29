@@ -15,7 +15,7 @@ A native Lua and LÖVE development environment for Android.
   <img src="https://img.shields.io/badge/version-1.2.0-A78BFA?style=for-the-badge&labelColor=242436" alt="Version 1.2.0" />
 </p>
 
-[Downloads](https://github.com/joa-no/CodeLove/releases) · [Discord](https://discord.gg/YGR2f76urQ) · [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Build from source](#build-from-source) · [Licenses](#licenses--credits)
+[Downloads](https://github.com/joa-no/CodeLove/releases) · [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Build from source](#build-from-source) · [Licenses](#licenses--credits)
 
 </div>
 
@@ -45,10 +45,6 @@ A native Lua and LÖVE development environment for Android.
 ## About CodeLove
 
 CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https://love2d.org/) runtime. It is a code-first environment, not a visual game engine.
-
-## Community
-
-Join the [official CodeLove Discord server](https://discord.gg/YGR2f76urQ) to get help, discuss Lua and LÖVE game development, and connect with the community.
 
 ## Features
 
