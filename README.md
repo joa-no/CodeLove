@@ -98,7 +98,7 @@ cd CodeLove
 
 Follow the [build and relink instructions](docs/rebuild-and-relink.md) to prepare the runtime template and compile CodeLove. For the exact release source, including native submodules and Sora Editor, use the corresponding source archive provided with the release rather than GitHub's automatic source ZIP.
 
-The committed debug key is public and intended only for testing. Never use it for public releases.
+Debug builds use the Android Gradle Plugin's automatically managed local debug key. Debug signatures may differ between build environments; never use a debug key for public releases.
 
 See [development and validation](docs/development.md) for the test tools and manually dispatched CI workflows.
 

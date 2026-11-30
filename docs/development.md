@@ -32,6 +32,6 @@ python3 tools/test_offline_apk_fixture.py
 
 The `offline_apk_fixture.py` script is a developer-only test helper. It repackages the sample game archive in an APK fixture; it does not replace the Android application's production export pipeline, and its output is unsigned and unaligned.
 
-Keep test scripts, dependency inventories, release source packaging and license/relink tools in the repository. Do not add private signing keys, credentials or generated APKs to source control. Release-specific evidence belongs with the exact published release; historical evidence should not be relabelled as a new audit.
+Keep test scripts, dependency inventories, release source packaging and license/relink tools in the repository. Do not add signing keys, credentials or generated APKs to source control. Debug builds use the Android Gradle Plugin's default local debug key; official CI builds use the separate release signing credentials. Release-specific evidence belongs with the exact published release; historical evidence should not be relabelled as a new audit.
 
 Before ending a maintenance cycle, check for obsolete files, unused code, redundant workflows, dependency and licensing changes, and outdated documentation. Keep release evidence and remove only obsolete temporary branches and test artifacts. Android UI and runtime changes still require a maintainer-dispatched build and device testing before a release. See [rebuild and relink instructions](rebuild-and-relink.md) and [dependency audit](dependency-audit.md).

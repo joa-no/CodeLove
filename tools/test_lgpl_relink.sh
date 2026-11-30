@@ -47,7 +47,7 @@ bash ./gradlew assembleEmbedNoRecordRelease \
 cp app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk app/src/normal/assets/offline/embed-unsigned.apk
 rm app/src/embed/assets/game.love
 python3 tools/check_embed_template.py app/src/normal/assets/offline/embed-unsigned.apk
-# Separate application ID and public debug key protect the user's normal installation.
+# Separate application ID and local debug signing protect the user's normal installation.
 bash ./gradlew assembleNormalRecordDebug \
   '-Papp.application_id=org.codelove.relinktest' \
   '-Papp.name=CodeLove Relink Test' "-Pcodelove.localSoraAar=$aar"

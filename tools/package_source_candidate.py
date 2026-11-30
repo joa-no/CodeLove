@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as temp:
                     name = member.name
                     if name in seen or name.startswith("/") or ".." in Path(name).parts:
                         raise SystemExit("Invalid or duplicate archived path: " + name)
-                    if name.endswith((".jks", ".keystore", ".p12", ".pfx", ".key")) and name != "codelove/app/codelove-debug.p12":
+                    if name.endswith((".jks", ".keystore", ".p12", ".pfx", ".key")):
                         raise SystemExit("Unexpected tracked signing material: " + name)
                     if not (member.isfile() or member.issym()):
                         raise SystemExit("Unsupported archived entry: " + name)

@@ -34,7 +34,6 @@ app/src/embed/assets/*
 !app/src/embed/assets/kotlin-third-party-notices.txt
 
 # Materiais privados de assinatura e configuracoes locais.
-# A chave de debug do CodeLove e versionada propositalmente para testes.
 *.jks
 *.keystore
 *.p12
@@ -44,7 +43,6 @@ app/src/embed/assets/*
 .env
 .env.*
 !.env.example
-!app/codelove-debug.p12
 
 # Generated release provenance and NDK notice (included in the source candidate).
 app/src/main/resources/META-INF/CODELOVE-SOURCE.txt
