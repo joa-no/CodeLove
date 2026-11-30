@@ -17,6 +17,10 @@ captures/
 *.log
 *.hprof
 
+# Python tooling
+__pycache__/
+*.py[cod]
+
 # Operating systems
 .DS_Store
 Thumbs.db

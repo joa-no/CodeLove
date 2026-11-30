@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline APK repackaging feasibility prototype for CodeLove.
+"""Offline APK repackaging fixture generator for CodeLove development tests.
 
 Replaces only assets/game.love in a previously built LÖVE Android embed APK.
 Requires no Android SDK/NDK or network to do the ZIP rewrite.

@@ -1,5 +1,9 @@
 # Dependency inventory and validation
 
+## Release scope
+
+The current public release is [CodeLove 1.2.0](https://github.com/joa-no/CodeLove/releases/tag/v1.2.0). Use its own corresponding source archive, source inventory and SHA-256 checksums to identify the exact release inputs. The inventory and CI evidence below describe the historical audit of 1.0.0 and the explicitly identified later internal build; they are not a fresh dependency or license audit of 1.2.0. Review the resolved dependency graphs and packaged notices again whenever dependencies or release inputs change.
+
 CodeLove 1.0.0 was built from revision `702e7665da31ee321fb8bddf8b2adf240015a790` in [build #563](https://github.com/joa-no/CodeLove/actions/runs/45665178367). The signed APK, corresponding source, revision inventory and SHA-256 checksums are available in the [official release](https://github.com/joa-no/CodeLove/releases/tag/v1.0.0).
 
 ## JVM dependencies
@@ -55,6 +59,7 @@ The entire Kotlin and NDK notice inventories do not imply that every listed comp
 | [Offline APK prototype #20](https://github.com/joa-no/CodeLove/actions/runs/45642338945) | APK assembly and validation |
 | [Build #563](https://github.com/joa-no/CodeLove/actions/runs/45665178367) | Official APK signature, packaged notices, editor/runtime separation, archive-only rebuild and modified LGPL libraries |
 | [Build #580](https://github.com/joa-no/CodeLove/actions/runs/46121960707) | Internal 1.0.11: signed APK verification, notices, editor/runtime separation, archive-only rebuild and modified LGPL libraries; not an official release |
+| [Build #588, attempt 2](https://github.com/joa-no/CodeLove/actions/runs/46384659034/attempts/2) | Maintenance candidate `9c6952de` (still identified as 1.2.0): signed APK, notices, archive-only rebuild and LGPL relink checks passed; not an official release |
 
 The separately identified modified-library test APK was tested on Android. The exported StarGuard test APK contained the OpenAL marker across all three ABIs, no Sora classes or marker, and the applicable runtime notices. It was not an official release.
 

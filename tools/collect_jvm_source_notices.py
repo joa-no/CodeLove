@@ -12,20 +12,28 @@ coordinates = (
     ("com.google.guava", "listenablefuture", "1.0"),
     ("org.jetbrains", "annotations", "13.0"),
 )
-base = "https://repo.maven.apache.org/maven2/"
+bases = ("https://repo.maven.apache.org/maven2/", "https://repo1.maven.org/maven2/")
 out = [b"Supplemental source copyright and license notices\n"
        b"Original headers and notice files from the exact Maven Central source artifacts.\n"
        b"The Apache 2.0 license text is in jvm-dependency-notices.txt.\n"]
 with tempfile.TemporaryDirectory() as tmp:
     for group, artifact, version in coordinates:
         filename = f"{artifact}-{version}-sources.jar"
-        url = base + group.replace(".", "/") + f"/{artifact}/{version}/{filename}"
+        relative = group.replace(".", "/") + f"/{artifact}/{version}/{filename}"
         path = Path(tmp) / filename
-        for address, target in ((url, path), (url + ".sha1", path.with_suffix(".sha1"))):
-            subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
-                            "--retry", "5", "--retry-max-time", "180",
-                            "--connect-timeout", "20", "--max-time", "60",
-                            "--output", str(target), address], check=True)
+        for base in bases:
+            url = base + relative
+            try:
+                for address, target in ((url, path), (url + ".sha1", path.with_suffix(".sha1"))):
+                    subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                                    "--retry", "2", "--retry-max-time", "90",
+                                    "--connect-timeout", "20", "--max-time", "60",
+                                    "--output", str(target), address], check=True)
+            except subprocess.CalledProcessError:
+                if base == bases[-1]:
+                    raise
+            else:
+                break
         payload = path.read_bytes()
         expected = path.with_suffix(".sha1").read_text().split()[0].lower()
         if hashlib.sha1(payload).hexdigest() != expected:

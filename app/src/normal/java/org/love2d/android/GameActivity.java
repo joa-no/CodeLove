@@ -385,14 +385,14 @@ public class GameActivity extends SDLActivity {
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT, size));
 
         android.widget.LinearLayout consoleButton = CodeLoveConsolePanel.iconButton(this,
-            Workspace.IconView.CONSOLE, Workspace.COLOR_FOLDER,
+            WorkspaceIconView.CONSOLE, Workspace.COLOR_FOLDER,
             () -> setStandaloneConsoleOpen(!standaloneConsoleOpen),
             localized.getString(R.string.cl_toggle_console), 44);
         consoleButton.setBackground(null);
         controls.addView(consoleButton, new android.widget.LinearLayout.LayoutParams(size, size));
 
         android.widget.LinearLayout restart = CodeLoveConsolePanel.iconButton(this,
-            Workspace.IconView.RELOAD, Workspace.COLOR_FOLDER,
+            WorkspaceIconView.RELOAD, Workspace.COLOR_FOLDER,
             this::restartStandaloneRuntime, localized.getString(R.string.cl_restart_game), 44);
         restart.setBackground(null);
         controls.addView(restart, new android.widget.LinearLayout.LayoutParams(size, size));
@@ -403,15 +403,15 @@ public class GameActivity extends SDLActivity {
             Math.max(1, Math.round(density)), Math.round(22 * density)));
 
         android.widget.LinearLayout close = CodeLoveConsolePanel.iconButton(this,
-            Workspace.IconView.CLOSE, Workspace.COLOR_TEXT,
+            WorkspaceIconView.CLOSE, Workspace.COLOR_TEXT,
             this::returnToEditor, localized.getString(R.string.cl_back_to_codelove), 44);
         close.setBackground(null);
         controls.addView(close, new android.widget.LinearLayout.LayoutParams(size, size));
 
         android.widget.LinearLayout toggle = new android.widget.LinearLayout(this);
         toggle.setGravity(android.view.Gravity.CENTER);
-        Workspace.IconView toggleIcon = new Workspace.IconView(this,
-            Workspace.IconView.CHEVRON_RIGHT, Workspace.COLOR_TEXT);
+        WorkspaceIconView toggleIcon = new WorkspaceIconView(this,
+            WorkspaceIconView.CHEVRON_RIGHT, Workspace.COLOR_TEXT);
         int iconSize = Math.round(20 * density);
         toggle.addView(toggleIcon, new android.widget.LinearLayout.LayoutParams(iconSize, iconSize));
         toggle.setContentDescription(localized.getString(R.string.cl_collapse_runtime_controls));

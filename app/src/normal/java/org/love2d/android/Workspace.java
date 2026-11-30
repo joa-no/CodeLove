@@ -23,7 +23,6 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -196,12 +195,12 @@ public final class Workspace {
     private View movePanelButton;
     private Dialog settingsDialog;
     private LinearLayout placeholder;
-    private IconView headerPlayIcon;
-    private IconView panelPlayIcon;
+    private WorkspaceIconView headerPlayIcon;
+    private WorkspaceIconView panelPlayIcon;
     private LinearLayout headerPlayButton;
     private LinearLayout panelPlayButton;
     private TextView projectTitle;
-    private IconView saveIcon;
+    private WorkspaceIconView saveIcon;
     private LinearLayout projectNotice;
     private LinearLayout treeBox;
     private final ArrayList<Row> visibleTreeRows = new ArrayList<Row>();
@@ -392,8 +391,8 @@ public final class Workspace {
         update.run();
     }
 
-    private IconView appearanceIcon(int kind, java.util.function.IntSupplier color) {
-        IconView icon = new IconView(activity, kind, color.getAsInt());
+    private WorkspaceIconView appearanceIcon(int kind, java.util.function.IntSupplier color) {
+        WorkspaceIconView icon = new WorkspaceIconView(activity, kind, color.getAsInt());
         bindAppearance(() -> icon.setAppearanceColor(color.getAsInt()));
         return icon;
     }
@@ -446,7 +445,7 @@ public final class Workspace {
 
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(LinearLayout.HORIZONTAL);
-        footer.addView(footerIconButton(IconView.PLUS, v -> showAddMenu(v)), footerButtonParams(true));
+        footer.addView(footerIconButton(WorkspaceIconView.PLUS, v -> showAddMenu(v)), footerButtonParams(true));
         movePanelButton = footerGlyphButton("\u21C4", v -> {
             onLeft = !onLeft;
             applyLayout();
@@ -460,7 +459,7 @@ public final class Workspace {
 
         // Play no topo do editor, inclusive com a area vazia e nenhum arquivo aberto.
         // A acao e a mesma do Play original, sem salvar arquivos automaticamente.
-        headerPlayIcon = appearanceIcon(IconView.PLAY, () -> COLOR_TEXT);
+        headerPlayIcon = appearanceIcon(WorkspaceIconView.PLAY, () -> COLOR_TEXT);
         headerPlayButton = new LinearLayout(activity);
         headerPlayButton.setGravity(Gravity.CENTER);
         bindAppearance(() -> headerPlayButton.setBackground(box(COLOR_FIELD, 10, false)));
@@ -471,7 +470,7 @@ public final class Workspace {
 
         placeholder = buildPlaceholder();
 
-        saveIcon = appearanceIcon(IconView.SAVE, () -> COLOR_TEXT);
+        saveIcon = appearanceIcon(WorkspaceIconView.SAVE, () -> COLOR_TEXT);
         LinearLayout saveButton = new LinearLayout(activity);
         saveButton.setGravity(Gravity.CENTER);
         bindAppearance(() -> saveButton.setBackground(box(COLOR_FIELD, 22, false)));
@@ -482,7 +481,7 @@ public final class Workspace {
         editor = new CodeEditor(activity, ui, new CodeEditor.Listener() {
             @Override
             public void onEdited() {
-                if (saveIcon != null) saveIcon.setKind(IconView.SAVE);
+                if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.SAVE);
             }
 
             @Override
@@ -570,7 +569,7 @@ public final class Workspace {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        header.addView(appearanceIcon(IconView.FOLDER, () -> COLOR_FOLDER),
+        header.addView(appearanceIcon(WorkspaceIconView.FOLDER, () -> COLOR_FOLDER),
             new LinearLayout.LayoutParams(dp(22), dp(22)));
 
         TextView name = new TextView(activity);
@@ -599,7 +598,7 @@ public final class Workspace {
         exportButton.setPadding(dp(6), 0, dp(6), 0);
         // Subtle neutral style matching the Settings control.
         bindAppearance(() -> exportButton.setBackground(box(COLOR_FIELD, 10, false)));
-        exportButton.addView(appearanceIcon(IconView.ANDROID, () -> COLOR_TEXT),
+        exportButton.addView(appearanceIcon(WorkspaceIconView.ANDROID, () -> COLOR_TEXT),
             new LinearLayout.LayoutParams(dp(22), dp(22)));
         TextView exportText = new TextView(activity);
         bindLanguage(() -> exportText.setText(activity.getString(R.string.cl_export_button)));
@@ -623,7 +622,7 @@ public final class Workspace {
         LinearLayout settingsButton = new LinearLayout(activity);
         settingsButton.setGravity(Gravity.CENTER);
         bindAppearance(() -> settingsButton.setBackground(box(COLOR_FIELD, 10, false)));
-        settingsButton.addView(appearanceIcon(IconView.SETTINGS, () -> COLOR_TEXT),
+        settingsButton.addView(appearanceIcon(WorkspaceIconView.SETTINGS, () -> COLOR_TEXT),
             new LinearLayout.LayoutParams(dp(20), dp(20)));
         bindLanguage(() -> setButtonHint(settingsButton, activity.getString(R.string.cl_settings)));
         settingsButton.setClickable(true);
@@ -674,7 +673,7 @@ public final class Workspace {
         LinearLayout close = new LinearLayout(activity);
         close.setGravity(Gravity.CENTER);
         close.setBackground(box(COLOR_FIELD, 10, false));
-        close.addView(new IconView(activity, IconView.CLOSE, COLOR_MUTED),
+        close.addView(new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, COLOR_MUTED),
             new LinearLayout.LayoutParams(dp(18), dp(18)));
         setButtonHint(close, activity.getString(R.string.cl_settings_close));
         close.setClickable(true);
@@ -696,7 +695,7 @@ public final class Workspace {
             : ("auto".equals(appearance) ? R.string.cl_theme_auto_android
                 : R.string.cl_theme_dark));
         content.addView(buildSettingsRow(
-            IconView.PALETTE, activity.getString(R.string.cl_appearance),
+            WorkspaceIconView.PALETTE, activity.getString(R.string.cl_appearance),
             activity.getString(R.string.cl_theme_status, appearanceName),
             v -> {
                 if (settingsDialog != null) settingsDialog.dismiss();
@@ -716,7 +715,7 @@ public final class Workspace {
             : "es".equals(language) ? R.string.cl_language_es
             : R.string.cl_language_auto_android;
         content.addView(buildSettingsRow(
-            IconView.LANGUAGE, activity.getString(R.string.cl_language),
+            WorkspaceIconView.LANGUAGE, activity.getString(R.string.cl_language),
             activity.getString(R.string.cl_language_status,
                 activity.getString(languageNameId)),
             v -> {
@@ -731,7 +730,7 @@ public final class Workspace {
         content.addView(languageDivider, languageDividerLp);
 
         content.addView(buildSettingsRow(
-            IconView.ORIENTATION, activity.getString(R.string.cl_orientation),
+            WorkspaceIconView.ORIENTATION, activity.getString(R.string.cl_orientation),
             activity.getString(R.string.cl_orientation_desc), v -> {
                 if (settingsDialog != null) settingsDialog.dismiss();
                 showOrientationChooser(true);
@@ -746,7 +745,7 @@ public final class Workspace {
 
         String renderer = RuntimeRenderer.selected(activity);
         content.addView(buildSettingsRow(
-            IconView.RENDERER, activity.getString(R.string.cl_renderer),
+            WorkspaceIconView.RENDERER, activity.getString(R.string.cl_renderer),
             activity.getString(R.string.cl_renderer_status,
                 RuntimeRenderer.VULKAN.equals(renderer) ? "Vulkan" : "OpenGL"),
             v -> {
@@ -763,7 +762,7 @@ public final class Workspace {
         String currentFolderName = activeSafStorage != null
             ? activeSafStorage.getDisplayName() : null;
         content.addView(buildSettingsRow(
-            IconView.FOLDER, activity.getString(R.string.cl_main_folder),
+            WorkspaceIconView.FOLDER, activity.getString(R.string.cl_main_folder),
             currentFolderName == null
                 ? activity.getString(R.string.cl_main_folder_choose)
                 : activity.getString(R.string.cl_main_folder_active, currentFolderName),
@@ -780,7 +779,7 @@ public final class Workspace {
         content.addView(folderDivider, folderDividerLp);
 
         content.addView(buildSettingsRow(
-            IconView.RELOAD, activity.getString(R.string.cl_update_check),
+            WorkspaceIconView.RELOAD, activity.getString(R.string.cl_update_check),
             activity.getString(R.string.cl_update_current, BuildConfig.VERSION_NAME), v -> {
                 if (settingsDialog != null) settingsDialog.dismiss();
                 if (activity instanceof EditorActivity) ((EditorActivity) activity).checkForUpdates();
@@ -793,7 +792,7 @@ public final class Workspace {
         content.addView(updateDivider, updateDividerLp);
 
         content.addView(buildSettingsRow(
-            IconView.INFO, activity.getString(R.string.cl_about),
+            WorkspaceIconView.INFO, activity.getString(R.string.cl_about),
             activity.getString(R.string.cl_about_desc), v -> {
                 if (settingsDialog != null) settingsDialog.dismiss();
                 showAbout();
@@ -837,7 +836,7 @@ public final class Workspace {
         row.setContentDescription(name + ". " + description);
         row.setOnClickListener(action);
 
-        row.addView(new IconView(activity, iconKind, COLOR_FOLDER),
+        row.addView(new WorkspaceIconView(activity, iconKind, COLOR_FOLDER),
             new LinearLayout.LayoutParams(dp(22), dp(22)));
 
         LinearLayout labels = new LinearLayout(activity);
@@ -863,7 +862,7 @@ public final class Workspace {
         hintLp.setMargins(0, dp(4), 0, 0);
         labels.addView(hint, hintLp);
 
-        row.addView(new IconView(activity, IconView.CHEVRON_RIGHT, COLOR_MUTED),
+        row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHEVRON_RIGHT, COLOR_MUTED),
             new LinearLayout.LayoutParams(dp(18), dp(18)));
         return row;
     }
@@ -923,7 +922,7 @@ public final class Workspace {
             labels.addView(description);
             row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
             if (selected) {
-                row.addView(new IconView(activity, IconView.CHECK, COLOR_FOLDER),
+                row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER),
                     new LinearLayout.LayoutParams(dp(20), dp(20)));
             }
             row.setEnabled(enabled);
@@ -1027,7 +1026,7 @@ public final class Workspace {
             row.addView(labels, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             if (selected) {
-                row.addView(new IconView(activity, IconView.CHECK, COLOR_FOLDER),
+                row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER),
                     new LinearLayout.LayoutParams(dp(20), dp(20)));
             }
             row.setClickable(true);
@@ -1137,7 +1136,7 @@ public final class Workspace {
             row.addView(labels, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             if (selected) {
-                row.addView(new IconView(activity, IconView.CHECK, COLOR_FOLDER),
+                row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER),
                     new LinearLayout.LayoutParams(dp(20), dp(20)));
             }
             row.setClickable(true);
@@ -2107,8 +2106,8 @@ public final class Workspace {
 
         // Seta de abrir/fechar (so para pastas).
         if (row.dir) {
-            line.addView(new IconView(activity,
-                    row.expanded ? IconView.CHEVRON_DOWN : IconView.CHEVRON_RIGHT, COLOR_MUTED),
+            line.addView(new WorkspaceIconView(activity,
+                    row.expanded ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT, COLOR_MUTED),
                 new LinearLayout.LayoutParams(dp(14), dp(14)));
         } else {
             line.addView(new View(activity), new LinearLayout.LayoutParams(dp(14), dp(14)));
@@ -2119,7 +2118,7 @@ public final class Workspace {
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
         iconLp.setMargins(dp(6), 0, dp(8), 0);
         View fileIcon = row.dir
-            ? new IconView(activity, IconView.FOLDER, colorFor(row))
+            ? new WorkspaceIconView(activity, WorkspaceIconView.FOLDER, colorFor(row))
             : new LanguageTabIcon(activity, row.file.getName());
         line.addView(fileIcon, iconLp);
 
@@ -3061,7 +3060,7 @@ public final class Workspace {
             ? activeSafStorage : null);
         if (editor.open(file)) {
             setDrawerOpen(false);
-            if (saveIcon != null) saveIcon.setKind(IconView.SAVE);
+            if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.SAVE);
             applyLayout();
             renderTree();
             saveState();
@@ -3115,7 +3114,7 @@ public final class Workspace {
 
     private void saveCurrentFile() {
         if (editor == null || !editor.isOpen() || !editor.saveNow()) return;
-        if (saveIcon != null) saveIcon.setKind(IconView.CHECK);
+        if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.CHECK);
     }
 
     private String projectDisplayName(File project) {
@@ -3274,7 +3273,7 @@ public final class Workspace {
     }
 
     private void updatePlayButton() {
-        int kind = playing ? IconView.PAUSE : IconView.PLAY;
+        int kind = playing ? WorkspaceIconView.PAUSE : WorkspaceIconView.PLAY;
         if (headerPlayIcon != null) headerPlayIcon.setKind(kind);
         if (panelPlayIcon != null) panelPlayIcon.setKind(kind);
         // Play sempre legivel e clicavel; sem projeto, o clique orienta
@@ -3354,333 +3353,6 @@ public final class Workspace {
             return COLOR_IMAGE;
         }
         return COLOR_OTHER;
-    }
-
-    // ------------------------------------------------------------------
-    // Icones desenhados por codigo (sem arquivos de imagem)
-    // ------------------------------------------------------------------
-
-    static final class IconView extends View {
-        static final int FOLDER = 0;
-        static final int FILE = 1;
-        static final int CHEVRON_RIGHT = 2;
-        static final int CHEVRON_DOWN = 3;
-        static final int PLAY = 4;
-        static final int PAUSE = 5;
-        static final int EXPAND = 6;
-        static final int COLLAPSE = 7;
-        static final int PLUS = 8;
-        static final int CONSOLE = 9;
-        static final int FULLSCREEN = 10;
-        static final int FULLSCREEN_EXIT = 11;
-        static final int INFO = 12;
-        static final int SAVE = 13;
-        static final int CHECK = 14;
-        static final int ORIENTATION = 15;
-        static final int CLOSE = 16;
-        static final int RELOAD = 17;
-        static final int SETTINGS = 18;
-        static final int PALETTE = 19;
-        static final int LANGUAGE = 20;
-        static final int ANDROID = 21;
-        static final int RENDERER = 22;
-
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-
-        IconView(Context context, int kind, int color) {
-            super(context);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(1.8f); // em unidades da grade 24x24
-            paint.setColor(color);
-            setKind(kind);
-        }
-
-        void setAppearanceColor(int color) {
-            paint.setColor(color);
-            invalidate();
-        }
-
-        /** Troca o desenho do icone. */
-        void setKind(int kind) {
-            path.reset();
-            path.setFillType(Path.FillType.WINDING);
-            paint.setStyle((kind == PLAY || kind == PAUSE || kind == ANDROID)
-                ? Paint.Style.FILL : Paint.Style.STROKE);
-
-            // Desenho em uma grade de 24 x 24.
-            switch (kind) {
-                case RENDERER:
-                    path.addRoundRect(3f, 4f, 21f, 17f, 2f, 2f, Path.Direction.CW);
-                    path.moveTo(12f, 17f);
-                    path.lineTo(12f, 21f);
-                    path.moveTo(8f, 21f);
-                    path.lineTo(16f, 21f);
-                    path.moveTo(7f, 13f);
-                    path.lineTo(11f, 8f);
-                    path.lineTo(14f, 11f);
-                    path.lineTo(17f, 7f);
-                    break;
-                case FOLDER:
-                    path.moveTo(3f, 6.5f);
-                    path.lineTo(9f, 6.5f);
-                    path.lineTo(11f, 8.5f);
-                    path.lineTo(21f, 8.5f);
-                    path.lineTo(21f, 18f);
-                    path.lineTo(3f, 18f);
-                    path.close();
-                    break;
-                case FILE:
-                    path.moveTo(6f, 3f);
-                    path.lineTo(14f, 3f);
-                    path.lineTo(19f, 8f);
-                    path.lineTo(19f, 21f);
-                    path.lineTo(6f, 21f);
-                    path.close();
-                    path.moveTo(14f, 3f);
-                    path.lineTo(14f, 8f);
-                    path.lineTo(19f, 8f);
-                    break;
-                case CHEVRON_RIGHT:
-                    path.moveTo(9f, 6f);
-                    path.lineTo(15f, 12f);
-                    path.lineTo(9f, 18f);
-                    break;
-                case LANGUAGE:
-                    path.addCircle(11f, 12f, 9f, Path.Direction.CW);
-                    path.moveTo(2f, 12f);
-                    path.lineTo(20f, 12f);
-                    path.moveTo(11f, 3f);
-                    path.cubicTo(4f, 9f, 4f, 15f, 11f, 21f);
-                    path.moveTo(11f, 3f);
-                    path.cubicTo(18f, 9f, 18f, 15f, 11f, 21f);
-                    path.moveTo(4f, 8f);
-                    path.lineTo(18f, 8f);
-                    path.moveTo(4f, 16f);
-                    path.lineTo(18f, 16f);
-                    break;
-                case PALETTE:
-                    path.addOval(3f, 3f, 21f, 21f, Path.Direction.CW);
-                    path.addCircle(8f, 10f, 1.0f, Path.Direction.CW);
-                    path.addCircle(12f, 7f, 1.0f, Path.Direction.CW);
-                    path.addCircle(16f, 10f, 1.0f, Path.Direction.CW);
-                    path.moveTo(15f, 15f);
-                    path.cubicTo(18f, 13f, 19f, 19f, 15f, 20f);
-                    break;
-                case ANDROID:
-                    // Android head silhouette traced from the supplied reference:
-                    // transparent eyes rather than an outlined full robot.
-                    path.setFillType(Path.FillType.EVEN_ODD);
-                    path.moveTo(1.0f, 17.88f);
-                    path.lineTo(1.0f, 18.2f);
-                    path.lineTo(22.98f, 18.2f);
-                    path.lineTo(22.83f, 16.93f);
-                    path.lineTo(22.51f, 15.72f);
-                    path.lineTo(22.03f, 14.51f);
-                    path.lineTo(21.41f, 13.35f);
-                    path.lineTo(20.51f, 12.1f);
-                    path.lineTo(19.43f, 10.98f);
-                    path.lineTo(18.49f, 10.22f);
-                    path.lineTo(17.39f, 9.53f);
-                    path.lineTo(19.24f, 6.3f);
-                    path.lineTo(19.2f, 5.97f);
-                    path.lineTo(18.96f, 5.8f);
-                    path.lineTo(18.75f, 5.8f);
-                    path.lineTo(18.57f, 5.91f);
-                    path.lineTo(16.68f, 9.19f);
-                    path.lineTo(15.67f, 8.78f);
-                    path.lineTo(14.79f, 8.52f);
-                    path.lineTo(13.85f, 8.32f);
-                    path.lineTo(12.67f, 8.19f);
-                    path.lineTo(11.31f, 8.19f);
-                    path.lineTo(10.11f, 8.32f);
-                    path.lineTo(8.5f, 8.71f);
-                    path.lineTo(7.29f, 9.19f);
-                    path.lineTo(5.47f, 5.99f);
-                    path.lineTo(5.21f, 5.8f);
-                    path.lineTo(4.91f, 5.84f);
-                    path.lineTo(4.76f, 6.02f);
-                    path.lineTo(4.74f, 6.3f);
-                    path.lineTo(6.59f, 9.53f);
-                    path.lineTo(5.51f, 10.2f);
-                    path.lineTo(4.57f, 10.95f);
-                    path.lineTo(3.71f, 11.82f);
-                    path.lineTo(2.96f, 12.77f);
-                    path.lineTo(2.22f, 13.95f);
-                    path.lineTo(1.67f, 15.18f);
-                    path.lineTo(1.26f, 16.47f);
-                    path.close();
-                    path.addCircle(6.94f, 14.16f, 0.9f, Path.Direction.CW);
-                    path.addCircle(17.04f, 14.16f, 0.9f, Path.Direction.CW);
-                    break;
-                case SETTINGS:
-                    // Engrenagem vetorial, alinhada aos demais icones do CodeLove.
-                    for (int i = 0; i < 32; i++) {
-                        double angle = (Math.PI * 2.0 * i) / 32.0 - Math.PI / 2.0;
-                        float radius = (i % 4 == 0 || i % 4 == 3) ? 10f : 7.6f;
-                        float x = 12f + radius * (float) Math.cos(angle);
-                        float y = 12f + radius * (float) Math.sin(angle);
-                        if (i == 0) path.moveTo(x, y);
-                        else path.lineTo(x, y);
-                    }
-                    path.close();
-                    path.addCircle(12f, 12f, 3.2f, Path.Direction.CW);
-                    break;
-                case INFO:
-                    path.addCircle(12f, 12f, 9f, Path.Direction.CW);
-                    path.moveTo(12f, 11f);
-                    path.lineTo(12f, 17f);
-                    path.moveTo(12f, 7.4f);
-                    path.lineTo(12f, 7.6f);
-                    break;
-                case FULLSCREEN:
-                    path.moveTo(4f, 9f);
-                    path.lineTo(4f, 4f);
-                    path.lineTo(9f, 4f);
-                    path.moveTo(15f, 4f);
-                    path.lineTo(20f, 4f);
-                    path.lineTo(20f, 9f);
-                    path.moveTo(20f, 15f);
-                    path.lineTo(20f, 20f);
-                    path.lineTo(15f, 20f);
-                    path.moveTo(9f, 20f);
-                    path.lineTo(4f, 20f);
-                    path.lineTo(4f, 15f);
-                    break;
-                case FULLSCREEN_EXIT:
-                    path.moveTo(4f, 9f);
-                    path.lineTo(9f, 9f);
-                    path.lineTo(9f, 4f);
-                    path.moveTo(15f, 4f);
-                    path.lineTo(15f, 9f);
-                    path.lineTo(20f, 9f);
-                    path.moveTo(20f, 15f);
-                    path.lineTo(15f, 15f);
-                    path.lineTo(15f, 20f);
-                    path.moveTo(9f, 20f);
-                    path.lineTo(9f, 15f);
-                    path.lineTo(4f, 15f);
-                    break;
-                case SAVE:
-                    path.moveTo(5f, 3f);
-                    path.lineTo(17f, 3f);
-                    path.lineTo(21f, 7f);
-                    path.lineTo(21f, 21f);
-                    path.lineTo(3f, 21f);
-                    path.lineTo(3f, 3f);
-                    path.close();
-                    path.moveTo(7f, 3f);
-                    path.lineTo(7f, 10f);
-                    path.lineTo(17f, 10f);
-                    path.lineTo(17f, 3f);
-                    path.moveTo(7f, 21f);
-                    path.lineTo(7f, 14f);
-                    path.lineTo(17f, 14f);
-                    path.lineTo(17f, 21f);
-                    break;
-                case CLOSE:
-                    path.moveTo(6f, 6f);
-                    path.lineTo(18f, 18f);
-                    path.moveTo(18f, 6f);
-                    path.lineTo(6f, 18f);
-                    break;
-                case RELOAD:
-                    path.addArc(4f, 4f, 20f, 20f, 45f, 285f);
-                    path.moveTo(19f, 5f);
-                    path.lineTo(19f, 11f);
-                    path.lineTo(13f, 9f);
-                    break;
-                case CHECK:
-                    path.moveTo(4f, 12f);
-                    path.lineTo(9f, 17f);
-                    path.lineTo(20f, 6f);
-                    break;
-                case ORIENTATION:
-                    path.addRoundRect(4f, 5f, 20f, 19f, 2f, 2f, Path.Direction.CW);
-                    path.moveTo(8f, 2.5f);
-                    path.lineTo(5f, 5.5f);
-                    path.lineTo(8f, 8.5f);
-                    path.moveTo(5f, 5.5f);
-                    path.lineTo(10f, 5.5f);
-                    path.moveTo(16f, 21.5f);
-                    path.lineTo(19f, 18.5f);
-                    path.lineTo(16f, 15.5f);
-                    path.moveTo(19f, 18.5f);
-                    path.lineTo(14f, 18.5f);
-                    break;
-                case CONSOLE:
-                    path.moveTo(5f, 7f);
-                    path.lineTo(11f, 12f);
-                    path.lineTo(5f, 17f);
-                    path.moveTo(13f, 17f);
-                    path.lineTo(19f, 17f);
-                    break;
-                case PLUS:
-                    path.moveTo(12f, 5f);
-                    path.lineTo(12f, 19f);
-                    path.moveTo(5f, 12f);
-                    path.lineTo(19f, 12f);
-                    break;
-                case PLAY:
-                    path.moveTo(8f, 5f);
-                    path.lineTo(19f, 12f);
-                    path.lineTo(8f, 19f);
-                    path.close();
-                    break;
-                case EXPAND:
-                    path.moveTo(14f, 4f);
-                    path.lineTo(20f, 4f);
-                    path.lineTo(20f, 10f);
-                    path.moveTo(20f, 4f);
-                    path.lineTo(13f, 11f);
-                    path.moveTo(10f, 20f);
-                    path.lineTo(4f, 20f);
-                    path.lineTo(4f, 14f);
-                    path.moveTo(4f, 20f);
-                    path.lineTo(11f, 13f);
-                    break;
-                case COLLAPSE:
-                    path.moveTo(20f, 10f);
-                    path.lineTo(14f, 10f);
-                    path.lineTo(14f, 4f);
-                    path.moveTo(14f, 10f);
-                    path.lineTo(21f, 3f);
-                    path.moveTo(4f, 14f);
-                    path.lineTo(10f, 14f);
-                    path.lineTo(10f, 20f);
-                    path.moveTo(10f, 14f);
-                    path.lineTo(3f, 21f);
-                    break;
-                case PAUSE:
-                    path.moveTo(7f, 5f);
-                    path.lineTo(11f, 5f);
-                    path.lineTo(11f, 19f);
-                    path.lineTo(7f, 19f);
-                    path.close();
-                    path.moveTo(13f, 5f);
-                    path.lineTo(17f, 5f);
-                    path.lineTo(17f, 19f);
-                    path.lineTo(13f, 19f);
-                    path.close();
-                    break;
-                default:
-                    path.moveTo(6f, 9f);
-                    path.lineTo(12f, 15f);
-                    path.lineTo(18f, 9f);
-                    break;
-            }
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float scale = Math.min(getWidth(), getHeight()) / 24f;
-            canvas.save();
-            canvas.scale(scale, scale);
-            canvas.drawPath(path, paint);
-            canvas.restore();
-        }
     }
 
     /** Ilustracao simples do formato de tela na escolha inicial de orientacao. */

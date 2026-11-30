@@ -236,7 +236,7 @@ public final class OfflineGameApkTest {
         } else if (args.length == 7 && ("--repack-assets-identity".equals(args[0])
                 || "--repack-assets-identity-icon".equals(args[0]))) {
             OfflineApkIdentity identity = OfflineApkIdentity.create(
-                    args[4], "Prototype Test", args[5], Integer.parseInt(args[6]));
+                    args[4], "Fixture Test", args[5], Integer.parseInt(args[6]));
             boolean withIcon = "--repack-assets-identity-icon".equals(args[0]);
             Map<String, byte[]> icons = null;
             if (withIcon) {
@@ -274,7 +274,7 @@ public final class OfflineGameApkTest {
                         .contains("provider.authorities=" + identity.packageName
                                 + ".androidx-startup"), "Wrong Startup authority");
                 check(apk.getEntry("assets/main.lua") != null, "Embedded game missing");
-                check("Prototype Test".equals(OfflineBinaryManifest.applicationLabel(xml)),
+                check("Fixture Test".equals(OfflineBinaryManifest.applicationLabel(xml)),
                         "Application label was not rewritten");
                 if (withIcon) {
                     byte[] table;

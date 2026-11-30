@@ -1,0 +1,37 @@
+# Development and validation
+
+CodeLove's `main` branch is the stable public source. Use a temporary branch when the risk justifies isolation, then validate, consolidate related changes and remove the branch after integration. Preserve the published history and source revision references.
+
+## Manual CI
+
+The three workflows are deliberately dispatched manually. The maintainer starts builds in GitHub Actions; do not create commits solely to trigger CI.
+
+| Workflow | Scope |
+| --- | --- |
+| build | Development or full release validation (choose mode). |
+| export-tests | Offline APK export regression suite, including signing identity and backup/restore, assets and APK validation. |
+| export-smoke-test | Independent developer-side Gradle export and isolated signed test APK. |
+
+Both build modes compile a signed Release-variant APK and the embedded offline template once. Both verify the APK signature, manifest, editor/runtime separation, and packaged license and source notices.
+
+- **development** (default): signed APK for device testing only. Does not generate publication audit reports, archive-only rebuilds, relink artifacts, AABs or native debug symbol archives.
+- **release**: signed APK, corresponding source candidate, full dependency and license validation, archive-only rebuild, modified LGPL library test and native symbols. AAB output is optional in this mode.
+
+Do not publish a development artifact as a release. Publish the corresponding source and required notices from the exact validated release revision. The release mode still includes a Debug rebuild of the extracted archive; it no longer builds a redundant separate Debug job.
+
+The workflows use Ubuntu's packaged CMake and Ninja rather than executing a downloaded installation script. The Gradle distribution has its official SHA-256 pinned. The source-notice collector retries the official Maven Central mirror on transport failure and still verifies the downloaded archive checksum. A failure of both mirrors or a checksum mismatch remains a build failure.
+
+## Local checks without an Android build
+
+From the repository root, with Python 3 and Pillow installed:
+
+```sh
+python3 tools/test_prepare_game_export.py
+python3 tools/test_offline_apk_fixture.py
+```
+
+The `offline_apk_fixture.py` script is a developer-only test helper. It repackages the sample game archive in an APK fixture; it does not replace the Android application's production export pipeline, and its output is unsigned and unaligned.
+
+Keep test scripts, dependency inventories, release source packaging and license/relink tools in the repository. Do not add private signing keys, credentials or generated APKs to source control. Release-specific evidence belongs with the exact published release; historical evidence should not be relabelled as a new audit.
+
+Before ending a maintenance cycle, check for obsolete files, unused code, redundant workflows, dependency and licensing changes, and outdated documentation. Keep release evidence and remove only obsolete temporary branches and test artifacts. Android UI and runtime changes still require a maintainer-dispatched build and device testing before a release. See [rebuild and relink instructions](rebuild-and-relink.md) and [dependency audit](dependency-audit.md).

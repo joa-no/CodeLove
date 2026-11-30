@@ -100,6 +100,8 @@ Follow the [build and relink instructions](docs/rebuild-and-relink.md) to prepar
 
 The committed debug key is public and intended only for testing. Never use it for public releases.
 
+See [development and validation](docs/development.md) for the test tools and manually dispatched CI workflows.
+
 ## Project structure
 
 ```text

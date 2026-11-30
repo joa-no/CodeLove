@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Tests of the SDK-free APK repackaging prototype."""
+"""Tests of the SDK-free APK repackaging fixture generator."""
 import io
 import tempfile
 import unittest
 from pathlib import Path
 import zipfile
 
-from offline_apk_prototype import inject_game
+from offline_apk_fixture import inject_game
 
 
 def make_love(main=b"print('new game')", *, name="main.lua"):

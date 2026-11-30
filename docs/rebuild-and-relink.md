@@ -1,6 +1,8 @@
 # Rebuilding and relinking CodeLove and the game runtime
 
-The [CodeLove 1.0.0 release](https://github.com/joa-no/CodeLove/releases/tag/v1.0.0) includes the matching source archive, inventory and checksums from build #563. The unmodified archive rebuild and modified-library tests passed in CI; the separately identified modified-library test APK was also tested on Android.
+For the current public [CodeLove 1.2.0 release](https://github.com/joa-no/CodeLove/releases/tag/v1.2.0), download and verify the corresponding source archive, inventory and checksums from that specific release. Do not substitute a previous release's archive or GitHub's automatic source ZIP.
+
+The following historical validation is retained for provenance. The [CodeLove 1.0.0 release](https://github.com/joa-no/CodeLove/releases/tag/v1.0.0) includes the matching source archive, inventory and checksums from build #563. The unmodified archive rebuild and modified-library tests passed in CI; the separately identified modified-library test APK was also tested on Android.
 
 ## Identify the source
 
@@ -65,4 +67,4 @@ bash ./gradlew assembleNormalRecordDebug
 
 Use a clean checkout/extraction, without release signing environment variables when building the unsigned template. The NDK notice script expects the pinned Linux NDK; install it first. Source notice generation requires access to Maven Central and curl. The template placeholder is not a real game. An extracted source candidate already contains the generated supplement; do not regenerate it for an unmodified rebuild. This is a developer/CI step only, not an Android runtime network requirement.
 
-The published 1.0.0 source archive corresponds to build #563. For subsequent releases, generate and publish the matching source archive from the exact revision used to build the signed APK.
+The published 1.0.0 source archive corresponds to build #563. The template version `1.0.0` in the example above is an isolated fixture identity, not the editor release version. For every release, generate and publish the matching source archive from the exact revision used to build the signed APK. See [development and validation](development.md) for the manual CI entry points.

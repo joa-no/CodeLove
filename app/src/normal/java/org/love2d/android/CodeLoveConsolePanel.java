@@ -22,7 +22,7 @@ final class CodeLoveConsolePanel extends LinearLayout {
     private final LinearLayout.LayoutParams runtimeStatsParams;
     private final LinearLayout header;
     private final TextView title;
-    private final Workspace.IconView terminal;
+    private final WorkspaceIconView terminal;
     private TextView opacityControl;
 
     interface DragAction {
@@ -44,8 +44,8 @@ final class CodeLoveConsolePanel extends LinearLayout {
         header.setOrientation(HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        terminal = new Workspace.IconView(context,
-            Workspace.IconView.CONSOLE, Workspace.COLOR_FOLDER);
+        terminal = new WorkspaceIconView(context,
+            WorkspaceIconView.CONSOLE, Workspace.COLOR_FOLDER);
         header.addView(terminal, new LayoutParams(dp(context, 20), dp(context, 20)));
 
         title = new TextView(context);
@@ -71,7 +71,7 @@ final class CodeLoveConsolePanel extends LinearLayout {
         }
 
         if (reloadProject != null) {
-            LinearLayout reload = iconButton(context, Workspace.IconView.RELOAD,
+            LinearLayout reload = iconButton(context, WorkspaceIconView.RELOAD,
                 Workspace.COLOR_TEXT, reloadProject,
                 CodeLoveLocale.wrap(context).getString(R.string.cl_reload_project), 32);
             LayoutParams lp = new LayoutParams(dp(context, 32), dp(context, 32));
@@ -80,7 +80,7 @@ final class CodeLoveConsolePanel extends LinearLayout {
         }
 
         LinearLayout collapseButton = iconButton(context,
-            Workspace.IconView.CHEVRON_DOWN, Workspace.COLOR_MUTED, collapse,
+            WorkspaceIconView.CHEVRON_DOWN, Workspace.COLOR_MUTED, collapse,
             CodeLoveLocale.wrap(context).getString(R.string.cl_collapse_console), 32);
         LayoutParams collapseLp = new LayoutParams(dp(context, 32), dp(context, 32));
         collapseLp.leftMargin = dp(context, 7);
@@ -241,7 +241,7 @@ final class CodeLoveConsolePanel extends LinearLayout {
         LinearLayout button = new LinearLayout(context);
         button.setGravity(Gravity.CENTER);
         button.setBackground(rounded(context, Workspace.COLOR_FIELD, 12, false));
-        Workspace.IconView iconView = new Workspace.IconView(context, icon, color);
+        WorkspaceIconView iconView = new WorkspaceIconView(context, icon, color);
         button.addView(iconView, new LayoutParams(dp(context, 20), dp(context, 20)));
         button.setContentDescription(description);
         button.setOnClickListener(v -> action.run());

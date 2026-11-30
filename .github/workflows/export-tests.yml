@@ -1,42 +1,21 @@
-name: offline-apk-prototype
+name: export-tests
 
-# Feasibility test only: no project upload, no server, no user credentials.
+# Developer-only regression tests: no project upload, server or user credentials.
 on:
-  push:
-    branches:
-      - '**'
-    paths:
-      - '.github/workflows/offline-apk-prototype.yml'
-      - 'tools/offline_apk_prototype.py'
-      - 'tools/test_offline_apk_prototype.py'
-      - 'tools/prepare_game_export.py'
-      - 'app/src/normal/java/org/love2d/android/OfflineGameApk.java'
-      - 'app/src/normal/java/org/love2d/android/OfflineBinaryManifest.java'
-      - 'app/src/normal/java/org/love2d/android/OfflineApkIdentity.java'
-      - 'app/src/normal/java/org/love2d/android/OfflineApkIcon.java'
-      - 'app/src/normal/java/org/love2d/android/OfflineApkIconResources.java'
-      - 'app/src/normal/java/org/love2d/android/OfflineApkExportPipeline.java'
-      - 'app/src/normal/java/org/love2d/android/GameExportApk.java'
-      - 'tools/OfflineGameApkTest.java'
-      - 'app/src/normal/java/org/love2d/android/OfflineApkSigner.java'
-      - 'tools/OfflineApkSignerTest.java'
-      - 'app/src/normal/java/org/love2d/android/GameSigningKeyStore.java'
-      - 'tools/GameSigningKeyStoreTest.java'
-      - 'app/build.gradle'
   workflow_dispatch:
 
 jobs:
   repack-template:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx4G'"
     steps:
       - name: Checkout with native LÖVE submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: true
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: zulu
           java-version: 17
@@ -56,7 +35,7 @@ jobs:
           done
       - name: Unit test SDK-free ZIP replacement
         run: |
-          python3 tools/test_offline_apk_prototype.py
+          python3 tools/test_offline_apk_fixture.py
           mkdir -p "$RUNNER_TEMP/offline-jvm"
           javac --release 17 -cp "$RUNNER_TEMP/apksig.jar:$RUNNER_TEMP/bc/*" \
             -d "$RUNNER_TEMP/offline-jvm" \
@@ -78,8 +57,6 @@ jobs:
       - name: Install native build dependencies
         run: |
           sudo apt-get update
-          curl -Lo kitware-archive.sh https://apt.kitware.com/kitware-archive.sh
-          sudo bash ./kitware-archive.sh
           sudo apt-get install -y ninja-build cmake
       - name: Prepare base and replacement LOVE games
         run: |
@@ -98,7 +75,7 @@ jobs:
           with ZipFile(game, "w", ZIP_DEFLATED) as archive:
               archive.writestr("main.lua",
                   "function love.draw()\n"
-                  "  love.graphics.print('Offline APK prototype', 32, 32)\n"
+                  "  love.graphics.print('Offline APK fixture', 32, 32)\n"
                   "end\n")
               archive.writestr("scripts/helper.lua", "return 'nested Lua'")
               archive.writestr("images/test.bin", b"\x00\xfe\xff\x01")
@@ -120,7 +97,7 @@ jobs:
             echo "Unexpected loose main.lua in template" >&2
             exit 1
           fi
-          python3 tools/offline_apk_prototype.py \
+          python3 tools/offline_apk_fixture.py \
             --template "$TEMPLATE" \
             --love "$RUNNER_TEMP/offline-sample.love" \
             --out "$RUNNER_TEMP/offline-repacked-unsigned.apk"
@@ -147,9 +124,9 @@ jobs:
             org.love2d.android.OfflineGameApkTest --repack-assets-identity-icon \
             "$TEMPLATE" "$RUNNER_TEMP/offline-sample.love" \
             "$RUNNER_TEMP/offline-personalized-unsigned.apk" \
-            org.example.offlineprototype 2.7.1 271
+            org.example.offlinefixture 2.7.1 271
           unzip -p "$RUNNER_TEMP/offline-direct-unsigned.apk" assets/main.lua \
-            | grep -F "Offline APK prototype"
+            | grep -F "Offline APK fixture"
           unzip -p "$RUNNER_TEMP/offline-direct-unsigned.apk" assets/scripts/helper.lua \
             | grep -Fx "return 'nested Lua'"
           python3 - <<'PY'
@@ -190,43 +167,43 @@ jobs:
             java -cp "$RUNNER_TEMP/offline-jvm:$RUNNER_TEMP/apksig.jar" \
             org.love2d.android.OfflineApkSignerTest --sign \
             "$RUNNER_TEMP/offline-java-unsigned.apk" \
-            "$RUNNER_TEMP/offline-prototype-test.apk" \
+            "$RUNNER_TEMP/offline-fixture-test.apk" \
             "$RUNNER_TEMP/offline-test-only.p12" game-key
           GAME_TEST_KEY_PASSWORD="offline-test-only-pass" \
             java -cp "$RUNNER_TEMP/offline-jvm:$RUNNER_TEMP/apksig.jar" \
             org.love2d.android.OfflineApkSignerTest --sign \
             "$RUNNER_TEMP/offline-java-unsigned.apk" \
-            "$RUNNER_TEMP/offline-prototype-again.apk" \
+            "$RUNNER_TEMP/offline-fixture-again.apk" \
             "$RUNNER_TEMP/offline-test-only.p12" game-key
           GAME_TEST_KEY_PASSWORD="offline-test-only-pass" \
             java -cp "$RUNNER_TEMP/offline-jvm:$RUNNER_TEMP/apksig.jar" \
             org.love2d.android.OfflineApkSignerTest --sign \
             "$RUNNER_TEMP/offline-direct-unsigned.apk" \
-            "$RUNNER_TEMP/offline-direct-prototype.apk" \
+            "$RUNNER_TEMP/offline-direct-fixture.apk" \
             "$RUNNER_TEMP/offline-test-only.p12" game-key
           GAME_TEST_KEY_PASSWORD="offline-test-only-pass" \
             java -cp "$RUNNER_TEMP/offline-jvm:$RUNNER_TEMP/apksig.jar" \
             org.love2d.android.OfflineApkSignerTest --sign \
             "$RUNNER_TEMP/offline-personalized-unsigned.apk" \
-            "$RUNNER_TEMP/offline-personalized-prototype.apk" \
+            "$RUNNER_TEMP/offline-personalized-fixture.apk" \
             "$RUNNER_TEMP/offline-test-only.p12" game-key
           "$APKSIGNER" verify --verbose --print-certs \
-            "$RUNNER_TEMP/offline-personalized-prototype.apk"
-          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-personalized-prototype.apk"
+            "$RUNNER_TEMP/offline-personalized-fixture.apk"
+          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-personalized-fixture.apk"
           "$APKSIGNER" verify --verbose --print-certs \
-            "$RUNNER_TEMP/offline-direct-prototype.apk"
-          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-direct-prototype.apk"
+            "$RUNNER_TEMP/offline-direct-fixture.apk"
+          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-direct-fixture.apk"
           "$APKSIGNER" verify --verbose --print-certs \
-            "$RUNNER_TEMP/offline-prototype-test.apk"
-          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-prototype-test.apk"
+            "$RUNNER_TEMP/offline-fixture-test.apk"
+          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-fixture-test.apk"
           "$APKSIGNER" verify --verbose --print-certs \
-            "$RUNNER_TEMP/offline-prototype-again.apk"
-          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-prototype-again.apk"
+            "$RUNNER_TEMP/offline-fixture-again.apk"
+          "$ZIPALIGN" -c -P 16 4 "$RUNNER_TEMP/offline-fixture-again.apk"
           # Both APKs use the same signing certificate, allowing updates.
-          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/offline-prototype-test.apk" \
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/offline-fixture-test.apk" \
             | sed -nE 's/^.*certificate SHA-256 digest: ([0-9a-f]+).*$/\1/p' \
             | head -n 1 > "$RUNNER_TEMP/signer1.txt"
-          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/offline-prototype-again.apk" \
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/offline-fixture-again.apk" \
             | sed -nE 's/^.*certificate SHA-256 digest: ([0-9a-f]+).*$/\1/p' \
             | head -n 1 > "$RUNNER_TEMP/signer2.txt"
           test -s "$RUNNER_TEMP/signer1.txt"
@@ -235,16 +212,16 @@ jobs:
       - name: Validate embedded game, native libraries and identity
         run: |
           set -euo pipefail
-          APK="$RUNNER_TEMP/offline-prototype-test.apk"
+          APK="$RUNNER_TEMP/offline-fixture-test.apk"
           test -s "$APK"
           unzip -p "$APK" assets/game.love > "$RUNNER_TEMP/signed-game.love"
           cmp "$RUNNER_TEMP/offline-sample.love" "$RUNNER_TEMP/signed-game.love"
           # The new direct-asset APK must also retain its game after signing.
-          unzip -p "$RUNNER_TEMP/offline-direct-prototype.apk" assets/main.lua \
-            | grep -F "Offline APK prototype"
-          unzip -p "$RUNNER_TEMP/offline-direct-prototype.apk" assets/scripts/helper.lua \
+          unzip -p "$RUNNER_TEMP/offline-direct-fixture.apk" assets/main.lua \
+            | grep -F "Offline APK fixture"
+          unzip -p "$RUNNER_TEMP/offline-direct-fixture.apk" assets/scripts/helper.lua \
             | grep -Fx "return 'nested Lua'"
-          if unzip -Z1 "$RUNNER_TEMP/offline-direct-prototype.apk" | grep -Fxq 'assets/game.love'; then
+          if unzip -Z1 "$RUNNER_TEMP/offline-direct-fixture.apk" | grep -Fxq 'assets/game.love'; then
             echo "Signed direct APK unexpectedly includes game.love" >&2
             exit 1
           fi
@@ -253,7 +230,7 @@ jobs:
           import os
           from pathlib import Path
           from zipfile import ZipFile
-          apk = Path(os.environ["RUNNER_TEMP"]) / "offline-prototype-test.apk"
+          apk = Path(os.environ["RUNNER_TEMP"]) / "offline-fixture-test.apk"
           with ZipFile(apk) as package:
               assert package.testzip() is None
               names = package.namelist()
@@ -272,11 +249,11 @@ jobs:
             "$RUNNER_TEMP/offline-badging.txt"
           grep -F "application-label:'CodeLove Offline Template'" \
             "$RUNNER_TEMP/offline-badging.txt"
-          "$AAPT" dump badging "$RUNNER_TEMP/offline-personalized-prototype.apk" \
+          "$AAPT" dump badging "$RUNNER_TEMP/offline-personalized-fixture.apk" \
             > "$RUNNER_TEMP/offline-personalized-badging.txt"
-          grep -F "name='org.example.offlineprototype' versionCode='271' versionName='2.7.1'" \
+          grep -F "name='org.example.offlinefixture' versionCode='271' versionName='2.7.1'" \
             "$RUNNER_TEMP/offline-personalized-badging.txt"
-          grep -F "application-label:'Prototype Test'" \
+          grep -F "application-label:'Fixture Test'" \
             "$RUNNER_TEMP/offline-personalized-badging.txt"
           echo "Manifest rewrite, ZIP alignment and test signature verified"
       # CI check for the new unobtrusive attribution in each signed and unsigned export.
@@ -292,10 +269,10 @@ jobs:
               "offline-java-unsigned.apk",
               "offline-direct-unsigned.apk",
               "offline-personalized-unsigned.apk",
-              "offline-prototype-test.apk",
-              "offline-prototype-again.apk",
-              "offline-direct-prototype.apk",
-              "offline-personalized-prototype.apk",
+              "offline-fixture-test.apk",
+              "offline-fixture-again.apk",
+              "offline-direct-fixture.apk",
+              "offline-personalized-fixture.apk",
           )
           for filename in outputs:
               with ZipFile(Path(os.environ["RUNNER_TEMP"]) / filename) as package:
@@ -303,11 +280,11 @@ jobs:
                   assert package.read(path) == expected, filename
           print("CodeLove attribution verified in unsigned and signed APKs")
           PY
-      - name: Upload prototype test APK (not ready for distribution)
-        uses: actions/upload-artifact@v4
+      - name: Upload validation APKs (test only, not for distribution)
+        uses: actions/upload-artifact@v6
         with:
-          name: offline-apk-prototype-test-only
+          name: offline-apk-validation-test-only
           path: |
-            ${{ runner.temp }}/offline-prototype-test.apk
-            ${{ runner.temp }}/offline-direct-prototype.apk
-            ${{ runner.temp }}/offline-personalized-prototype.apk
+            ${{ runner.temp }}/offline-fixture-test.apk
+            ${{ runner.temp }}/offline-direct-fixture.apk
+            ${{ runner.temp }}/offline-personalized-fixture.apk
