@@ -58,7 +58,7 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 - Export .love archives and standalone, individually signed APKs offline.
 - Portrait and landscape layouts, with adjustable split panels and automatically saved panel proportions in landscape mode.
 - Slim, discreet editor scrollbars with full-size touch targets.
-- Light/dark/system themes and English, Portuguese and Spanish localization.
+- Light/dark/system themes, six selectable interface accent colors, and English, Portuguese and Spanish localization.
 
 CodeLove works directly with your selected project folder.
 

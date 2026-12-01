@@ -928,7 +928,7 @@ final class CodeEditor {
             Workspace.COLOR_FOLDER);
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SELECTED_TEXT_BACKGROUND,
-            Workspace.isLightTheme() ? 0x447751BC : 0x66A78BFA);
+            Workspace.accent().selection(Workspace.isLightTheme()));
         // Janela de autocomplete: reutiliza a paleta real do CodeLove,
         // inclusive quando a aparencia estiver no tema claro/automatico.
         // O layout padrao do Sora ja suporta bordas arredondadas (8dp).
@@ -949,7 +949,7 @@ final class CodeEditor {
             Workspace.COLOR_FOLDER);
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_ITEM_CURRENT,
-            Workspace.isLightTheme() ? 0xFFECE4FA : 0xFF33274D);
+            Workspace.accent().completionBackground(Workspace.isLightTheme()));
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SELECTION_HANDLE,
             Workspace.COLOR_FOLDER);
@@ -957,7 +957,7 @@ final class CodeEditor {
         soraColors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, COLOR_NUMBER);
         soraColors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, COLOR_STRING);
         soraColors.setColor(CodeLoveLuaLanguage.COMMENT_COLOR_ID, COLOR_COMMENT);
-        // Paleta neutra para controles utilitarios; roxo reservado a destaques.
+        // Paleta neutra para controles utilitarios; a cor primaria fica nos destaques.
         // Cores compartilhadas entre o tema Sora e os indicadores arredondados.
         final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
         final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC;
@@ -1022,10 +1022,9 @@ final class CodeEditor {
             View item = group.getChildAt(i);
             if (item instanceof ImageButton) {
                 GradientDrawable pressed = box(
-                    Workspace.isLightTheme() ? 0xFFE4D8FA : 0xFF332848, 10, false);
+                    Workspace.accent().pressedBackground(Workspace.isLightTheme()), 10, false);
                 RippleDrawable ripple = new RippleDrawable(
-                    ColorStateList.valueOf(Workspace.isLightTheme()
-                        ? 0x446E47B9 : 0x66A78BFA),
+                    ColorStateList.valueOf(Workspace.accent().ripple(Workspace.isLightTheme())),
                     box(Workspace.COLOR_FIELD, 10, false), pressed);
                 item.setBackground(ripple);
             } else if (item instanceof ViewGroup) {

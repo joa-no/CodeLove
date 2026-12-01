@@ -2,7 +2,7 @@
  * CodeLove - visual de autocomplete do Sora com a identidade do CodeLove.
  *
  * Usa as sugestoes e a selecao do Sora. Apenas a apresentacao e alterada:
- * tipografia monoespacada, prefixo roxo, restante discreto e largura compacta.
+ * tipografia monoespacada, prefixo com a cor primaria, restante discreto e largura compacta.
  */
 package org.love2d.android;
 
@@ -153,9 +153,9 @@ final class CodeLoveCompletionWindow extends EditorAutoCompletion {
             String candidate = item.label == null ? "" : item.label.toString();
             SpannableString styled = new SpannableString(candidate);
             int typedLength = Math.min(candidate.length(), Math.max(0, item.prefixLength));
-            int purple = Workspace.isLightTheme() ? 0xFF6E47B9 : 0xFFC4A5FF;
+            int matched = Workspace.accent().matchedText(Workspace.isLightTheme());
             if (typedLength > 0) {
-                styled.setSpan(new ForegroundColorSpan(purple),
+                styled.setSpan(new ForegroundColorSpan(matched),
                     0, typedLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             if (typedLength < candidate.length()) {
@@ -166,8 +166,7 @@ final class CodeLoveCompletionWindow extends EditorAutoCompletion {
 
             if (selected) {
                 GradientDrawable selectedBackground = new GradientDrawable();
-                selectedBackground.setColor(Workspace.isLightTheme()
-                    ? 0xFFECE4FA : 0xFF33274D);
+                selectedBackground.setColor(Workspace.accent().completionBackground(Workspace.isLightTheme()));
                 selectedBackground.setCornerRadius(6 * density);
                 text.setBackground(selectedBackground);
             } else {

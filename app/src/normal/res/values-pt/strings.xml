@@ -275,4 +275,13 @@
     <string name="cl_console_move">Console — arraste para mover</string>
     <string name="cl_console_resize">Arraste para redimensionar o console</string>
     <string name="cl_console_opacity">Opacidade do fundo do console: %1$d%%. Toque para alterar.</string>
+    <string name="cl_accent">Cor primária</string>
+    <string name="cl_accent_desc">Escolha a cor primária da interface.</string>
+    <string name="cl_accent_status">Cor primária: %1$s</string>
+    <string name="cl_accent_purple">Roxo</string>
+    <string name="cl_accent_blue">Azul</string>
+    <string name="cl_accent_green">Verde</string>
+    <string name="cl_accent_teal">Turquesa</string>
+    <string name="cl_accent_orange">Laranja</string>
+    <string name="cl_accent_pink">Rosa</string>
 </resources>

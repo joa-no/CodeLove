@@ -275,4 +275,13 @@
     <string name="cl_console_move">Consola — arrastra para mover</string>
     <string name="cl_console_resize">Arrastra para cambiar el tamaño de la consola</string>
     <string name="cl_console_opacity">Opacidad del fondo de la consola: %1$d%%. Toca para cambiar.</string>
+    <string name="cl_accent">Color principal</string>
+    <string name="cl_accent_desc">Elige el color principal de la interfaz.</string>
+    <string name="cl_accent_status">Color principal: %1$s</string>
+    <string name="cl_accent_purple">Morado</string>
+    <string name="cl_accent_blue">Azul</string>
+    <string name="cl_accent_green">Verde</string>
+    <string name="cl_accent_teal">Turquesa</string>
+    <string name="cl_accent_orange">Naranja</string>
+    <string name="cl_accent_pink">Rosa</string>
 </resources>

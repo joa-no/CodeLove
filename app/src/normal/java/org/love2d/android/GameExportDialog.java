@@ -44,7 +44,6 @@ final class GameExportDialog {
     private static final String PREFS = "codelove_game_export";
     private static final Pattern PACKAGE = Pattern.compile(
         "[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)+");
-    private static final int PURPLE = 0xFFA78BFA;
 
     private GameExportDialog() {}
 
@@ -108,7 +107,7 @@ final class GameExportDialog {
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.addView(symbol(activity, "package", PURPLE), new LinearLayout.LayoutParams(
+        headerRow.addView(symbol(activity, "package", Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(
             Math.round(23*density), Math.round(23*density)));
         LinearLayout.LayoutParams headerLabelParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -364,7 +363,7 @@ final class GameExportDialog {
         LinearLayout heading = new LinearLayout(activity);
         heading.setOrientation(LinearLayout.HORIZONTAL);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(symbol(activity, iconType, PURPLE), new LinearLayout.LayoutParams(
+        heading.addView(symbol(activity, iconType, Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(
             Math.round(22*d), Math.round(22*d)));
         TextView label = new TextView(activity);
         label.setText(title);
@@ -445,7 +444,7 @@ final class GameExportDialog {
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(label);
-        button.addView(symbol(activity, iconType, iconType.equals("key") ? PURPLE : Workspace.COLOR_MUTED),
+        button.addView(symbol(activity, iconType, iconType.equals("key") ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED),
             new LinearLayout.LayoutParams(Math.round(20*density), Math.round(20*density)));
         LinearLayout textGroup = new LinearLayout(activity);
         textGroup.setOrientation(LinearLayout.VERTICAL);
@@ -531,10 +530,10 @@ final class GameExportDialog {
         button.setText(label);
         button.setTextSize(15);
         button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setTextColor(0xFF17131F);
+        button.setTextColor(Workspace.COLOR_ACCENT_TEXT);
         button.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(PURPLE);
+        bg.setColor(Workspace.COLOR_FOLDER);
         bg.setCornerRadius(12 * activity.getResources().getDisplayMetrics().density);
         button.setBackground(bg);
         button.setPadding(12, 12, 12, 12);

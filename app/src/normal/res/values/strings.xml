@@ -275,4 +275,13 @@
     <string name="cl_console_move">Console — drag to move</string>
     <string name="cl_console_resize">Drag to resize console</string>
     <string name="cl_console_opacity">Console background opacity: %1$d%%. Tap to change.</string>
+    <string name="cl_accent">Accent color</string>
+    <string name="cl_accent_desc">Choose the primary color of the interface.</string>
+    <string name="cl_accent_status">Accent color: %1$s</string>
+    <string name="cl_accent_purple">Purple</string>
+    <string name="cl_accent_blue">Blue</string>
+    <string name="cl_accent_green">Green</string>
+    <string name="cl_accent_teal">Teal</string>
+    <string name="cl_accent_orange">Orange</string>
+    <string name="cl_accent_pink">Pink</string>
 </resources>

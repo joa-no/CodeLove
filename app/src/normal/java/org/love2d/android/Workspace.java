@@ -66,6 +66,7 @@ public final class Workspace {
     private boolean importingLove;
     private static final String PREF_WORKSPACE_ORIENTATION = "workspace_orientation";
     private static final String PREF_APPEARANCE = "appearance_theme";
+    private static final String PREF_ACCENT = "appearance_accent";
     private static final String PREF_LANGUAGE = "workspace_language";
     private static final String PREF_PANEL_FRACTION = "landscape_panel_fraction";
     private static volatile Workspace currentInstance;
@@ -101,11 +102,17 @@ public final class Workspace {
     static int COLOR_DANGER = 0xFFFF7B8A;
     static int COLOR_ACCENT_TEXT = 0xFF0D0F16;
     private static boolean lightThemeActive;
+    private static CodeLoveAccent activeAccent = CodeLoveAccent.PURPLE;
+
+    static CodeLoveAccent accent() {
+        return activeAccent;
+    }
 
     /** Resolve a preferencia persistente com a configuracao real do Android. */
     static void configureTheme(Context context) {
-        String selected = context.getSharedPreferences("codelove", Context.MODE_PRIVATE)
-            .getString(PREF_APPEARANCE, "dark");
+        SharedPreferences appearancePrefs = context.getSharedPreferences("codelove", Context.MODE_PRIVATE);
+        String selected = appearancePrefs.getString(PREF_APPEARANCE, "dark");
+        activeAccent = CodeLoveAccent.fromId(appearancePrefs.getString(PREF_ACCENT, CodeLoveAccent.PURPLE.id));
         lightThemeActive = resolveLightTheme(selected, context);
         if (lightThemeActive) {
             COLOR_OUTER = 0xFFF3F5F9;
@@ -114,7 +121,6 @@ public final class Workspace {
             COLOR_BORDER = 0xFFCAD3E1;
             COLOR_TEXT = 0xFF202638;
             COLOR_MUTED = 0xFF626C81;
-            COLOR_FOLDER = 0xFF7751BC;
             COLOR_LUA = 0xFF3457AA;
             COLOR_IMAGE = 0xFF0D8177;
             COLOR_OTHER = 0xFF5A6576;
@@ -127,13 +133,13 @@ public final class Workspace {
             COLOR_BORDER = 0xFF272C3B;
             COLOR_TEXT = 0xFFE6E8EE;
             COLOR_MUTED = 0xFF8A8FA3;
-            COLOR_FOLDER = 0xFFA78BFA;
             COLOR_LUA = 0xFF7AA2F7;
             COLOR_IMAGE = 0xFF5EEAD4;
             COLOR_OTHER = 0xFF9CA3AF;
             COLOR_DANGER = 0xFFFF7B8A;
             COLOR_ACCENT_TEXT = 0xFF0D0F16;
         }
+        COLOR_FOLDER = activeAccent.color(lightThemeActive);
         CodeEditor.configureSyntaxTheme(lightThemeActive);
     }
 
@@ -694,13 +700,37 @@ public final class Workspace {
             ? R.string.cl_theme_light
             : ("auto".equals(appearance) ? R.string.cl_theme_auto_android
                 : R.string.cl_theme_dark));
-        content.addView(buildSettingsRow(
+        LinearLayout appearanceRow = new LinearLayout(activity);
+        appearanceRow.setGravity(Gravity.CENTER_VERTICAL);
+        appearanceRow.addView(buildSettingsRow(
             WorkspaceIconView.PALETTE, activity.getString(R.string.cl_appearance),
             activity.getString(R.string.cl_theme_status, appearanceName),
             v -> {
                 if (settingsDialog != null) settingsDialog.dismiss();
                 showAppearanceChooser();
-            }));
+            }), new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout accentButton = new LinearLayout(activity);
+        accentButton.setGravity(Gravity.CENTER);
+        accentButton.setBackground(box(COLOR_FIELD, 12, true));
+        View swatch = new View(activity);
+        GradientDrawable swatchBackground = new GradientDrawable();
+        swatchBackground.setShape(GradientDrawable.OVAL);
+        swatchBackground.setColor(COLOR_FOLDER);
+        swatch.setBackground(swatchBackground);
+        accentButton.addView(swatch, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        setButtonHint(accentButton, activity.getString(R.string.cl_accent_status,
+            activity.getString(activeAccent.label)));
+        accentButton.setClickable(true);
+        accentButton.setFocusable(true);
+        accentButton.setOnClickListener(v -> {
+            if (settingsDialog != null) settingsDialog.dismiss();
+            CodeLoveAccentChooser.show(activity, activeAccent, this::changeAccent);
+        });
+        LinearLayout.LayoutParams accentLp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        accentLp.leftMargin = dp(8);
+        appearanceRow.addView(accentButton, accentLp);
+        content.addView(appearanceRow);
 
         View appearanceDivider = new View(activity);
         appearanceDivider.setBackgroundColor(COLOR_BORDER);
@@ -1222,10 +1252,19 @@ public final class Workspace {
             return;
         }
 
+        applyAppearancePreference(PREF_APPEARANCE, selected);
+    }
+
+    private void changeAccent(CodeLoveAccent selected) {
+        if (selected == activeAccent) return;
+        applyAppearancePreference(PREF_ACCENT, selected.id);
+    }
+
+    private void applyAppearancePreference(String key, String selected) {
         // The standalone editor can update its existing views and document in place.
         // Preserve the active notice fallback.
         if (projectNotice == null && editor != null) {
-            prefs.edit().putString(PREF_APPEARANCE, selected).apply();
+            prefs.edit().putString(key, selected).apply();
             configureTheme(activity);
             refreshWorkspaceAppearance();
             return;
@@ -1240,7 +1279,7 @@ public final class Workspace {
             activeProject == null ? null : activeProject.getAbsolutePath(),
             editor == null ? null : editor.captureThemeTabs(),
             fileDrawerOpen);
-        prefs.edit().putString(PREF_APPEARANCE, selected).apply();
+        prefs.edit().putString(key, selected).apply();
         // Recria somente a Activity (a engine de jogo permanece isolada).
         // Sem animacao de janela adicional durante a mudanca de aparencia.
         if (activity.getWindow() != null) activity.getWindow().setWindowAnimations(0);

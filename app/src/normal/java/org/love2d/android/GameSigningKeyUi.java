@@ -97,7 +97,7 @@ final class GameSigningKeyUi {
                         canvas.translate((getWidth() - 24*density)/2f,
                             (getHeight() - 24*density)/2f);
                         canvas.scale(density, density);
-                        paint.setColor(0xFFA78BFA);
+                        paint.setColor(Workspace.COLOR_FOLDER);
                         paint.setStyle(android.graphics.Paint.Style.STROKE);
                         paint.setStrokeWidth(1.9f);
                         paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
@@ -133,7 +133,7 @@ final class GameSigningKeyUi {
                     }
                 };
             } else {
-                TextView glyph = text(activity, "⚿", 23, 0xFFA78BFA);
+                TextView glyph = text(activity, "⚿", 23, Workspace.COLOR_FOLDER);
                 glyph.setGravity(Gravity.CENTER);
                 icon = glyph;
             }
@@ -165,7 +165,7 @@ final class GameSigningKeyUi {
         TextView cancel = new TextView(activity);
         cancel.setText(activity.getString(R.string.cl_cancel));
         cancel.setTextSize(15);
-        cancel.setTextColor(0xFFA78BFA);
+        cancel.setTextColor(Workspace.COLOR_FOLDER);
         cancel.setGravity(android.view.Gravity.CENTER);
         cancel.setPadding(0, (int)(9 * density), 0, 0);
         panel.addView(cancel);
