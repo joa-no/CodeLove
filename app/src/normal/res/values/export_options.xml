@@ -24,7 +24,7 @@
     <string name="cl_export_permission_microphone">Microphone</string>
     <string name="cl_export_size_calculating">Calculating estimated size…</string>
     <string name="cl_export_size_unavailable">Size estimate unavailable</string>
-    <string name="cl_export_size_estimated">Estimated size: %1$s (before project compression)</string>
+    <string name="cl_export_size_estimated">Estimated size: ~%1$s MB</string>
     <string name="cl_export_stage_archive">Preparing project files…</string>
     <string name="cl_export_stage_runtime">Preparing LÖVE runtime…</string>
     <string name="cl_export_stage_assembly">Assembling APK…</string>
@@ -33,4 +33,25 @@
     <string name="cl_export_stage_verify">Verifying saved APK…</string>
     <string name="cl_export_progress_steps">Completed stages: %1$d/%2$d</string>
     <string name="cl_export_progress_copy">Copying: %1$d%%</string>
+    <string name="cl_export_success_title">APK exported</string>
+    <string name="cl_export_success_install">The APK was saved and verified. Install it now?</string>
+    <string name="cl_export_install">Install APK</string>
+    <string name="cl_export_install_permission">Android requires permission to install apps from this source. You can enable it in system settings.</string>
+    <string name="cl_export_install_settings">Open settings</string>
+    <string name="cl_export_install_manual">The APK is saved. You can install it manually using your file manager.</string>
+    <string name="cl_export_stage_validate">Validating export settings</string>
+    <string name="cl_export_stage_destination">Opening destination picker</string>
+    <string name="cl_export_stage_install">Opening Android installer</string>
+    <string name="cl_export_error_title">APK export details</string>
+    <string name="cl_export_error_copy">Copy report</string>
+    <string name="cl_export_error_copied">Report copied</string>
+    <string name="cl_export_error_stage">Stage: %1$s</string>
+    <string name="cl_export_error_type">Error type: %1$s</string>
+    <string name="cl_export_error_validate">Check the game identity and signing key settings.</string>
+    <string name="cl_export_error_archive">Check access to the project folder, file names and available storage.</string>
+    <string name="cl_export_error_runtime">The bundled runtime could not be prepared. Check available storage and your CodeLove installation.</string>
+    <string name="cl_export_error_assembly">Check the selected game icon, project files, architecture and available storage.</string>
+    <string name="cl_export_error_key">The signing key could not be opened. Check the password and key backup.</string>
+    <string name="cl_export_error_sign">Signing or APK signature verification failed. Check the signing key and available storage.</string>
+    <string name="cl_export_error_save">Could not save or verify the APK. Check the destination, access and available storage.</string>
 </resources>

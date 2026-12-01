@@ -49,6 +49,11 @@ final class OfflineApkSigner {
 
     private OfflineApkSigner() {}
 
+    /** The key could not be opened; distinguish this from APK assembly/signature errors. */
+    static final class SigningKeyReadException extends GeneralSecurityException {
+        SigningKeyReadException(Exception cause) { super("Cannot open game signing key", cause); }
+    }
+
     /**
      * @param alias specified key alias, or null to require precisely one key
      * @param password caller-owned password; this method does not persist it
@@ -77,6 +82,8 @@ final class OfflineApkSigner {
         KeyStore store = KeyStore.getInstance("PKCS12");
         try (FileInputStream input = new FileInputStream(keyStoreFile)) {
             store.load(input, password);
+        } catch (IOException | GeneralSecurityException error) {
+            throw new SigningKeyReadException(error);
         }
         String actualAlias = alias;
         if (actualAlias == null || actualAlias.trim().isEmpty()) {
@@ -95,7 +102,12 @@ final class OfflineApkSigner {
         if (actualAlias == null || !store.isKeyEntry(actualAlias)) {
             throw new GeneralSecurityException("Signing key alias not found");
         }
-        Key key = store.getKey(actualAlias, password);
+        Key key;
+        try {
+            key = store.getKey(actualAlias, password);
+        } catch (java.security.UnrecoverableKeyException error) {
+            throw new SigningKeyReadException(error);
+        }
         if (!(key instanceof PrivateKey)) {
             throw new GeneralSecurityException("Alias does not contain a private key");
         }

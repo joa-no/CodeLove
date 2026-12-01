@@ -24,7 +24,7 @@
     <string name="cl_export_permission_microphone">Micrófono</string>
     <string name="cl_export_size_calculating">Calculando tamaño estimado…</string>
     <string name="cl_export_size_unavailable">Estimación de tamaño no disponible</string>
-    <string name="cl_export_size_estimated">Tamaño estimado: %1$s (antes de comprimir el proyecto)</string>
+    <string name="cl_export_size_estimated">Tamaño estimado: ~%1$s MB</string>
     <string name="cl_export_stage_archive">Preparando archivos del proyecto…</string>
     <string name="cl_export_stage_runtime">Preparando runtime LÖVE…</string>
     <string name="cl_export_stage_assembly">Ensamblando APK…</string>
@@ -33,4 +33,25 @@
     <string name="cl_export_stage_verify">Verificando APK guardado…</string>
     <string name="cl_export_progress_steps">Etapas completadas: %1$d/%2$d</string>
     <string name="cl_export_progress_copy">Copiando: %1$d%%</string>
+    <string name="cl_export_success_title">APK exportado</string>
+    <string name="cl_export_success_install">El APK se guardó y verificó. ¿Quieres instalarlo ahora?</string>
+    <string name="cl_export_install">Instalar APK</string>
+    <string name="cl_export_install_permission">Android requiere permiso para instalar aplicaciones de esta fuente. Puedes habilitarlo en los ajustes del sistema.</string>
+    <string name="cl_export_install_settings">Abrir ajustes</string>
+    <string name="cl_export_install_manual">El APK está guardado. Puedes instalarlo manualmente desde el gestor de archivos.</string>
+    <string name="cl_export_stage_validate">Validando ajustes de exportación</string>
+    <string name="cl_export_stage_destination">Abriendo selector de destino</string>
+    <string name="cl_export_stage_install">Abriendo instalador de Android</string>
+    <string name="cl_export_error_title">Detalles de exportación del APK</string>
+    <string name="cl_export_error_copy">Copiar informe</string>
+    <string name="cl_export_error_copied">Informe copiado</string>
+    <string name="cl_export_error_stage">Etapa: %1$s</string>
+    <string name="cl_export_error_type">Tipo de error: %1$s</string>
+    <string name="cl_export_error_validate">Comprueba la identidad del juego y los ajustes de la clave de firma.</string>
+    <string name="cl_export_error_archive">Comprueba el acceso a la carpeta del proyecto, los nombres de archivo y el espacio disponible.</string>
+    <string name="cl_export_error_runtime">No se pudo preparar el runtime. Comprueba el espacio disponible y la instalación de CodeLove.</string>
+    <string name="cl_export_error_assembly">Comprueba el icono, los archivos del proyecto, la arquitectura y el espacio disponible.</string>
+    <string name="cl_export_error_key">No se pudo abrir la clave de firma. Comprueba la contraseña y la copia de seguridad.</string>
+    <string name="cl_export_error_sign">Error al firmar o verificar la firma del APK. Comprueba la clave y el espacio disponible.</string>
+    <string name="cl_export_error_save">No se pudo guardar o verificar el APK. Comprueba el destino, el acceso y el espacio disponible.</string>
 </resources>

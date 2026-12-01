@@ -14,7 +14,9 @@ Select Universal (default) to preserve all native architectures in the bundled t
 
 The Android settings panel estimates the retained runtime size for the selected ABI plus the saved project size, before project compression. The final signed APK may differ due to compression, icon replacement, alignment and signature overhead. The estimate uses SAF metadata in the background; if a provider does not report file sizes, the estimate is unavailable without blocking export.
 
-Export displays the real current stage (archive, runtime preparation, assembly, signing and verification, or saving). The destination copy has byte-based progress; other stages remain indeterminate. The picker opens only after the APK has been signed and verified.
+Export displays the real current stage (archive, runtime preparation, assembly, signing and verification, or saving). The rounded progress bar represents completed stages, not elapsed time. The destination copy reports actual byte-based progress separately. The picker opens only after the APK has been signed and verified.
+
+After the saved APK is verified, CodeLove offers to open the Android package installer using the selected document. Installation is optional and requires Android's confirmation; if the user declines or a document provider cannot hand off the file, the saved APK remains available for manual installation. If Android requires permission to install unknown apps, the user can grant it in system settings. Export errors display the failed stage, exception category and relevant recovery guidance, with a copyable report that excludes exception messages, paths, passwords and signing-key information.
 
 The AndroidX dynamic receiver permission declaration and its matching use are rewritten to the game's application ID alongside the Startup provider authority, avoiding collisions between independently signed exported games. Previously exported APKs are not changed automatically.
 

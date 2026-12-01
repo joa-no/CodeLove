@@ -173,8 +173,10 @@ final class CodeLoveModal {
         private final Activity activity;
         private final Dialog dialog;
         private final TextView description;
-        private final android.widget.ProgressBar bar;
+        private final android.view.View bar;
         private final TextView counter;
+        private int completedSteps;
+        private volatile int stageLabel;
 
         ExportProgress(Activity activity, int stage, int completed) {
             this.activity = activity;
@@ -183,11 +185,25 @@ final class CodeLoveModal {
                 activity.getString(stage));
             description = (TextView) content.getChildAt(1);
             description.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            bar = new android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-            bar.setIndeterminate(true);
-            bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
-            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FIELD));
+            completedSteps = completed;
+            stageLabel = stage;
+            bar = new android.view.View(activity) {
+                private final android.graphics.Paint paint =
+                    new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+                @Override protected void onDraw(android.graphics.Canvas canvas) {
+                    super.onDraw(canvas);
+                    float radius = getHeight() / 2f;
+                    paint.setColor(Workspace.COLOR_FIELD);
+                    canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, paint);
+                    float fill = getWidth() * completedSteps / 5f;
+                    if (fill > 0) {
+                        paint.setColor(Workspace.COLOR_FOLDER);
+                        canvas.drawRoundRect(0, 0, fill, getHeight(), radius, radius, paint);
+                    }
+                }
+            };
+            bar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 8));
             params.topMargin = dp(activity, 18);
             content.addView(bar, params);
@@ -199,22 +215,24 @@ final class CodeLoveModal {
             dialog.setCancelable(false);
         }
 
+        int currentStage() { return stageLabel; }
+
         void stage(int label, int completed) {
+            stageLabel = label;
             activity.runOnUiThread(() -> {
                 if (!dialog.isShowing() || notReady(activity)) return;
                 description.setText(label);
-                bar.setIndeterminate(true);
-                counter.setText(activity.getString(R.string.cl_export_progress_steps, completed, 5));
+                completedSteps = Math.max(0, Math.min(5, completed));
+                bar.invalidate();
+                counter.setText(activity.getString(R.string.cl_export_progress_steps, completedSteps, 5));
             });
         }
 
         void saving(int percent) {
             activity.runOnUiThread(() -> {
                 if (!dialog.isShowing() || notReady(activity)) return;
-                bar.setIndeterminate(false);
-                bar.setMax(100);
-                bar.setProgress(percent);
-                counter.setText(activity.getString(R.string.cl_export_progress_copy, percent));
+                counter.setText(activity.getString(R.string.cl_export_progress_steps, 4, 5)
+                    + " · " + activity.getString(R.string.cl_export_progress_copy, percent));
             });
         }
 
@@ -223,6 +241,29 @@ final class CodeLoveModal {
                 if (dialog.isShowing()) dialog.dismiss();
             });
         }
+    }
+
+    static void exportError(Activity activity, String detail) {
+        if (notReady(activity)) return;
+        LinearLayout content = body(activity, activity.getString(R.string.cl_export_error_title), detail);
+        TextView copy = button(activity, activity.getString(R.string.cl_export_error_copy), true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 46));
+        params.topMargin = dp(activity, 18);
+        content.addView(copy, params);
+        TextView close = button(activity, activity.getString(R.string.cl_close), false);
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-1, dp(activity, 46));
+        closeParams.topMargin = dp(activity, 8);
+        content.addView(close, closeParams);
+        Dialog dialog = show(activity, content);
+        copy.setOnClickListener(v -> {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CodeLove", detail));
+                CodeLoveNotice.success(activity, R.string.cl_export_error_copied);
+            }
+        });
+        close.setOnClickListener(v -> dialog.dismiss());
     }
 
     static void password(Activity activity, String title, String detail,

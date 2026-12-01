@@ -171,8 +171,9 @@ final class GameExportDialog {
             if (estimateFailed[0]) {
                 estimatedSize.setText(R.string.cl_export_size_unavailable);
             } else if (estimate[0] != null) {
-                String formatted = android.text.format.Formatter.formatFileSize(activity,
-                    estimate[0][selectedArchitecture[0]]);
+                long megabytes = Math.max(1, Math.round(estimate[0][selectedArchitecture[0]] / 1000000d));
+                String formatted = java.text.NumberFormat.getIntegerInstance(
+                    activity.getResources().getConfiguration().locale).format(megabytes);
                 estimatedSize.setText(activity.getString(R.string.cl_export_size_estimated, formatted));
             }
         };

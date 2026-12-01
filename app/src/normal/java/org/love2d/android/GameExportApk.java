@@ -22,6 +22,10 @@ import java.util.UUID;
  */
 final class GameExportApk {
     static final int REQUEST_SAVE_APK = 4107;
+    private static final int REQUEST_INSTALL_PERMISSION = 4108;
+    // Only the user's explicitly chosen, already verified destination is retained
+    // while Android displays its unknown-source permission screen.
+    private static Uri pendingInstall;
     private static final String TAG = "CodeLoveApkExport";
     private static final Object LOCK = new Object();
     private static boolean busy;
@@ -50,8 +54,7 @@ final class GameExportApk {
                 return;
             }
         } catch (GeneralSecurityException | IOException e) {
-            Log.w(TAG, "Invalid APK data", e);
-            notifyUser(activity, R.string.cl_locale_sign_62);
+            reportError(activity, R.string.cl_export_stage_validate, e);
             return;
         }
         synchronized (LOCK) {
@@ -132,18 +135,17 @@ final class GameExportApk {
                 try {
                     activity.startActivityForResult(intent, REQUEST_SAVE_APK);
                 } catch (RuntimeException e) {
-                    Log.e(TAG, "Cannot open destination picker", e);
                     finish(activity, ready);
-                    notifyUser(activity, R.string.cl_locale_sign_48);
+                    reportError(activity, R.string.cl_export_stage_destination, e);
                 }
             });
         } catch (Exception e) {
             if (apk != null) apk.delete();
-            Log.e(TAG, "Could not assemble signed game APK", e);
+            int failedStage = progress.currentStage();
             activity.runOnUiThread(() -> {
                 progress.close();
                 finish(activity, null);
-                notifyUser(activity, R.string.cl_locale_sign_63);
+                reportError(activity, failedStage, e);
             });
         } finally {
             Arrays.fill(password, '\0');
@@ -152,6 +154,23 @@ final class GameExportApk {
     }
 
     static boolean handleResult(Activity activity, int request, int result, Intent data) {
+        if (request == REQUEST_INSTALL_PERMISSION) {
+            Uri uri = pendingInstall;
+            pendingInstall = null;
+            if (uri != null && !activity.isDestroyed() && !activity.isFinishing()) {
+                try {
+                    if (android.os.Build.VERSION.SDK_INT < 26
+                            || activity.getPackageManager().canRequestPackageInstalls()) {
+                        openInstaller(activity, uri);
+                    } else {
+                        CodeLoveNotice.show(activity, R.string.cl_export_install_manual);
+                    }
+                } catch (RuntimeException error) {
+                    reportError(activity, R.string.cl_export_stage_install, error);
+                }
+            }
+            return true;
+        }
         if (request != REQUEST_SAVE_APK) return false;
         final File ready;
         synchronized (LOCK) {
@@ -180,6 +199,7 @@ final class GameExportApk {
             activity, R.string.cl_export_stage_save, 4);
         new Thread(() -> {
             boolean successful = false;
+            Exception failure = null;
             try (FileInputStream input = new FileInputStream(ready)) {
                 OutputStream stream = activity.getContentResolver()
                         .openOutputStream(destination, "wt");
@@ -204,25 +224,106 @@ final class GameExportApk {
                 progress.stage(R.string.cl_export_stage_verify, 4);
                 ExportDocumentVerification.verify(activity.getContentResolver(), destination, ready);
                 successful = true;
-            } catch (IOException | SecurityException e) {
-                Log.e(TAG, "Could not save signed game APK", e);
+            } catch (IOException | RuntimeException e) {
+                failure = e;
                 try {
                     if (DocumentsContract.isDocumentUri(activity, destination)) {
                         DocumentsContract.deleteDocument(activity.getContentResolver(), destination);
                     }
                 } catch (Exception cleanup) {
-                    Log.w(TAG, "Could not remove incomplete APK", cleanup);
+                    Log.w(TAG, "Could not remove incomplete APK: " + cleanup.getClass().getSimpleName());
                 }
             } finally {
                 boolean ok = successful;
+                Exception error = failure;
+                int failedStage = progress.currentStage();
                 finish(activity, ready);
                 activity.runOnUiThread(() -> {
                     progress.close();
-                    notifyUser(activity, ok ? R.string.cl_locale_sign_49 : R.string.cl_locale_sign_50);
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (ok) {
+                        CodeLoveModal.confirm(activity,
+                            activity.getString(R.string.cl_export_success_title),
+                            activity.getString(R.string.cl_export_success_install),
+                            activity.getString(R.string.cl_export_install),
+                            () -> requestInstall(activity, destination), () -> {});
+                    } else {
+                        reportError(activity, failedStage, error);
+                    }
                 });
             }
         }, "CodeLove-ApkSave").start();
         return true;
+    }
+
+    private static void requestInstall(Activity activity, Uri uri) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26
+                    && !activity.getPackageManager().canRequestPackageInstalls()) {
+                CodeLoveModal.confirm(activity, activity.getString(R.string.cl_export_install),
+                    activity.getString(R.string.cl_export_install_permission),
+                    activity.getString(R.string.cl_export_install_settings), () -> {
+                        pendingInstall = uri;
+                        try {
+                            activity.startActivityForResult(new Intent(
+                                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + activity.getPackageName())), REQUEST_INSTALL_PERMISSION);
+                        } catch (RuntimeException error) {
+                            pendingInstall = null;
+                            reportError(activity, R.string.cl_export_stage_install, error);
+                        }
+                    }, () -> {});
+                return;
+            }
+            openInstaller(activity, uri);
+        } catch (RuntimeException error) {
+            reportError(activity, R.string.cl_export_stage_install, error);
+        }
+    }
+
+    private static void openInstaller(Activity activity, Uri uri) {
+        // Use the verified SAF document itself. No broad file-provider path,
+        // extra cache copy, silent installation or persistable URI grant.
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(android.content.ClipData.newRawUri("APK", uri));
+        try {
+            activity.startActivity(intent);
+        } catch (RuntimeException error) {
+            reportError(activity, R.string.cl_export_stage_install, error);
+        }
+    }
+
+    private static void reportError(Activity activity, int stage, Exception error) {
+        String type = error == null ? "Unknown" : error.getClass().getSimpleName();
+        Log.w(TAG, "Export stage " + stage + ": " + type);
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        int hint = R.string.cl_export_error_assembly;
+        if (error instanceof OfflineApkSigner.SigningKeyReadException) {
+            hint = R.string.cl_export_error_key;
+        } else if (stage == R.string.cl_export_stage_validate) {
+            hint = R.string.cl_export_error_validate;
+        } else if (stage == R.string.cl_export_stage_archive) {
+            hint = R.string.cl_export_error_archive;
+        } else if (stage == R.string.cl_export_stage_runtime) {
+            hint = R.string.cl_export_error_runtime;
+        } else if (stage == R.string.cl_export_stage_sign) {
+            hint = R.string.cl_export_error_sign;
+        } else if (stage == R.string.cl_export_stage_destination
+                || stage == R.string.cl_export_stage_save || stage == R.string.cl_export_stage_verify) {
+            hint = R.string.cl_export_error_save;
+        } else if (stage == R.string.cl_export_stage_install) {
+            hint = R.string.cl_export_install_manual;
+        }
+        // Deliberately omit exception messages, stack traces, paths, key aliases,
+        // certificate details and user-entered passwords from the copyable report.
+        String detail = activity.getString(hint) + "\n\n"
+            + activity.getString(R.string.cl_export_error_stage, activity.getString(stage)) + "\n"
+            + activity.getString(R.string.cl_export_error_type, type) + "\n"
+            + "CodeLove " + BuildConfig.VERSION_NAME;
+        CodeLoveModal.exportError(activity, detail);
     }
 
     private static boolean isCurrentOwner(Activity activity) {
