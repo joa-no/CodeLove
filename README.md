@@ -13,9 +13,10 @@ A native Lua and LÖVE development environment for Android.
   <img src="https://img.shields.io/badge/Lua-A78BFA?style=for-the-badge&logo=lua&logoColor=white" alt="Lua" />
   <img src="https://img.shields.io/badge/L%C3%96VE-242436?style=for-the-badge" alt="LÖVE" />
   <img src="https://img.shields.io/badge/version-1.2.0-A78BFA?style=for-the-badge&labelColor=242436" alt="Version 1.2.0" />
+  <a href="https://discord.gg/kV4UbuXYp"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the CodeLove Discord" /></a>
 </p>
 
-[Downloads](https://github.com/joa-no/CodeLove/releases) · [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Build from source](#build-from-source) · [Licenses](#licenses--credits)
+[Downloads](https://github.com/joa-no/CodeLove/releases) · [Community](#community) · [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Build from source](#build-from-source) · [Licenses](#licenses--credits)
 
 </div>
 
@@ -61,6 +62,10 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 - Light/dark/system themes, six selectable interface accent colors, and English, Portuguese and Spanish localization.
 
 CodeLove works directly with your selected project folder.
+
+## Community
+
+Join the [official CodeLove Discord](https://discord.gg/kV4UbuXYp) to ask questions, share your projects, suggest improvements and connect with other Lua and LÖVE developers.
 
 ## Installation
 
