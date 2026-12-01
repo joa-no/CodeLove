@@ -5,6 +5,8 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -15,6 +17,9 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.FrameLayout;
+import android.widget.ArrayAdapter;
+import android.widget.ListPopupWindow;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -75,101 +80,68 @@ final class GameExportDialog {
         final SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         final String key = Integer.toHexString(projectId.hashCode()) + "_";
         final float density = activity.getResources().getDisplayMetrics().density;
-        final int padding = (int) (20 * density + .5f);
+        final int padding = dp(activity, 16);
 
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(padding, Math.round(18*density), padding, padding);
+        body.setPadding(padding, dp(activity, 12), padding, dp(activity, 8));
+        body.setBackgroundColor(Workspace.COLOR_PANEL);
+        body.setFocusableInTouchMode(true);
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(padding, padding, padding, 0);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Workspace.COLOR_PANEL);
-        background.setCornerRadius(18 * density);
-        // Apenas o painel externo tem cantos arredondados.
-        body.setBackgroundColor(Workspace.COLOR_PANEL);
-
-        TextView eyebrow = new TextView(activity);
-        eyebrow.setText("CODELOVE");
-        eyebrow.setTextSize(12);
-        eyebrow.setLetterSpacing(0.12f);
-        eyebrow.setTypeface(Typeface.DEFAULT_BOLD);
-        eyebrow.setTextColor(Workspace.COLOR_FOLDER);
-        LinearLayout.LayoutParams eyebrowParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        eyebrowParams.bottomMargin = Math.round(12*density);
-        header.addView(eyebrow, eyebrowParams);
+        header.setPadding(padding, dp(activity, 14), padding, 0);
 
         TextView heading = new TextView(activity);
         heading.setText(R.string.cl_export_title);
-        heading.setTextSize(21);
+        heading.setTextSize(20);
         heading.setTextColor(Workspace.COLOR_TEXT);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
         headerRow.addView(symbol(activity, "package", Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(
-            Math.round(23*density), Math.round(23*density)));
+            dp(activity, 20), dp(activity, 20)));
         LinearLayout.LayoutParams headerLabelParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         headerLabelParams.leftMargin = Math.round(10*density);
         headerRow.addView(heading, headerLabelParams);
         header.addView(headerRow);
 
-        TextView note = new TextView(activity);
-        note.setText(activity.getString(R.string.cl_locale_export_1));
-        note.setTextSize(13);
-        note.setTextColor(Workspace.COLOR_MUTED);
-        note.setPadding(0, (int)(12*density), 0, (int)(6*density));
-        header.addView(note);
+        divider(activity, header, 12, 0);
 
-        View headerDivider = new View(activity);
-        headerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
-        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(density)));
-        dividerParams.topMargin = Math.round(20*density);
-        header.addView(headerDivider, dividerParams);
-
-        sectionHeading(activity, body, activity.getString(R.string.cl_locale_export_2), "settings");
+        sectionHeading(activity, body, activity.getString(R.string.cl_export_identity_section), "settings");
         EditText name = field(activity, body, R.string.cl_export_name,
             prefs.getString(key + "name", projectName), false);
         EditText pack = field(activity, body, R.string.cl_export_package,
             prefs.getString(key + "package", "com.example.mygame"), false);
-
-        LinearLayout versionRow = new LinearLayout(activity);
-        versionRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout versionColumn = new LinearLayout(activity);
-        versionColumn.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout codeColumn = new LinearLayout(activity);
-        codeColumn.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0,
-            ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        left.rightMargin = (int)(10*density);
-        versionRow.addView(versionColumn, left);
-        versionRow.addView(codeColumn, new LinearLayout.LayoutParams(0,
-            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        body.addView(versionRow);
-        EditText version = field(activity, versionColumn, R.string.cl_export_version,
+        EditText version = field(activity, body, R.string.cl_export_version,
             prefs.getString(key + "version", "1.0.0"), false);
-        EditText versionCode = field(activity, codeColumn, R.string.cl_export_version_code,
+        EditText versionCode = field(activity, body, R.string.cl_export_version_code,
             prefs.getString(key + "version_code", "1"), true);
 
-        // Secondary action: outlined row with an icon and chevron.
+        section(activity, body, activity.getString(R.string.cl_export_icon_section), "image");
         LinearLayout icon = secondaryAction(activity,
-            activity.getString(R.string.cl_locale_export_3), "image");
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, (int)(44 * density));
-        body.addView(icon, iconParams);
-        TextView iconValue = new TextView(activity);
-        String selectedIcon = prefs.getString(key + "icon", "");
-        iconValue.setText(selectedIcon.isEmpty()
-            ? activity.getString(R.string.cl_export_icon_none)
-            : activity.getString(R.string.cl_export_icon_selected));
-        iconValue.setTextSize(12);
-        iconValue.setTextColor(Workspace.COLOR_MUTED);
-        iconValue.setVisibility(selectedIcon.isEmpty() ? View.GONE : View.VISIBLE);
-        body.addView(iconValue);
+            activity.getString(R.string.cl_export_game_icon), "image");
+        body.addView(icon, new LinearLayout.LayoutParams(-1, -2));
+        TextView iconValue = addActionDescription(activity, icon,
+            activity.getString(R.string.cl_export_select_image));
+        FrameLayout preview = new FrameLayout(activity);
+        GradientDrawable previewBackground = new GradientDrawable();
+        previewBackground.setColor(Workspace.COLOR_FOLDER);
+        previewBackground.setCornerRadius(dp(activity, 12));
+        preview.setBackground(previewBackground);
+        preview.setClipToOutline(true);
+        View placeholder = symbol(activity, "image", Workspace.COLOR_ACCENT_TEXT);
+        FrameLayout.LayoutParams placeholderParams = new FrameLayout.LayoutParams(
+            dp(activity, 24), dp(activity, 24), Gravity.CENTER);
+        preview.addView(placeholder, placeholderParams);
+        ImageView iconPreview = new ImageView(activity);
+        iconPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iconPreview.setVisibility(View.GONE);
+        preview.addView(iconPreview, new FrameLayout.LayoutParams(-1, -1));
+        icon.removeViewAt(0);
+        icon.addView(preview, 0, new LinearLayout.LayoutParams(dp(activity, 52), dp(activity, 52)));
 
-        section(activity, body, activity.getString(R.string.cl_export_android_settings), "settings");
+        section(activity, body, activity.getString(R.string.cl_export_android_settings), "phone");
         final String[] architectures = {"universal", "arm64-v8a", "armeabi-v7a", "x86_64"};
         final String[] architectureLabels = {
             activity.getString(R.string.cl_export_abi_universal),
@@ -180,61 +152,80 @@ final class GameExportDialog {
         for (int i = 0; i < architectures.length; i++) {
             if (architectures[i].equals(savedArchitecture)) selectedArchitecture[0] = i;
         }
-        LinearLayout architectureAction = secondaryAction(activity,
-            activity.getString(R.string.cl_export_architecture), "settings");
-        body.addView(architectureAction, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.round(44*density)));
-        addActionDescription(activity, architectureAction, architectureLabels[selectedArchitecture[0]]);
-        TextView architectureValue = (TextView) ((LinearLayout) architectureAction.getChildAt(1)).getChildAt(1);
-        architectureAction.setContentDescription(activity.getString(R.string.cl_export_architecture)
-            + ": " + architectureLabels[selectedArchitecture[0]]);
-        LinearLayout architectureChoices = new LinearLayout(activity);
-        architectureChoices.setOrientation(LinearLayout.VERTICAL);
-        architectureChoices.setVisibility(View.GONE);
-        body.addView(architectureChoices, new LinearLayout.LayoutParams(-1, -2));
-        final TextView[] choices = new TextView[architectures.length];
+        TextView architectureLabel = new TextView(activity);
+        architectureLabel.setText(R.string.cl_export_architecture);
+        architectureLabel.setTextSize(13);
+        architectureLabel.setTextColor(Workspace.COLOR_MUTED);
+        body.addView(architectureLabel);
+        LinearLayout architectureAction = new LinearLayout(activity);
+        architectureAction.setGravity(Gravity.CENTER_VERTICAL);
+        architectureAction.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
+        GradientDrawable dropdown = new GradientDrawable();
+        dropdown.setColor(Workspace.COLOR_PANEL);
+        dropdown.setCornerRadius(dp(activity, 24));
+        dropdown.setStroke(dp(activity, 1), Workspace.COLOR_BORDER);
+        architectureAction.setBackground(dropdown);
+        architectureAction.setFocusable(true);
+        architectureAction.setClickable(true);
+        TextView architectureValue = new TextView(activity);
+        architectureValue.setTextSize(15);
+        architectureValue.setTypeface(Typeface.DEFAULT_BOLD);
+        architectureValue.setTextColor(Workspace.COLOR_TEXT);
+        architectureValue.setSingleLine(true);
+        architectureValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        architectureAction.addView(architectureValue, new LinearLayout.LayoutParams(0, -2, 1f));
+        architectureAction.addView(symbol(activity, "down", Workspace.COLOR_MUTED),
+            new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)));
+        LinearLayout.LayoutParams architectureParams = new LinearLayout.LayoutParams(-1, dp(activity, 44));
+        architectureParams.topMargin = dp(activity, 6);
+        body.addView(architectureAction, architectureParams);
         Runnable refreshArchitecture = () -> {
             architectureValue.setText(architectureLabels[selectedArchitecture[0]]);
             architectureAction.setContentDescription(activity.getString(R.string.cl_export_architecture)
                 + ": " + architectureLabels[selectedArchitecture[0]]);
-            for (int i = 0; i < choices.length; i++) {
-                if (choices[i] == null) continue;
-                boolean checked = i == selectedArchitecture[0];
-                choices[i].setText((checked ? "✓  " : "    ") + architectureLabels[i]);
-                choices[i].setTextColor(checked ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
-                choices[i].setSelected(checked);
-            }
         };
-        for (int i = 0; i < architectures.length; i++) {
-            final int index = i;
-            TextView choice = new TextView(activity);
-            choice.setTextSize(14);
-            choice.setGravity(Gravity.CENTER_VERTICAL);
-            choice.setPadding(Math.round(14*density), 0, Math.round(14*density), 0);
-            choice.setFocusable(true);
-            choice.setClickable(true);
-            choice.setOnClickListener(v -> {
-                selectedArchitecture[0] = index;
-                refreshArchitecture.run();
-                architectureChoices.setVisibility(View.GONE);
-            });
-            choices[i] = choice;
-            architectureChoices.addView(choice, new LinearLayout.LayoutParams(-1, Math.round(44*density)));
-        }
         refreshArchitecture.run();
-        architectureAction.setOnClickListener(v -> architectureChoices.setVisibility(
-            architectureChoices.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        ListPopupWindow architecturePopup = new ListPopupWindow(activity);
+        architecturePopup.setAnchorView(architectureAction);
+        architecturePopup.setModal(true);
+        GradientDrawable popupBackground = new GradientDrawable();
+        popupBackground.setColor(Workspace.COLOR_PANEL);
+        popupBackground.setCornerRadius(dp(activity, 12));
+        popupBackground.setStroke(dp(activity, 1), Workspace.COLOR_BORDER);
+        architecturePopup.setBackgroundDrawable(popupBackground);
+        architecturePopup.setAdapter(new ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1,
+                architectureLabels) {
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                TextView item = new TextView(activity);
+                item.setText((position == selectedArchitecture[0] ? "✓  " : "") + getItem(position));
+                item.setTextColor(position == selectedArchitecture[0] ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+                item.setTextSize(14);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
+                item.setMinimumHeight(dp(activity, 44));
+                return item;
+            }
+        });
+        architecturePopup.setOnItemClickListener((parent, view, position, id) -> {
+            selectedArchitecture[0] = position;
+            refreshArchitecture.run();
+            architecturePopup.dismiss();
+        });
+        architectureAction.setOnClickListener(v -> {
+            architecturePopup.setWidth(architectureAction.getWidth());
+            architecturePopup.show();
+            architecturePopup.setSelection(selectedArchitecture[0]);
+        });
 
-        section(activity, body, activity.getString(R.string.cl_locale_export_4), "shield");
+        divider(activity, body, 14, 6);
         // Normal editor flavor provides the signing UI; exported games do not.
         if (!BuildConfig.FLAVOR.startsWith("embed")) {
-            LinearLayout signing = secondaryAction(activity, activity.getString(R.string.cl_locale_export_5),
+            LinearLayout signing = secondaryAction(activity, activity.getString(R.string.cl_export_signing_key),
                 "key");
             LinearLayout.LayoutParams signingParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (int)(44*density));
-            signingParams.topMargin = (int)(2*density);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             body.addView(signing, signingParams);
-            addActionDescription(activity, signing, activity.getString(R.string.cl_locale_export_6));
+            addActionDescription(activity, signing, activity.getString(R.string.cl_export_manage_signing));
             signing.setOnClickListener(v -> {
                 String packageName = pack.getText().toString().trim();
                 if (!PACKAGE.matcher(packageName).matches()) {
@@ -255,27 +246,7 @@ final class GameExportDialog {
             });
         }
 
-        section(activity, body, activity.getString(R.string.cl_locale_export_8), "package");
-        LinearLayout prepareLove = secondaryAction(activity,
-            activity.getString(R.string.cl_locale_export_9), "archive");
-        LinearLayout.LayoutParams loveParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, (int)(44*density));
-        body.addView(prepareLove, loveParams);
-        LinearLayout prepareApk = secondaryAction(activity, activity.getString(R.string.cl_locale_export_10), "package");
-        LinearLayout.LayoutParams apkParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, (int)(44*density));
-        apkParams.topMargin = Math.round(10*density);
-        body.addView(prepareApk, apkParams);
-
-        TextView status = new TextView(activity);
-        status.setText(activity.getString(R.string.cl_locale_export_11));
-        status.setTextColor(Workspace.COLOR_MUTED);
-        status.setTextSize(12);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(0, (int)(12*density), 0, (int)(8*density));
-        body.addView(status);
-
-        // Only the configuration fields scroll. The primary save action stays visible.
+        // The primary APK action stays fixed; save and .love remain secondary.
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -283,12 +254,18 @@ final class GameExportDialog {
 
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setPadding(padding, (int)(10*density), padding, padding);
+        footer.setPadding(padding, 0, padding, dp(activity, 10));
         footer.setBackgroundColor(Workspace.COLOR_PANEL);
-        TextView save = action(activity,
-            activity.getString(R.string.cl_export_save));
-        footer.addView(save, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, (int)(46*density)));
+        divider(activity, footer, 0, 8);
+        TextView prepareApk = action(activity, activity.getString(R.string.cl_locale_export_10));
+        footer.addView(prepareApk, new LinearLayout.LayoutParams(-1, dp(activity, 44)));
+        LinearLayout secondary = new LinearLayout(activity);
+        secondary.setGravity(Gravity.CENTER_VERTICAL);
+        TextView save = secondaryText(activity, activity.getString(R.string.cl_export_save));
+        TextView prepareLove = secondaryText(activity, activity.getString(R.string.cl_locale_export_9));
+        secondary.addView(save, new LinearLayout.LayoutParams(0, -2, 1f));
+        secondary.addView(prepareLove, new LinearLayout.LayoutParams(0, -2, 1f));
+        footer.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -305,25 +282,60 @@ final class GameExportDialog {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         Dialog dialog = new Dialog(activity);
-        // The document picker must not close this form or discard unsaved fields.
-        // Refresh the icon status when the picker returns and preferences update.
+        // Load a bounded thumbnail using the actual export crop; ignore stale results.
+        final int[] previewGeneration = {0};
+        final boolean[] closed = {false};
+        Runnable refreshIcon = () -> {
+            final int generation = ++previewGeneration[0];
+            final String value = prefs.getString(key + "icon", "");
+            iconPreview.setImageDrawable(null);
+            iconPreview.setVisibility(View.GONE);
+            placeholder.setVisibility(View.VISIBLE);
+            iconValue.setText(value.isEmpty() ? R.string.cl_export_select_image : R.string.cl_export_icon_selected);
+            if (value.isEmpty()) return;
+            new Thread(() -> {
+                Bitmap bitmap = null;
+                try {
+                    byte[] png = OfflineApkIcon.fromDocument(activity.getApplicationContext(), Uri.parse(value)).get("mdpi");
+                    if (png != null) bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
+                } catch (java.io.IOException | RuntimeException ignored) {
+                    // Missing/revoked document: retain the placeholder and allow reselection.
+                }
+                final Bitmap result = bitmap;
+                activity.runOnUiThread(() -> {
+                    if (closed[0] || generation != previewGeneration[0] || activity.isDestroyed()) {
+                        if (result != null) result.recycle();
+                        return;
+                    }
+                    if (result == null) {
+                        iconValue.setText(R.string.cl_export_icon_failed);
+                        return;
+                    }
+                    iconPreview.setImageBitmap(result);
+                    iconPreview.setVisibility(View.VISIBLE);
+                    placeholder.setVisibility(View.GONE);
+                });
+            }, "CodeLove-IconPreview").start();
+        };
         SharedPreferences.OnSharedPreferenceChangeListener iconListener = (shared, changed) -> {
-            if (!(key + "icon").equals(changed)) return;
-            boolean chosen = !shared.getString(key + "icon", "").isEmpty();
-            iconValue.setText(chosen ? R.string.cl_export_icon_selected
-                : R.string.cl_export_icon_none);
-            iconValue.setVisibility(chosen ? View.VISIBLE : View.GONE);
+            if ((key + "icon").equals(changed)) refreshIcon.run();
         };
         prefs.registerOnSharedPreferenceChangeListener(iconListener);
-        dialog.setOnDismissListener(d ->
-            prefs.unregisterOnSharedPreferenceChangeListener(iconListener));
+        dialog.setOnDismissListener(d -> {
+            closed[0] = true;
+            architecturePopup.dismiss();
+            prefs.unregisterOnSharedPreferenceChangeListener(iconListener);
+            iconPreview.setImageDrawable(null);
+        });
         dialog.setContentView(panel);
         dialog.show();
+        body.requestFocus();
+        refreshIcon.run();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
             dialog.getWindow().setLayout(
-                Math.min(metrics.widthPixels - (int)(24*density), (int)(480*density)),
+                Math.min(metrics.widthPixels - dp(activity, 24), dp(activity, metrics.widthPixels > metrics.heightPixels ? 560 : 480)),
                 Math.min((int)(metrics.heightPixels * 0.88f), (int)(840*density)));
             dialog.getWindow().setSoftInputMode(
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -403,124 +415,124 @@ final class GameExportDialog {
         return n;
     }
 
-    private static void section(Activity activity, LinearLayout body,
-                                String title, String iconType) {
-        float d = activity.getResources().getDisplayMetrics().density;
+    private static int dp(Activity activity, int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private static void divider(Activity activity, LinearLayout body, int top, int bottom) {
         View separator = new View(activity);
         separator.setBackgroundColor(Workspace.COLOR_BORDER);
-        LinearLayout.LayoutParams sep = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(d)));
-        sep.topMargin = Math.round(20*d);
-        sep.bottomMargin = Math.round(18*d);
-        body.addView(separator, sep);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Math.max(1, dp(activity, 1)));
+        params.topMargin = dp(activity, top);
+        params.bottomMargin = dp(activity, bottom);
+        body.addView(separator, params);
+    }
+
+    private static void section(Activity activity, LinearLayout body,
+                                String title, String iconType) {
+        divider(activity, body, 12, 12);
         sectionHeading(activity, body, title, iconType);
     }
 
     private static void sectionHeading(Activity activity, LinearLayout body,
                                        String title, String iconType) {
-        float d = activity.getResources().getDisplayMetrics().density;
         LinearLayout heading = new LinearLayout(activity);
-        heading.setOrientation(LinearLayout.HORIZONTAL);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(symbol(activity, iconType, Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(
-            Math.round(22*d), Math.round(22*d)));
+        heading.addView(symbol(activity, iconType, Workspace.COLOR_FOLDER),
+            new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16)));
         TextView label = new TextView(activity);
         label.setText(title);
-        label.setTextSize(16);
+        label.setTextSize(15);
         label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setTextColor(Workspace.COLOR_TEXT);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = Math.round(10*d);
-        heading.addView(label, lp);
-        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        headingParams.bottomMargin = Math.round(16*d);
-        body.addView(heading, headingParams);
+        label.setTextColor(Workspace.COLOR_FOLDER);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
+        labelParams.leftMargin = dp(activity, 6);
+        heading.addView(label, labelParams);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(activity, 8);
+        body.addView(heading, params);
     }
 
-    private static void addActionDescription(Activity activity, LinearLayout action,
+    private static TextView addActionDescription(Activity activity, LinearLayout action,
                                               String description) {
-        float d = activity.getResources().getDisplayMetrics().density;
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) action.getLayoutParams();
-        lp.height = Math.round(66*d);
-        action.setLayoutParams(lp);
         TextView label = new TextView(activity);
         label.setText(description);
         label.setTextSize(12);
         label.setTextColor(Workspace.COLOR_MUTED);
-        label.setPadding(0, Math.round(3*d), 0, 0);
+        label.setPadding(0, dp(activity, 3), 0, 0);
         ((LinearLayout) action.getChildAt(1)).addView(label);
+        return label;
     }
 
     private static EditText field(Activity activity, LinearLayout body, int title,
                                   String value, boolean numeric) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(activity, 44));
         TextView label = new TextView(activity);
         label.setText(title);
         label.setTextSize(13);
         label.setTextColor(Workspace.COLOR_MUTED);
-        body.addView(label);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 2f));
         EditText input = new EditText(activity);
+        input.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER
+            : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setSingleLine(true);
         input.setText(value);
         input.setTextSize(15);
         input.setTextColor(Workspace.COLOR_TEXT);
         input.setHintTextColor(Workspace.COLOR_MUTED);
-        input.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER
-            : InputType.TYPE_CLASS_TEXT);
-        // EditText herda um fundo claro do tema Android; aplicar a paleta
-        // CodeLove explicitamente para manter contraste nos dois temas.
-        final float density = activity.getResources().getDisplayMetrics().density;
-        GradientDrawable fieldBackground = new GradientDrawable();
-        fieldBackground.setColor(Workspace.COLOR_FIELD);
-        fieldBackground.setCornerRadius(10 * density);
-        // Filled field, matching the approved design.
-        input.setBackground(fieldBackground);
-        input.setTextColor(Workspace.COLOR_TEXT);
-        input.setHintTextColor(Workspace.COLOR_MUTED);
-        input.setPadding(Math.round(14 * density), Math.round(12 * density),
-            Math.round(12 * density), Math.round(10 * density));
+        input.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        input.setBackgroundColor(Color.TRANSPARENT);
+        input.setPadding(dp(activity, 8), dp(activity, 8), 0, dp(activity, 8));
         input.setSelectAllOnFocus(false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = (int)(10 * activity.getResources().getDisplayMetrics().density);
-        body.addView(input, lp);
+        input.setMinimumHeight(dp(activity, 44));
+        input.setId(View.generateViewId());
+        label.setLabelFor(input.getId());
+        row.addView(input, new LinearLayout.LayoutParams(0, -2, 3f));
+        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return input;
     }
 
     private static LinearLayout secondaryAction(Activity activity, String label, String iconType) {
-        float density = activity.getResources().getDisplayMetrics().density;
         LinearLayout button = new LinearLayout(activity);
-        button.setOrientation(LinearLayout.HORIZONTAL);
         button.setGravity(Gravity.CENTER_VERTICAL);
-        button.setPadding(Math.round(14*density), 0,
-            Math.round(14*density), 0);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Workspace.COLOR_PANEL);
-        bg.setCornerRadius(12*density);
-        bg.setStroke(Math.max(1, Math.round(density)), Workspace.COLOR_BORDER);
-        button.setBackground(bg);
+        button.setPadding(0, dp(activity, 6), 0, dp(activity, 6));
+        button.setMinimumHeight(dp(activity, 48));
         button.setClickable(true);
         button.setFocusable(true);
         button.setContentDescription(label);
-        button.addView(symbol(activity, iconType, iconType.equals("key") ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED),
-            new LinearLayout.LayoutParams(Math.round(20*density), Math.round(20*density)));
+        button.addView(symbol(activity, iconType, Workspace.COLOR_FOLDER),
+            new LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)));
         LinearLayout textGroup = new LinearLayout(activity);
         textGroup.setOrientation(LinearLayout.VERTICAL);
         TextView text = new TextView(activity);
         text.setText(label);
         text.setTextSize(15);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
         text.setTextColor(Workspace.COLOR_TEXT);
         textGroup.addView(text);
-        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        labelParams.leftMargin = Math.round(10*density);
-        button.addView(textGroup, labelParams);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+        params.leftMargin = dp(activity, 10);
+        button.addView(textGroup, params);
         TextView chevron = new TextView(activity);
         chevron.setText("›");
-        chevron.setTextSize(25);
+        chevron.setTextSize(22);
         chevron.setTextColor(Workspace.COLOR_MUTED);
         button.addView(chevron);
+        return button;
+    }
+
+    private static TextView secondaryText(Activity activity, String label) {
+        TextView button = new TextView(activity);
+        button.setText(label);
+        button.setTextSize(12);
+        button.setTextColor(Workspace.COLOR_MUTED);
+        button.setGravity(Gravity.CENTER);
+        button.setMinimumHeight(dp(activity, 44));
+        button.setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4));
+        button.setClickable(true);
+        button.setFocusable(true);
         return button;
     }
 
@@ -537,6 +549,14 @@ final class GameExportDialog {
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 paint.setStyle(Paint.Style.STROKE);
                 switch (type) {
+                    case "down":
+                        canvas.drawLine(6, 9, 12, 15, paint);
+                        canvas.drawLine(12, 15, 18, 9, paint);
+                        break;
+                    case "phone":
+                        canvas.drawRoundRect(new RectF(6, 2, 18, 22), 2, 2, paint);
+                        canvas.drawLine(10, 18, 14, 18, paint);
+                        break;
                     case "settings":
                         canvas.drawLine(3, 7, 21, 7, paint);
                         canvas.drawLine(3, 17, 21, 17, paint);
@@ -595,7 +615,9 @@ final class GameExportDialog {
         bg.setColor(Workspace.COLOR_FOLDER);
         bg.setCornerRadius(12 * activity.getResources().getDisplayMetrics().density);
         button.setBackground(bg);
-        button.setPadding(12, 12, 12, 12);
+        button.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
+        button.setClickable(true);
+        button.setFocusable(true);
         return button;
     }
 }

@@ -3,4 +3,10 @@
     <string name="cl_export_android_settings">Android settings</string>
     <string name="cl_export_architecture">Architecture</string>
     <string name="cl_export_abi_universal">Universal (recommended)</string>
+    <string name="cl_export_identity_section">Identity</string>
+    <string name="cl_export_icon_section">Icon</string>
+    <string name="cl_export_game_icon">Game icon</string>
+    <string name="cl_export_select_image">Select image</string>
+    <string name="cl_export_signing_key">Signing key</string>
+    <string name="cl_export_manage_signing">Manage game signing</string>
 </resources>
