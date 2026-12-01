@@ -54,6 +54,7 @@ public final class OfflineBinaryManifestCheck {
                     real = output.toByteArray();
                 }
                 checkGameOptions(real);
+                checkReceiverPermission(real);
                 int[] chunks = OfflineBinaryManifest.chunkTypes(real);
                 if (chunks.length < 2) {
                     throw new AssertionError("Real manifest lacks XML element chunks");
@@ -170,6 +171,28 @@ public final class OfflineBinaryManifestCheck {
             }
         }
         System.out.println("Binary manifest string pool checks passed");
+    }
+
+    private static void checkReceiverPermission(byte[] real) throws Exception {
+        String suffix = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION";
+        String original = null;
+        for (String attribute : OfflineBinaryManifest.rootAttributes(real))
+            if (attribute.startsWith("package=")) original = attribute.substring(8);
+        if (original == null || !java.util.Arrays.asList(OfflineBinaryManifest.readStrings(real))
+                .contains(original + suffix)) throw new AssertionError("Missing template receiver permission");
+        String pkg = "org.example.uniquegame";
+        byte[] changed = OfflineBinaryManifest.withReceiverPermission(real, pkg);
+        String[] pool = OfflineBinaryManifest.readStrings(changed);
+        if (java.util.Arrays.asList(pool).contains(original + suffix)
+                || !java.util.Arrays.asList(pool).contains(pkg + suffix))
+            throw new AssertionError("Receiver permission was not repackaged");
+        if (!java.util.Arrays.equals(OfflineBinaryManifest.chunkTypes(real),
+                OfflineBinaryManifest.chunkTypes(changed)))
+            throw new AssertionError("Receiver permission changed manifest structure");
+        byte[] complete = OfflineBinaryManifest.withPackageName(changed, pkg);
+        if (!java.util.Arrays.equals(complete,
+                OfflineBinaryManifest.withReceiverPermission(complete, pkg)))
+            throw new AssertionError("Receiver permission rewrite is not idempotent");
     }
 
     /** Independently inspect the actual typed orientation attribute in the fixture. */

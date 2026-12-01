@@ -22,4 +22,15 @@
     <string name="cl_export_permission_vibration">Vibración</string>
     <string name="cl_export_permission_bluetooth">Bluetooth</string>
     <string name="cl_export_permission_microphone">Micrófono</string>
+    <string name="cl_export_size_calculating">Calculando tamaño estimado…</string>
+    <string name="cl_export_size_unavailable">Estimación de tamaño no disponible</string>
+    <string name="cl_export_size_estimated">Tamaño estimado: %1$s (antes de comprimir el proyecto)</string>
+    <string name="cl_export_stage_archive">Preparando archivos del proyecto…</string>
+    <string name="cl_export_stage_runtime">Preparando runtime LÖVE…</string>
+    <string name="cl_export_stage_assembly">Ensamblando APK…</string>
+    <string name="cl_export_stage_sign">Firmando y verificando APK…</string>
+    <string name="cl_export_stage_save">Guardando APK…</string>
+    <string name="cl_export_stage_verify">Verificando APK guardado…</string>
+    <string name="cl_export_progress_steps">Etapas completadas: %1$d/%2$d</string>
+    <string name="cl_export_progress_copy">Copiando: %1$d%%</string>
 </resources>

@@ -73,16 +73,24 @@ final class GameExportApk {
                         owner = activity;
                         stagedApk = null;
                     }
-                    notifyUser(activity, R.string.cl_locale_sign_47);
+                    if (activity.isDestroyed() || activity.isFinishing()) {
+                        Arrays.fill(password, '\0');
+                        finish(activity, null);
+                        return;
+                    }
+                    CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
+                        activity, R.string.cl_export_stage_archive, 0);
                     new Thread(() -> build(activity, storage, identity, iconUri,
-                            signingKey, password, architecture, orientation, permissions), "CodeLove-ApkExport").start();
+                            signingKey, password, architecture, orientation, permissions, progress),
+                            "CodeLove-ApkExport").start();
                 });
     }
 
     private static void build(Activity activity, DirectSafStorage storage,
                               OfflineApkIdentity identity, Uri iconUri,
                               File signingKey, char[] password, String architecture,
-                              int orientation, int permissions) {
+                              int orientation, int permissions,
+                              CodeLoveModal.ExportProgress progress) {
         File love = null;
         File apk = null;
         try {
@@ -102,10 +110,14 @@ final class GameExportApk {
                 output.getFD().sync();
             }
             apk = new File(folder, "game-" + UUID.randomUUID() + ".apk");
+            progress.stage(R.string.cl_export_stage_runtime, 1);
             OfflineApkExportPipeline.export(activity, love, apk,
-                    signingKey, password, null, identity, iconUri, architecture, orientation, permissions);
+                    signingKey, password, null, identity, iconUri, architecture, orientation, permissions,
+                    () -> progress.stage(R.string.cl_export_stage_assembly, 2),
+                    () -> progress.stage(R.string.cl_export_stage_sign, 3));
             File ready = apk;
             activity.runOnUiThread(() -> {
+                progress.close();
                 if (!isCurrentOwner(activity) || activity.isDestroyed() || activity.isFinishing()) {
                     finish(activity, ready);
                     return;
@@ -129,6 +141,7 @@ final class GameExportApk {
             if (apk != null) apk.delete();
             Log.e(TAG, "Could not assemble signed game APK", e);
             activity.runOnUiThread(() -> {
+                progress.close();
                 finish(activity, null);
                 notifyUser(activity, R.string.cl_locale_sign_63);
             });
@@ -159,6 +172,12 @@ final class GameExportApk {
             return true;
         }
         final Uri destination = data.getData();
+        if (activity.isFinishing() || activity.isDestroyed()) {
+            finish(activity, ready);
+            return true;
+        }
+        CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
+            activity, R.string.cl_export_stage_save, 4);
         new Thread(() -> {
             boolean successful = false;
             try (FileInputStream input = new FileInputStream(ready)) {
@@ -167,12 +186,22 @@ final class GameExportApk {
                 if (stream == null) throw new IOException("Cannot open APK destination");
                 try (OutputStream output = stream) {
                     byte[] buffer = new byte[32768];
-                    int n;
+                    int n, previous = -1;
+                    long copied = 0, total = ready.length();
                     while ((n = input.read(buffer)) != -1) {
-                        if (n > 0) output.write(buffer, 0, n);
+                        if (n > 0) {
+                            output.write(buffer, 0, n);
+                            copied += n;
+                            int percent = total > 0 ? (int) Math.min(100, copied * 100 / total) : 0;
+                            if (percent != previous) {
+                                previous = percent;
+                                progress.saving(percent);
+                            }
+                        }
                     }
                     output.flush();
                 }
+                progress.stage(R.string.cl_export_stage_verify, 4);
                 ExportDocumentVerification.verify(activity.getContentResolver(), destination, ready);
                 successful = true;
             } catch (IOException | SecurityException e) {
@@ -187,7 +216,10 @@ final class GameExportApk {
             } finally {
                 boolean ok = successful;
                 finish(activity, ready);
-                activity.runOnUiThread(() -> notifyUser(activity, ok ? R.string.cl_locale_sign_49 : R.string.cl_locale_sign_50));
+                activity.runOnUiThread(() -> {
+                    progress.close();
+                    notifyUser(activity, ok ? R.string.cl_locale_sign_49 : R.string.cl_locale_sign_50);
+                });
             }
         }, "CodeLove-ApkSave").start();
         return true;

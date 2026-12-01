@@ -27,7 +27,7 @@ final class OfflineApkExportPipeline {
             Context context, File gameLove, File destination,
             File gameKeyStore, char[] password, String alias,
             OfflineApkIdentity identity, Uri iconUri, String architecture,
-            int orientation, int permissions)
+            int orientation, int permissions, Runnable onAssembly, Runnable onSigning)
             throws IOException, GeneralSecurityException {
         if (context == null || gameLove == null || destination == null
                 || gameKeyStore == null || password == null || identity == null
@@ -42,6 +42,7 @@ final class OfflineApkExportPipeline {
         File unsigned = File.createTempFile("codelove-unsigned-", ".apk",
                 context.getCacheDir());
         try {
+            if (onAssembly != null) onAssembly.run();
             // Direct assets are the preferred embedding format for LÖVE 11.4+.
             try (FileOutputStream output = new FileOutputStream(unsigned)) {
                 OfflineGameApk.writeUnsignedAssets(template, gameLove, output,
@@ -49,6 +50,7 @@ final class OfflineApkExportPipeline {
                         orientation, permissions);
             }
             try {
+                if (onSigning != null) onSigning.run();
                 return OfflineApkSigner.sign(unsigned, destination,
                         gameKeyStore, password, alias);
             } catch (IOException | GeneralSecurityException | RuntimeException error) {

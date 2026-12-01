@@ -668,6 +668,65 @@ final class OfflineBinaryManifest {
      * Rewrite only AndroidX Startup's provider authority. Component class
      * names remain unchanged; ambiguous or shared strings are rejected.
      */
+    /** Repackage the AndroidX dynamic receiver permission declaration and its use together. */
+    static byte[] withReceiverPermission(byte[] xml, String newPackage) throws IOException {
+        if (newPackage == null || newPackage.length() > 223
+                || !newPackage.matches("[A-Za-z_][A-Za-z0-9_]*([.][A-Za-z_][A-Za-z0-9_]*)+")) {
+            throw new IOException("Invalid package name");
+        }
+        String original = null;
+        for (String attribute : rootAttributes(xml)) {
+            if (attribute.startsWith("package=")) {
+                if (original != null) throw new IOException("Duplicate package attribute");
+                original = attribute.substring(8);
+            }
+        }
+        if (original == null) throw new IOException("Missing package attribute");
+        final String suffix = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION";
+        String oldName = original + suffix;
+        String[] pool = readStrings(xml);
+        chunkTypes(xml);
+        int index = -1, declarations = 0, uses = 0;
+        for (int i = 0; i < pool.length; i++) {
+            if (!oldName.equals(pool[i])) continue;
+            if (index >= 0) throw new IOException("Duplicate receiver permission string");
+            index = i;
+        }
+        // Some older fixture templates do not depend on AndroidX Core.
+        if (index < 0) return xml;
+        java.util.ArrayDeque<String> stack = new java.util.ArrayDeque<>();
+        for (int at = 8; at < xml.length; at += (int) u32(xml, at + 4)) {
+            int type = u16(xml, at);
+            if (type == 0x0103) {
+                if (stack.isEmpty() || !elementName(xml, at, pool).equals(stack.pop()))
+                    throw new IOException("Unbalanced XML elements");
+                continue;
+            }
+            if (type != 0x0102) continue;
+            String element = elementName(xml, at, pool);
+            int namePos = androidAttribute(xml, at, pool, "name");
+            int start = u16(xml, at + 24), stride = u16(xml, at + 26);
+            int count = u16(xml, at + 28);
+            for (int i = 0; i < count; i++) {
+                int pos = at + 16 + start + i * stride;
+                long raw = u32(xml, pos + 8), typed = u32(xml, pos + 16);
+                if (raw != index && !((xml[pos + 15] & 255) == 3 && typed == index)) continue;
+                if (pos != namePos || (xml[pos + 15] & 255) != 3 || typed != index
+                        || (raw != 0xffffffffL && raw != index)
+                        || stack.size() != 1 || !"manifest".equals(stack.peek())) {
+                    throw new IOException("Shared receiver permission string");
+                }
+                if ("permission".equals(element)) declarations++;
+                else if ("uses-permission".equals(element)) uses++;
+                else throw new IOException("Unexpected receiver permission reference");
+            }
+            stack.push(element);
+        }
+        if (!stack.isEmpty() || declarations != 1 || uses != 1)
+            throw new IOException("Incomplete receiver permission declaration");
+        return replacePoolString(xml, pool, index, newPackage + suffix);
+    }
+
     static byte[] withStartupAuthority(byte[] xml, String newPackage) throws IOException {
         if (newPackage == null || newPackage.length() > 223
                 || !newPackage.matches("[A-Za-z_][A-Za-z0-9_]*([.][A-Za-z_][A-Za-z0-9_]*)+")) {

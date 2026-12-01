@@ -2415,7 +2415,7 @@ public final class Workspace {
 
     private void openVerifiedExportDialog(File project, DirectSafStorage storage) {
             GameExportDialog.show(activity, project.getAbsolutePath(),
-                projectDisplayName(project), name -> {
+                projectDisplayName(project), storage, name -> {
                     if (disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));

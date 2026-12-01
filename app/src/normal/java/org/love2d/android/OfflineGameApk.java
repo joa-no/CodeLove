@@ -327,6 +327,29 @@ final class OfflineGameApk {
         }
     }
 
+    /** Approximate retained template bytes, using the same ABI filter as assembly. */
+    static long[] estimateRuntimeSizes(File template, String[] architectures) throws IOException {
+        long[] sizes = new long[architectures.length];
+        for (int i = 0; i < architectures.length; i++) {
+            if (!isSupportedArchitecture(architectures[i])) throw new IOException("Invalid ABI");
+            sizes[i] = template.length();
+        }
+        try (ZipFile zip = new ZipFile(template)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                for (int i = 0; i < architectures.length; i++) {
+                    boolean excluded = GAME_ENTRY.equals(name)
+                        || (!"universal".equals(architectures[i]) && name.startsWith("lib/")
+                        && !name.equals("lib/") && !name.startsWith("lib/" + architectures[i] + "/"));
+                    if (excluded) sizes[i] -= Math.max(0, entry.getCompressedSize());
+                }
+            }
+        }
+        return sizes;
+    }
+
     static boolean isSupportedArchitecture(String architecture) {
         return "universal".equals(architecture) || "arm64-v8a".equals(architecture)
                 || "armeabi-v7a".equals(architecture) || "x86_64".equals(architecture);
@@ -357,6 +380,7 @@ final class OfflineGameApk {
         // Preserve all hardcoded LÖVE and AndroidX component class names.
         byte[] xml = OfflineBinaryManifest.withStartupAuthority(
                 buffer.toByteArray(), identity.packageName);
+        xml = OfflineBinaryManifest.withReceiverPermission(xml, identity.packageName);
         xml = OfflineBinaryManifest.withPackageName(xml, identity.packageName);
         xml = OfflineBinaryManifest.withVersionName(xml, identity.versionName);
         xml = OfflineBinaryManifest.withVersionCode(xml, identity.versionCode);

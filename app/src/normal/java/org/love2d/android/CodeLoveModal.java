@@ -168,6 +168,63 @@ final class CodeLoveModal {
         return dialog;
     }
 
+    /** A real stage indicator, not a fabricated percentage of signing/assembly work. */
+    static final class ExportProgress {
+        private final Activity activity;
+        private final Dialog dialog;
+        private final TextView description;
+        private final android.widget.ProgressBar bar;
+        private final TextView counter;
+
+        ExportProgress(Activity activity, int stage, int completed) {
+            this.activity = activity;
+            LinearLayout content = body(activity,
+                activity.getString(R.string.cl_export_title),
+                activity.getString(stage));
+            description = (TextView) content.getChildAt(1);
+            description.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            bar = new android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setIndeterminate(true);
+            bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
+            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
+            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FIELD));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 8));
+            params.topMargin = dp(activity, 18);
+            content.addView(bar, params);
+            counter = text(activity, "", 12, Workspace.COLOR_MUTED);
+            counter.setPadding(0, dp(activity, 10), 0, 0);
+            content.addView(counter);
+            counter.setText(activity.getString(R.string.cl_export_progress_steps, completed, 5));
+            dialog = show(activity, content);
+            dialog.setCancelable(false);
+        }
+
+        void stage(int label, int completed) {
+            activity.runOnUiThread(() -> {
+                if (!dialog.isShowing() || notReady(activity)) return;
+                description.setText(label);
+                bar.setIndeterminate(true);
+                counter.setText(activity.getString(R.string.cl_export_progress_steps, completed, 5));
+            });
+        }
+
+        void saving(int percent) {
+            activity.runOnUiThread(() -> {
+                if (!dialog.isShowing() || notReady(activity)) return;
+                bar.setIndeterminate(false);
+                bar.setMax(100);
+                bar.setProgress(percent);
+                counter.setText(activity.getString(R.string.cl_export_progress_copy, percent));
+            });
+        }
+
+        void close() {
+            activity.runOnUiThread(() -> {
+                if (dialog.isShowing()) dialog.dismiss();
+            });
+        }
+    }
+
     static void password(Activity activity, String title, String detail,
                          String label, PasswordAction action) {
         if (notReady(activity) || action == null) return;

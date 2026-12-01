@@ -131,6 +131,27 @@ final class GameExportArchive {
         }
     }
 
+    /** Metadata-only estimate: no file content reads or temporary archive. */
+    static long estimateProjectBytes(DirectSafStorage storage) throws IOException {
+        return estimateEntries(storage, storage.getRoot(), 0, new int[1]);
+    }
+
+    private static long estimateEntries(DirectSafStorage storage, File folder, int depth,
+                                        int[] entries) throws IOException {
+        if (depth > MAX_DEPTH) throw new IOException("Project depth exceeds export limit");
+        long bytes = 0;
+        for (DirectSafStorage.Entry entry : storage.list(folder)) {
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
+            if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
+            long size = entry.directory ? estimateEntries(storage, entry.file, depth + 1, entries)
+                                        : entry.size;
+            if (size < 0 || size > MAX_BYTES || bytes > MAX_BYTES - size)
+                throw new IOException("Project size unavailable or exceeds export limit");
+            bytes += size;
+        }
+        return bytes;
+    }
+
     private void reserve(String path) throws IOException {
         if (!names.add(path)) {
             throw new IOException("Nome de arquivo duplicado: " + path);

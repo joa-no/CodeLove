@@ -10,6 +10,14 @@ Open a project containing `main.lua`, save your changes and select **Export APK*
 
 Select Universal (default) to preserve all native architectures in the bundled template, or choose ARM64 (`arm64-v8a`), ARMv7 (`armeabi-v7a`) or `x86_64` for a smaller device-specific APK. The selection is saved per project. Single-architecture exports include the ABI in the suggested filename. Only the native library directory for the chosen ABI is retained before alignment and signing; a missing or incomplete LÖVE/SDL runtime is rejected. Keep Universal for broad distribution when unsure.
 
+## Size estimate and export progress
+
+The Android settings panel estimates the retained runtime size for the selected ABI plus the saved project size, before project compression. The final signed APK may differ due to compression, icon replacement, alignment and signature overhead. The estimate uses SAF metadata in the background; if a provider does not report file sizes, the estimate is unavailable without blocking export.
+
+Export displays the real current stage (archive, runtime preparation, assembly, signing and verification, or saving). The destination copy has byte-based progress; other stages remain indeterminate. The picker opens only after the APK has been signed and verified.
+
+The AndroidX dynamic receiver permission declaration and its matching use are rewritten to the game's application ID alongside the Startup provider authority, avoiding collisions between independently signed exported games. Previously exported APKs are not changed automatically.
+
 ## Editor notifications
 
 Export and signing feedback use CodeLove's in-window notices, including over the configuration and signing dialogs. Text wraps without the native Android toast line limit; messages too tall for the current window can be scrolled and dismissed. Native notifications are retained for transient external archive/restart handoffs that finish their activity.

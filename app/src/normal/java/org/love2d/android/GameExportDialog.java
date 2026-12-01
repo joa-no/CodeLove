@@ -82,7 +82,7 @@ final class GameExportDialog {
     }
 
     static void show(Activity activity, String projectId, String projectName,
-                     PrepareListener onPrepareLove,
+                     DirectSafStorage storage, PrepareListener onPrepareLove,
                      ExportApkListener onExportApk) {
         if (activity.isFinishing()) return;
         final SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -160,8 +160,25 @@ final class GameExportDialog {
         for (int i = 0; i < architectures.length; i++) {
             if (architectures[i].equals(savedArchitecture)) selectedArchitecture[0] = i;
         }
+        TextView estimatedSize = new TextView(activity);
+        estimatedSize.setTextSize(12);
+        estimatedSize.setTextColor(Workspace.COLOR_MUTED);
+        estimatedSize.setPadding(0, dp(activity, 8), 0, dp(activity, 2));
+        estimatedSize.setText(R.string.cl_export_size_calculating);
+        final long[][] estimate = {null};
+        final boolean[] estimateFailed = {false};
+        Runnable refreshSize = () -> {
+            if (estimateFailed[0]) {
+                estimatedSize.setText(R.string.cl_export_size_unavailable);
+            } else if (estimate[0] != null) {
+                String formatted = android.text.format.Formatter.formatFileSize(activity,
+                    estimate[0][selectedArchitecture[0]]);
+                estimatedSize.setText(activity.getString(R.string.cl_export_size_estimated, formatted));
+            }
+        };
         ListPopupWindow architecturePopup = addChoice(activity, body,
-            R.string.cl_export_architecture, architectureLabels, selectedArchitecture);
+            R.string.cl_export_architecture, architectureLabels, selectedArchitecture, refreshSize);
+        body.addView(estimatedSize, new LinearLayout.LayoutParams(-1, -2));
         final int[] orientations = {OfflineBinaryManifest.AUTOMATIC,
             OfflineBinaryManifest.HORIZONTAL, OfflineBinaryManifest.VERTICAL};
         final String[] orientationLabels = {
@@ -177,7 +194,7 @@ final class GameExportDialog {
         View orientationSpace = new View(activity);
         body.addView(orientationSpace, new LinearLayout.LayoutParams(-1, dp(activity, 12)));
         ListPopupWindow orientationPopup = addChoice(activity, body,
-            R.string.cl_export_orientation, orientationLabels, selectedOrientation);
+            R.string.cl_export_orientation, orientationLabels, selectedOrientation, null);
 
         section(activity, body, activity.getString(R.string.cl_export_permissions), "shield");
         final int[] bits = {OfflineBinaryManifest.INTERNET, OfflineBinaryManifest.VIBRATE,
@@ -305,6 +322,30 @@ final class GameExportDialog {
         dialog.show();
         body.requestFocus();
         refreshIcon.run();
+        Thread estimateWorker = new Thread(() -> {
+            try {
+                long projectBytes = GameExportArchive.estimateProjectBytes(storage);
+                if (Thread.currentThread().isInterrupted()) return;
+                long[] sizes = OfflineGameApk.estimateRuntimeSizes(
+                    OfflineApkTemplateStore.get(activity.getApplicationContext()), architectures);
+                for (int i = 0; i < sizes.length; i++) {
+                    // Project bytes before compression; the final APK can be smaller.
+                    sizes[i] += projectBytes;
+                }
+                activity.runOnUiThread(() -> {
+                    if (closed[0] || activity.isDestroyed()) return;
+                    estimate[0] = sizes;
+                    refreshSize.run();
+                });
+            } catch (Exception error) {
+                activity.runOnUiThread(() -> {
+                    if (closed[0] || activity.isDestroyed()) return;
+                    estimateFailed[0] = true;
+                    refreshSize.run();
+                });
+            }
+        }, "CodeLove-ApkEstimate");
+        estimateWorker.start();
         final Window window = dialog.getWindow();
         final View decor = window == null ? null : window.getDecorView();
         final ViewTreeObserver.OnGlobalLayoutListener resize = () -> {
@@ -337,6 +378,7 @@ final class GameExportDialog {
         }
         dialog.setOnDismissListener(d -> {
             closed[0] = true;
+            estimateWorker.interrupt();
             architecturePopup.dismiss();
             orientationPopup.dismiss();
             prefs.unregisterOnSharedPreferenceChangeListener(iconListener);
@@ -398,7 +440,8 @@ final class GameExportDialog {
     }
 
     private static ListPopupWindow addChoice(Activity activity, LinearLayout body,
-                                               int label, String[] labels, int[] selectedIndex) {
+                                               int label, String[] labels, int[] selectedIndex,
+                                               Runnable onChanged) {
         TextView choiceLabel = new TextView(activity);
         choiceLabel.setText(label);
         choiceLabel.setTextSize(13);
@@ -476,6 +519,7 @@ final class GameExportDialog {
             selectedIndex[0] = position;
             refreshChoice.run();
             popup.dismiss();
+            if (onChanged != null) onChanged.run();
         });
         choiceAction.setOnClickListener(v -> {
             popup.setWidth(choiceAction.getWidth());
