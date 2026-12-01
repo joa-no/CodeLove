@@ -21,19 +21,29 @@ final class CodeLoveAccentChooser {
         Dialog dialog = new Dialog(activity);
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 16));
         panel.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
+        panel.setClipToOutline(true);
+
+        // Keep the rounded surface, title and cancel action outside the scroll area.
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), 0);
+        panel.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         TextView brand = label(activity, "CODELOVE", 11, Workspace.COLOR_FOLDER);
         brand.setTypeface(Typeface.DEFAULT_BOLD);
-        panel.addView(brand);
+        header.addView(brand);
         TextView title = label(activity, activity.getString(R.string.cl_accent), 20, Workspace.COLOR_TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, dp(activity, 8), 0, dp(activity, 6));
-        panel.addView(title);
+        header.addView(title);
         TextView hint = label(activity, activity.getString(R.string.cl_accent_desc), 13, Workspace.COLOR_MUTED);
         hint.setPadding(0, 0, 0, dp(activity, 12));
-        panel.addView(hint);
+        header.addView(hint);
+
+        LinearLayout options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPadding(dp(activity, 20), 0, dp(activity, 20), 0);
 
         CodeLoveAccent[] colors = CodeLoveAccent.values();
         for (int i = 0; i < colors.length; i += 2) {
@@ -41,7 +51,7 @@ final class CodeLoveAccentChooser {
             row.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
             rowParams.bottomMargin = dp(activity, 8);
-            panel.addView(row, rowParams);
+            options.addView(row, rowParams);
             for (int column = 0; column < 2 && i + column < colors.length; column++) {
                 CodeLoveAccent accent = colors[i + column];
                 boolean current = accent == selected;
@@ -82,18 +92,25 @@ final class CodeLoveAccentChooser {
                 row.addView(option, params);
             }
         }
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(false);
+        scroll.addView(options, new ScrollView.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout footer = new LinearLayout(activity);
+        footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        footer.setPadding(dp(activity, 20), 0, dp(activity, 20), dp(activity, 16));
         TextView cancel = label(activity, activity.getString(R.string.cl_cancel), 13, Workspace.COLOR_MUTED);
         cancel.setGravity(Gravity.CENTER);
         cancel.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
         cancel.setBackground(background(activity, Workspace.COLOR_FIELD, 10, false));
-        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(-2, -2);
-        cancelParams.gravity = Gravity.END;
-        panel.addView(cancel, cancelParams);
+        cancel.setClickable(true);
+        cancel.setFocusable(true);
+        footer.addView(cancel, new LinearLayout.LayoutParams(-2, -2));
         cancel.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
-        dialog.setContentView(scroll);
+        dialog.setContentView(panel);
         dialog.setCancelable(true);
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();
