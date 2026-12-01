@@ -172,6 +172,7 @@ public final class Workspace {
     private File runtimeProject = null; // snapshot temporario usado somente pelo LOVE
     private boolean playing = false;
     private boolean preparingPlayback = false;
+    private boolean checkingExportProject;
 
     private OverlayUi ui;
     private SharedPreferences prefs;
@@ -2374,11 +2375,46 @@ public final class Workspace {
     private void showExportDialog() {
             final File project = activeProject;
             final DirectSafStorage storage = activeSafStorage;
-            if (disposed) return;
+            if (disposed || checkingExportProject) return;
             if (project == null || storage == null) {
-                toast(activity.getString(R.string.cl_select_project_hint));
+                toast(activity.getString(R.string.cl_export_project_required));
                 return;
             }
+            // A SAF folder can be selected without being a valid LÖVE project.
+            // Check its actual root, not the virtual File or the active editor tab.
+            checkingExportProject = true;
+            new Thread(() -> {
+                int error = 0;
+                try {
+                    boolean hasMain = false;
+                    for (DirectSafStorage.Entry entry : storage.list(storage.getRoot())) {
+                        if (!entry.directory && "main.lua".equals(entry.name)) {
+                            hasMain = true;
+                            break;
+                        }
+                    }
+                    if (!hasMain) error = R.string.cl_export_project_required;
+                } catch (IOException | RuntimeException ex) {
+                    Log.w(TAG, "Cannot verify export project", ex);
+                    error = R.string.cl_export_project_unreadable;
+                }
+                final int result = error;
+                activity.runOnUiThread(() -> {
+                    checkingExportProject = false;
+                    if (disposed || currentInstance != this || activity.isFinishing()
+                            || activity.isDestroyed()) return;
+                    if (activeSafStorage != storage || activeProject == null
+                            || !sameFile(activeProject, project)) return;
+                    if (result != 0) {
+                        toast(activity.getString(result));
+                        return;
+                    }
+                    openVerifiedExportDialog(project, storage);
+                });
+            }, "CodeLove-ExportPreflight").start();
+    }
+
+    private void openVerifiedExportDialog(File project, DirectSafStorage storage) {
             GameExportDialog.show(activity, project.getAbsolutePath(),
                 projectDisplayName(project), name -> {
                     if (disposed || activeSafStorage != storage || activeProject == null

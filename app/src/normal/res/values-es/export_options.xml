@@ -11,4 +11,6 @@
     <string name="cl_export_manage_signing">Gestionar la firma del juego</string>
     <string name="cl_export_save_short">Guardar</string>
     <string name="cl_export_love_short">Exportar .love</string>
+    <string name="cl_export_project_required">Selecciona un proyecto LÖVE con main.lua en la carpeta raíz antes de exportar.</string>
+    <string name="cl_export_project_unreadable">No se pudo leer la carpeta del proyecto. Selecciónala de nuevo antes de exportar.</string>
 </resources>

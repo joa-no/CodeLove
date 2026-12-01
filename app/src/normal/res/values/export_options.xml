@@ -11,4 +11,6 @@
     <string name="cl_export_manage_signing">Manage game signing</string>
     <string name="cl_export_save_short">Save</string>
     <string name="cl_export_love_short">Export .love</string>
+    <string name="cl_export_project_required">Select a LÖVE project containing main.lua in its root folder before exporting.</string>
+    <string name="cl_export_project_unreadable">Cannot read the selected project folder. Select it again before exporting.</string>
 </resources>

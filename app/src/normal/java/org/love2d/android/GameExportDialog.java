@@ -518,9 +518,9 @@ final class GameExportDialog {
         input.setTextSize(15);
         input.setTextColor(Workspace.COLOR_TEXT);
         input.setHintTextColor(Workspace.COLOR_MUTED);
-        input.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        input.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         input.setBackgroundColor(Color.TRANSPARENT);
-        input.setPadding(dp(activity, 8), dp(activity, 6), dp(activity, 2), dp(activity, 6));
+        input.setPadding(dp(activity, 4), dp(activity, 6), dp(activity, 8), dp(activity, 6));
         input.setSelectAllOnFocus(false);
         input.setMinimumHeight(dp(activity, 44));
         input.setId(View.generateViewId());
@@ -541,13 +541,13 @@ final class GameExportDialog {
         fieldStates.addState(new int[]{}, normal);
         editorBox.setAddStatesFromChildren(true);
         editorBox.setBackground(fieldStates);
-        editorBox.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
         View edit = symbol(activity, "pencil", Workspace.COLOR_FOLDER);
         edit.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16));
-        editParams.leftMargin = dp(activity, 4);
-        editParams.rightMargin = dp(activity, 8);
+        editParams.leftMargin = dp(activity, 8);
+        editParams.rightMargin = dp(activity, 4);
         editorBox.addView(edit, editParams);
+        editorBox.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
         editorBox.setOnClickListener(v -> {
             input.requestFocus();
             input.setSelection(input.length());
