@@ -40,11 +40,17 @@ final class CodeLoveModal {
 
     static void confirm(Activity activity, String title, String detail,
                         String label, Runnable onConfirm, Runnable onCancel) {
+        if (notReady(activity)) return;
+        confirm(activity, title, detail, label, activity.getString(R.string.cl_cancel), onConfirm, onCancel);
+    }
+
+    static void confirm(Activity activity, String title, String detail,
+                        String label, String negativeLabel, Runnable onConfirm, Runnable onCancel) {
         if (notReady(activity) || onConfirm == null || onCancel == null) return;
         LinearLayout body = body(activity, title, detail);
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cancel = button(activity, activity.getString(R.string.cl_cancel), false);
+        TextView cancel = button(activity, negativeLabel, false);
         TextView confirm = button(activity, label, true);
         LinearLayout.LayoutParams cancelParams =
                 new LinearLayout.LayoutParams(0, dp(activity, 46), 1f);
@@ -254,7 +260,11 @@ final class CodeLoveModal {
         LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-1, dp(activity, 46));
         closeParams.topMargin = dp(activity, 8);
         content.addView(close, closeParams);
-        Dialog dialog = show(activity, content);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        scroll.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
+        scroll.setClipToOutline(true);
+        Dialog dialog = show(activity, scroll);
         copy.setOnClickListener(v -> {
             android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
                 activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);

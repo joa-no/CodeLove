@@ -246,6 +246,7 @@ final class GameExportApk {
                             activity.getString(R.string.cl_export_success_title),
                             activity.getString(R.string.cl_export_success_install),
                             activity.getString(R.string.cl_export_install),
+                            activity.getString(R.string.cl_close),
                             () -> requestInstall(activity, destination), () -> {});
                     } else {
                         reportError(activity, failedStage, error);

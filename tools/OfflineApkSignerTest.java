@@ -33,6 +33,12 @@ public final class OfflineApkSignerTest {
             expectRejection(unsigned, signed, key);
             Files.write(key.toPath(), new byte[]{1});
             expectRejection(unsigned, unsigned, key);
+            try {
+                OfflineApkSigner.sign(unsigned, signed, key, new char[]{'t'}, null);
+                throw new AssertionError("Expected invalid signing key to be rejected");
+            } catch (OfflineApkSigner.SigningKeyReadException expected) {
+                if (signed.exists()) throw new AssertionError("Invalid key produced output");
+            }
             System.out.println("OfflineApkSigner input checks passed");
         } finally {
             File[] files = directory.listFiles();
