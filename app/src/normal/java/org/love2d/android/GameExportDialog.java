@@ -398,7 +398,7 @@ final class GameExportDialog {
     }
 
     private static ListPopupWindow addChoice(Activity activity, LinearLayout body,
-                                               int label, String[] labels, int[] selected) {
+                                               int label, String[] labels, int[] selectedIndex) {
         TextView choiceLabel = new TextView(activity);
         choiceLabel.setText(label);
         choiceLabel.setTextSize(13);
@@ -427,9 +427,9 @@ final class GameExportDialog {
         choiceParams.topMargin = dp(activity, 6);
         body.addView(choiceAction, choiceParams);
         Runnable refreshChoice = () -> {
-            choiceValue.setText(labels[selected[0]]);
+            choiceValue.setText(labels[selectedIndex[0]]);
             choiceAction.setContentDescription(activity.getString(label)
-                + ": " + labels[selected[0]]);
+                + ": " + labels[selectedIndex[0]]);
         };
         refreshChoice.run();
         ListPopupWindow popup = new ListPopupWindow(activity);
@@ -446,7 +446,7 @@ final class GameExportDialog {
         popup.setAdapter(new ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1,
                 labels) {
             @Override public View getView(int position, View convertView, ViewGroup parent) {
-                boolean selected = position == selected[0];
+                boolean selected = position == selectedIndex[0];
                 LinearLayout row = new LinearLayout(activity);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
@@ -473,7 +473,7 @@ final class GameExportDialog {
             }
         });
         popup.setOnItemClickListener((parent, view, position, id) -> {
-            selected[0] = position;
+            selectedIndex[0] = position;
             refreshChoice.run();
             popup.dismiss();
         });
@@ -485,7 +485,7 @@ final class GameExportDialog {
                 popup.getListView().setDividerHeight(0);
                 popup.getListView().setDrawSelectorOnTop(true);
             }
-            popup.setSelection(selected[0]);
+            popup.setSelection(selectedIndex[0]);
         });
 
         return popup;

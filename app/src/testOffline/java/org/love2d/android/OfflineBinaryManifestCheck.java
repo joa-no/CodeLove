@@ -172,10 +172,40 @@ public final class OfflineBinaryManifestCheck {
         System.out.println("Binary manifest string pool checks passed");
     }
 
+    /** Independently inspect the actual typed orientation attribute in the fixture. */
+    private static int readGameOrientation(byte[] xml) throws Exception {
+        String[] strings = OfflineBinaryManifest.readStrings(xml);
+        java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(xml)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int at = 8; at < xml.length; at += bytes.getInt(at + 4)) {
+            if ((bytes.getShort(at) & 0xffff) != 0x0102
+                    || !"activity".equals(strings[bytes.getInt(at + 20)])) continue;
+            int start = at + 16 + (bytes.getShort(at + 24) & 0xffff);
+            int stride = bytes.getShort(at + 26) & 0xffff;
+            int count = bytes.getShort(at + 28) & 0xffff;
+            boolean game = false;
+            Integer orientation = null;
+            for (int i = 0; i < count; i++) {
+                int p = start + i * stride;
+                String name = strings[bytes.getInt(p + 4)];
+                int type = bytes.get(p + 15) & 255;
+                int value = bytes.getInt(p + 16);
+                if ("name".equals(name) && type == 3
+                        && "org.love2d.android.GameActivity".equals(strings[value])) game = true;
+                if ("screenOrientation".equals(name) && type == 0x10) orientation = value;
+            }
+            if (game && orientation != null) return orientation;
+        }
+        throw new AssertionError("Missing GameActivity orientation in test manifest");
+    }
+
     private static void checkGameOptions(byte[] real) throws Exception {
         for (int orientation : new int[]{-1, 6, 7}) {
             for (int mask = 0; mask <= OfflineBinaryManifest.ALL_PERMISSIONS; mask++) {
                 byte[] changed = OfflineBinaryManifest.withGameOptions(real, orientation, mask);
+                if (readGameOrientation(changed) != orientation) {
+                    throw new AssertionError("GameActivity orientation did not match the selection");
+                }
                 if (!java.util.Arrays.equals(changed,
                         OfflineBinaryManifest.withGameOptions(changed, orientation, mask))) {
                     throw new AssertionError("Non-deterministic game options");
