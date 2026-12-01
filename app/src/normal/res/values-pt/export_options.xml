@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cl_export_android_settings">Configurações Android</string>
+    <string name="cl_export_architecture">Arquitetura</string>
+    <string name="cl_export_abi_universal">Universal (recomendado)</string>
+</resources>

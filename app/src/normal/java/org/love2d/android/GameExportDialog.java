@@ -37,7 +37,7 @@ final class GameExportDialog {
 
     interface ExportApkListener {
         void onExport(String name, String packageName, String versionName,
-                      int versionCode, Uri icon);
+                      int versionCode, Uri icon, String architecture);
     }
 
     static final int REQUEST_ICON = 4103;
@@ -169,6 +169,62 @@ final class GameExportDialog {
         iconValue.setVisibility(selectedIcon.isEmpty() ? View.GONE : View.VISIBLE);
         body.addView(iconValue);
 
+        section(activity, body, activity.getString(R.string.cl_export_android_settings), "settings");
+        final String[] architectures = {"universal", "arm64-v8a", "armeabi-v7a", "x86_64"};
+        final String[] architectureLabels = {
+            activity.getString(R.string.cl_export_abi_universal),
+            "ARM64 — arm64-v8a", "ARMv7 — armeabi-v7a", "x86_64"
+        };
+        final String savedArchitecture = prefs.getString(key + "architecture", "universal");
+        final int[] selectedArchitecture = {0};
+        for (int i = 0; i < architectures.length; i++) {
+            if (architectures[i].equals(savedArchitecture)) selectedArchitecture[0] = i;
+        }
+        LinearLayout architectureAction = secondaryAction(activity,
+            activity.getString(R.string.cl_export_architecture), "settings");
+        body.addView(architectureAction, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, Math.round(44*density)));
+        addActionDescription(activity, architectureAction, architectureLabels[selectedArchitecture[0]]);
+        TextView architectureValue = (TextView) ((LinearLayout) architectureAction.getChildAt(1)).getChildAt(1);
+        architectureAction.setContentDescription(activity.getString(R.string.cl_export_architecture)
+            + ": " + architectureLabels[selectedArchitecture[0]]);
+        LinearLayout architectureChoices = new LinearLayout(activity);
+        architectureChoices.setOrientation(LinearLayout.VERTICAL);
+        architectureChoices.setVisibility(View.GONE);
+        body.addView(architectureChoices, new LinearLayout.LayoutParams(-1, -2));
+        final TextView[] choices = new TextView[architectures.length];
+        Runnable refreshArchitecture = () -> {
+            architectureValue.setText(architectureLabels[selectedArchitecture[0]]);
+            architectureAction.setContentDescription(activity.getString(R.string.cl_export_architecture)
+                + ": " + architectureLabels[selectedArchitecture[0]]);
+            for (int i = 0; i < choices.length; i++) {
+                if (choices[i] == null) continue;
+                boolean checked = i == selectedArchitecture[0];
+                choices[i].setText((checked ? "✓  " : "    ") + architectureLabels[i]);
+                choices[i].setTextColor(checked ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+                choices[i].setSelected(checked);
+            }
+        };
+        for (int i = 0; i < architectures.length; i++) {
+            final int index = i;
+            TextView choice = new TextView(activity);
+            choice.setTextSize(14);
+            choice.setGravity(Gravity.CENTER_VERTICAL);
+            choice.setPadding(Math.round(14*density), 0, Math.round(14*density), 0);
+            choice.setFocusable(true);
+            choice.setClickable(true);
+            choice.setOnClickListener(v -> {
+                selectedArchitecture[0] = index;
+                refreshArchitecture.run();
+                architectureChoices.setVisibility(View.GONE);
+            });
+            choices[i] = choice;
+            architectureChoices.addView(choice, new LinearLayout.LayoutParams(-1, Math.round(44*density)));
+        }
+        refreshArchitecture.run();
+        architectureAction.setOnClickListener(v -> architectureChoices.setVisibility(
+            architectureChoices.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+
         section(activity, body, activity.getString(R.string.cl_locale_export_4), "shield");
         // Normal editor flavor provides the signing UI; exported games do not.
         if (!BuildConfig.FLAVOR.startsWith("embed")) {
@@ -292,6 +348,7 @@ final class GameExportDialog {
             String value = saveFields(activity, prefs, key,
                 name, pack, version, versionCode);
             if (value == null) return;
+            prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
             Toast.makeText(activity, R.string.cl_export_saved, Toast.LENGTH_SHORT).show();
             dialog.dismiss();
         });
@@ -299,6 +356,7 @@ final class GameExportDialog {
             String value = saveFields(activity, prefs, key,
                 name, pack, version, versionCode);
             if (value == null) return;
+            prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
             dialog.dismiss();
             if (onPrepareLove != null) onPrepareLove.onPrepare(value);
         });
@@ -306,6 +364,7 @@ final class GameExportDialog {
             String value = saveFields(activity, prefs, key,
                 name, pack, version, versionCode);
             if (value == null) return;
+            prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
             String iconString = prefs.getString(key + "icon", "");
             if (iconString.isEmpty()) {
                 Toast.makeText(activity, activity.getString(R.string.cl_locale_export_12),
@@ -317,7 +376,7 @@ final class GameExportDialog {
             onExportApk.onExport(value, pack.getText().toString().trim(),
                 version.getText().toString().trim(),
                 Integer.parseInt(versionCode.getText().toString().trim()),
-                Uri.parse(iconString));
+                Uri.parse(iconString), architectures[selectedArchitecture[0]]);
         });
     }
 

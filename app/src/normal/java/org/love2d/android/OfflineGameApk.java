@@ -145,6 +145,16 @@ final class OfflineGameApk {
     static void writeUnsignedAssets(File templateApk, File gameLove,
                                     OutputStream output, OfflineApkIdentity identity,
                                     Map<String, byte[]> icons) throws IOException {
+        writeUnsignedAssets(templateApk, gameLove, output, identity, icons, "universal");
+    }
+
+    /** Retain only the selected native ABI; universal preserves the entire template. */
+    static void writeUnsignedAssets(File templateApk, File gameLove,
+                                    OutputStream output, OfflineApkIdentity identity,
+                                    Map<String, byte[]> icons, String architecture) throws IOException {
+        if (!isSupportedArchitecture(architecture)) {
+            throw new IOException("Unsupported APK architecture");
+        }
         if (templateApk == null || gameLove == null || output == null
                 || !templateApk.isFile() || !gameLove.isFile()
                 || templateApk.getCanonicalFile().equals(gameLove.getCanonicalFile())) {
@@ -183,6 +193,15 @@ final class OfflineGameApk {
             if (slot == null || !templateNames.contains("AndroidManifest.xml")
                     || !templateNames.contains("classes.dex")) {
                 throw new IOException("Missing embedded game slot or Android manifest");
+            }
+
+            if (!"universal".equals(architecture)) {
+                String prefix = "lib/" + architecture + "/";
+                if ((!templateNames.contains(prefix + "liblove.so")
+                        && !templateNames.contains(prefix + "libliblove.so"))
+                        || !templateNames.contains(prefix + "libSDL3.so")) {
+                    throw new IOException("APK template lacks LÖVE runtime for " + architecture);
+                }
             }
 
             Map<String, String> iconTargets = java.util.Collections.emptyMap();
@@ -271,6 +290,9 @@ final class OfflineGameApk {
                     if (slot.equals(name) || isOldJarSignature(name)
                             || CODELOVE_STAMP_ENTRY.equals(name)
                             || "META-INF/version-control-info.textproto".equals(name)) continue;
+                    if (!"universal".equals(architecture) && name.startsWith("lib/")
+                            && !name.equals("lib/")
+                            && !name.startsWith("lib/" + architecture + "/")) continue;
                     if (rewrittenManifest != null && "AndroidManifest.xml".equals(name)) {
                         writeReplacementEntry(entry, name, rewrittenManifest, apk, counter);
                     } else if (icons != null && iconTargets.containsKey(name)) {
@@ -289,6 +311,11 @@ final class OfflineGameApk {
                 }
             }
         }
+    }
+
+    static boolean isSupportedArchitecture(String architecture) {
+        return "universal".equals(architecture) || "arm64-v8a".equals(architecture)
+                || "armeabi-v7a".equals(architecture) || "x86_64".equals(architecture);
     }
 
     private static byte[] rewriteManifest(ZipFile template, OfflineApkIdentity identity)

@@ -33,11 +33,14 @@ final class GameExportApk {
 
     static void prepare(Activity activity, DirectSafStorage storage,
                         String name, String packageName, String versionName,
-                        int versionCode, Uri iconUri) {
+                        int versionCode, Uri iconUri, String architecture) {
         if (activity == null || storage == null || activity.isFinishing()) return;
         final OfflineApkIdentity identity;
         final File signingKey;
         try {
+            if (!OfflineGameApk.isSupportedArchitecture(architecture)) {
+                throw new IOException("Invalid APK architecture");
+            }
             identity = OfflineApkIdentity.create(packageName, name, versionName, versionCode);
             String keyId = GameSigningKeyManager.projectIdForPackage(identity.packageName);
             signingKey = GameSigningKeyManager.privateKeyFile(activity, keyId);
@@ -71,13 +74,13 @@ final class GameExportApk {
                     }
                     notifyUser(activity, activity.getString(R.string.cl_locale_sign_47));
                     new Thread(() -> build(activity, storage, identity, iconUri,
-                            signingKey, password), "CodeLove-ApkExport").start();
+                            signingKey, password, architecture), "CodeLove-ApkExport").start();
                 });
     }
 
     private static void build(Activity activity, DirectSafStorage storage,
                               OfflineApkIdentity identity, Uri iconUri,
-                              File signingKey, char[] password) {
+                              File signingKey, char[] password, String architecture) {
         File love = null;
         File apk = null;
         try {
@@ -98,7 +101,7 @@ final class GameExportApk {
             }
             apk = new File(folder, "game-" + UUID.randomUUID() + ".apk");
             OfflineApkExportPipeline.export(activity, love, apk,
-                    signingKey, password, null, identity, iconUri);
+                    signingKey, password, null, identity, iconUri, architecture);
             File ready = apk;
             activity.runOnUiThread(() -> {
                 if (!isCurrentOwner(activity) || activity.isDestroyed() || activity.isFinishing()) {
@@ -109,7 +112,8 @@ final class GameExportApk {
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("application/vnd.android.package-archive");
-                intent.putExtra(Intent.EXTRA_TITLE, safeFileName(identity.displayName) + ".apk");
+                String suffix = "universal".equals(architecture) ? "" : "-" + architecture;
+                intent.putExtra(Intent.EXTRA_TITLE, safeFileName(identity.displayName) + suffix + ".apk");
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 try {
                     activity.startActivityForResult(intent, REQUEST_SAVE_APK);

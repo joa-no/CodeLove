@@ -55,6 +55,11 @@ public final class OfflineGameApkTest {
             add(zip, "resources.arsc", new byte[]{1, 2, 3}, true);
             add(zip, "lib/arm64-v8a/liblove.so", new byte[]{1, 2, 3, 4}, true);
             add(zip, "lib/armeabi-v7a/liblove.so", new byte[]{9, 8, 7}, true);
+            add(zip, "lib/x86_64/liblove.so", new byte[]{6, 5, 4}, true);
+            for (String abi : new String[]{"arm64-v8a", "armeabi-v7a", "x86_64"}) {
+                add(zip, "lib/" + abi + "/libSDL3.so", new byte[]{1, 2}, true);
+                add(zip, "lib/" + abi + "/libc++_shared.so", new byte[]{3, 4}, true);
+            }
             add(zip, "META-INF/MANIFEST.MF", new byte[]{1}, false);
             add(zip, "META-INF/OLD.SF", new byte[]{1}, false);
             add(zip, "META-INF/OLD.RSA", new byte[]{2}, false);
@@ -96,6 +101,60 @@ public final class OfflineGameApkTest {
             check(content.contains("Powered by LÖVE2D\n"),
                     "Missing underlying LÖVE2D attribution");
             check(!content.contains("obsolete stamp"), "Old stamp was not replaced");
+        }
+    }
+
+    private static void testArchitectureSelection() throws Exception {
+        File directory = Files.createTempDirectory("offline-abi-jvm-").toFile();
+        File template = new File(directory, "template.apk");
+        File game = new File(directory, "game.love");
+        File output = new File(directory, "output.apk");
+        try {
+            makeTemplate(template, true, false);
+            Files.write(game.toPath(), love("print('ABI selection')"));
+            String[] abis = {"arm64-v8a", "armeabi-v7a", "x86_64"};
+            for (String selected : new String[]{"universal", "arm64-v8a", "armeabi-v7a", "x86_64"}) {
+                try (FileOutputStream stream = new FileOutputStream(output)) {
+                    OfflineGameApk.writeUnsignedAssets(template, game, stream, null, null, selected);
+                }
+                try (ZipFile apk = new ZipFile(output)) {
+                    checkStamp(apk);
+                    check(apk.getEntry("assets/main.lua") != null, "Game lost after ABI selection");
+                    for (String abi : abis) {
+                        boolean expected = selected.equals("universal") || selected.equals(abi);
+                        for (String lib : new String[]{"liblove.so", "libSDL3.so", "libc++_shared.so"}) {
+                            check((apk.getEntry("lib/" + abi + "/" + lib) != null) == expected,
+                                "Wrong native library selection: " + selected + "/" + abi + "/" + lib);
+                        }
+                    }
+                }
+            }
+            try (ByteArrayOutputStream stream = new ByteArrayOutputStream()) {
+                try {
+                    OfflineGameApk.writeUnsignedAssets(template, game, stream, null, null, "x86");
+                    throw new AssertionError("Unknown ABI accepted");
+                } catch (java.io.IOException expected) {
+                    check(stream.size() == 0, "Invalid architecture produced output");
+                }
+            }
+            try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(template))) {
+                add(zip, "AndroidManifest.xml", new byte[]{1}, false);
+                add(zip, "classes.dex", new byte[]{1}, false);
+                add(zip, "assets/game.love", love("error('placeholder')"), false);
+                add(zip, "lib/arm64-v8a/liblove.so", new byte[]{1}, true);
+            }
+            try (ByteArrayOutputStream stream = new ByteArrayOutputStream()) {
+                try {
+                    OfflineGameApk.writeUnsignedAssets(template, game, stream, null, null, "arm64-v8a");
+                    throw new AssertionError("Incomplete ABI runtime accepted");
+                } catch (java.io.IOException expected) {
+                    check(stream.size() == 0, "Incomplete ABI produced output");
+                }
+            }
+        } finally {
+            File[] entries = directory.listFiles();
+            if (entries != null) for (File item : entries) item.delete();
+            directory.delete();
         }
     }
 
@@ -212,6 +271,7 @@ public final class OfflineGameApkTest {
             }
             expectReject(template, game, new File(directory, "bad3.apk"));
             testDirectAssets();
+            testArchitectureSelection();
             System.out.println("OfflineGameApk JVM tests passed");
         } finally {
             File[] entries = directory.listFiles();
