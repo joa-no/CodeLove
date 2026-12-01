@@ -9,4 +9,6 @@
     <string name="cl_export_select_image">Seleccionar imagen</string>
     <string name="cl_export_signing_key">Clave de firma</string>
     <string name="cl_export_manage_signing">Gestionar la firma del juego</string>
+    <string name="cl_export_save_short">Guardar</string>
+    <string name="cl_export_love_short">Exportar .love</string>
 </resources>

@@ -8,13 +8,21 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
@@ -261,11 +269,15 @@ final class GameExportDialog {
         footer.addView(prepareApk, new LinearLayout.LayoutParams(-1, dp(activity, 44)));
         LinearLayout secondary = new LinearLayout(activity);
         secondary.setGravity(Gravity.CENTER_VERTICAL);
-        TextView save = secondaryText(activity, activity.getString(R.string.cl_export_save));
-        TextView prepareLove = secondaryText(activity, activity.getString(R.string.cl_locale_export_9));
-        secondary.addView(save, new LinearLayout.LayoutParams(0, -2, 1f));
-        secondary.addView(prepareLove, new LinearLayout.LayoutParams(0, -2, 1f));
-        footer.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout save = secondaryButton(activity, R.string.cl_export_save_short, R.string.cl_export_save, "save");
+        LinearLayout prepareLove = secondaryButton(activity, R.string.cl_export_love_short, R.string.cl_locale_export_9, "archive");
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(activity, 44), 1f);
+        saveParams.rightMargin = dp(activity, 8);
+        secondary.addView(save, saveParams);
+        secondary.addView(prepareLove, new LinearLayout.LayoutParams(0, dp(activity, 44), 1f));
+        LinearLayout.LayoutParams secondaryParams = new LinearLayout.LayoutParams(-1, -2);
+        secondaryParams.topMargin = dp(activity, 8);
+        footer.addView(secondary, secondaryParams);
 
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -321,25 +333,49 @@ final class GameExportDialog {
             if ((key + "icon").equals(changed)) refreshIcon.run();
         };
         prefs.registerOnSharedPreferenceChangeListener(iconListener);
-        dialog.setOnDismissListener(d -> {
-            closed[0] = true;
-            architecturePopup.dismiss();
-            prefs.unregisterOnSharedPreferenceChangeListener(iconListener);
-            iconPreview.setImageDrawable(null);
-        });
         dialog.setContentView(panel);
         dialog.show();
         body.requestFocus();
         refreshIcon.run();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        final Window window = dialog.getWindow();
+        final View decor = window == null ? null : window.getDecorView();
+        final ViewTreeObserver.OnGlobalLayoutListener resize = () -> {
+            if (window == null || decor == null || !dialog.isShowing()) return;
+            Rect visible = new Rect();
+            decor.getWindowVisibleDisplayFrame(visible);
             android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-            dialog.getWindow().setLayout(
-                Math.min(metrics.widthPixels - dp(activity, 24), dp(activity, metrics.widthPixels > metrics.heightPixels ? 560 : 480)),
-                Math.min((int)(metrics.heightPixels * 0.88f), (int)(840*density)));
-            dialog.getWindow().setSoftInputMode(
-                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            int available = visible.height() > 0 ? visible.height() : metrics.heightPixels;
+            int preferredHeight = Math.min(Math.round(metrics.heightPixels * 0.88f), dp(activity, 840));
+            int height = Math.max(1, Math.min(preferredHeight, available - dp(activity, 16)));
+            int width = Math.max(1, Math.min(metrics.widthPixels - dp(activity, 24),
+                dp(activity, metrics.widthPixels > metrics.heightPixels ? 560 : 480)));
+            // In very short landscape IME space the header can yield to the form.
+            // Keep the actions accessible and restore the title when space returns.
+            int titleVisibility = height < dp(activity, 240) ? View.GONE : View.VISIBLE;
+            if (header.getVisibility() != titleVisibility) header.setVisibility(titleVisibility);
+            // When even the reduced header leaves too little editing space, let the
+            // keyboard's Done/Back action restore the full panel.
+            int secondaryVisibility = height < dp(activity, 180) ? View.GONE : View.VISIBLE;
+            if (secondary.getVisibility() != secondaryVisibility) secondary.setVisibility(secondaryVisibility);
+            WindowManager.LayoutParams attrs = window.getAttributes();
+            if (attrs.width != width || attrs.height != height) window.setLayout(width, height);
+        };
+        if (window != null && decor != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(resize);
+            resize.onGlobalLayout();
         }
+        dialog.setOnDismissListener(d -> {
+            closed[0] = true;
+            architecturePopup.dismiss();
+            prefs.unregisterOnSharedPreferenceChangeListener(iconListener);
+            if (decor != null && decor.getViewTreeObserver().isAlive()) {
+                decor.getViewTreeObserver().removeOnGlobalLayoutListener(resize);
+            }
+            iconPreview.setImageDrawable(null);
+        });
 
         icon.setOnClickListener(v -> {
             prefs.edit().putString("pending_icon_key", key).apply();
@@ -468,7 +504,7 @@ final class GameExportDialog {
                                   String value, boolean numeric) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 44));
+        row.setMinimumHeight(dp(activity, 48));
         TextView label = new TextView(activity);
         label.setText(title);
         label.setTextSize(13);
@@ -484,13 +520,45 @@ final class GameExportDialog {
         input.setHintTextColor(Workspace.COLOR_MUTED);
         input.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         input.setBackgroundColor(Color.TRANSPARENT);
-        input.setPadding(dp(activity, 8), dp(activity, 8), 0, dp(activity, 8));
+        input.setPadding(dp(activity, 8), dp(activity, 6), dp(activity, 2), dp(activity, 6));
         input.setSelectAllOnFocus(false);
         input.setMinimumHeight(dp(activity, 44));
         input.setId(View.generateViewId());
         label.setLabelFor(input.getId());
-        row.addView(input, new LinearLayout.LayoutParams(0, -2, 3f));
-        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        input.setHighlightColor((Workspace.COLOR_FOLDER & 0x00ffffff) | 0x44000000);
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            tintTextDrawable(input.getTextCursorDrawable());
+            tintTextDrawable(input.getTextSelectHandle());
+            tintTextDrawable(input.getTextSelectHandleLeft());
+            tintTextDrawable(input.getTextSelectHandleRight());
+        }
+        LinearLayout editorBox = new LinearLayout(activity);
+        editorBox.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable normal = rounded(activity, Workspace.COLOR_FIELD, Workspace.COLOR_BORDER, 8);
+        GradientDrawable focused = rounded(activity, Workspace.COLOR_FIELD, Workspace.COLOR_FOLDER, 8);
+        StateListDrawable fieldStates = new StateListDrawable();
+        fieldStates.addState(new int[]{android.R.attr.state_focused}, focused);
+        fieldStates.addState(new int[]{}, normal);
+        editorBox.setAddStatesFromChildren(true);
+        editorBox.setBackground(fieldStates);
+        editorBox.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
+        View edit = symbol(activity, "pencil", Workspace.COLOR_FOLDER);
+        edit.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16));
+        editParams.leftMargin = dp(activity, 4);
+        editParams.rightMargin = dp(activity, 8);
+        editorBox.addView(edit, editParams);
+        editorBox.setOnClickListener(v -> {
+            input.requestFocus();
+            input.setSelection(input.length());
+            android.view.inputmethod.InputMethodManager ime =
+                (android.view.inputmethod.InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+        row.addView(editorBox, new LinearLayout.LayoutParams(0, -2, 3f));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(activity, 4);
+        body.addView(row, rowParams);
         return input;
     }
 
@@ -523,14 +591,38 @@ final class GameExportDialog {
         return button;
     }
 
-    private static TextView secondaryText(Activity activity, String label) {
-        TextView button = new TextView(activity);
-        button.setText(label);
-        button.setTextSize(12);
-        button.setTextColor(Workspace.COLOR_MUTED);
+    private static void tintTextDrawable(Drawable drawable) {
+        if (drawable != null) drawable.mutate().setTint(Workspace.COLOR_FOLDER);
+    }
+
+    private static GradientDrawable rounded(Activity activity, int fill, int stroke, int radius) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fill);
+        bg.setCornerRadius(dp(activity, radius));
+        bg.setStroke(Math.max(1, dp(activity, 1)), stroke);
+        return bg;
+    }
+
+    private static LinearLayout secondaryButton(Activity activity, int label, int description, String icon) {
+        LinearLayout button = new LinearLayout(activity);
         button.setGravity(Gravity.CENTER);
-        button.setMinimumHeight(dp(activity, 44));
-        button.setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4));
+        button.setPadding(dp(activity, 6), 0, dp(activity, 6), 0);
+        int accent = Workspace.COLOR_FOLDER;
+        button.setBackground(new RippleDrawable(
+            ColorStateList.valueOf((accent & 0x00ffffff) | 0x22000000),
+            rounded(activity, Workspace.COLOR_PANEL, accent, 10), null));
+        button.addView(symbol(activity, icon, accent),
+            new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16)));
+        TextView text = new TextView(activity);
+        text.setText(label);
+        text.setTextColor(accent);
+        text.setTextSize(13);
+        text.setGravity(Gravity.CENTER);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.leftMargin = dp(activity, 6);
+        button.addView(text, params);
+        button.setContentDescription(activity.getString(description));
         button.setClickable(true);
         button.setFocusable(true);
         return button;
@@ -564,14 +656,18 @@ final class GameExportDialog {
                         canvas.drawCircle(9, 7, 3, paint);
                         canvas.drawCircle(16, 17, 3, paint);
                         break;
-                    case "shield":
-                        android.graphics.Path shield = new android.graphics.Path();
-                        shield.moveTo(12, 2); shield.lineTo(21, 6);
-                        shield.lineTo(20, 15); shield.quadTo(18, 20, 12, 22);
-                        shield.quadTo(6, 20, 4, 15); shield.lineTo(3, 6);
-                        shield.close(); canvas.drawPath(shield, paint);
-                        canvas.drawLine(9, 12, 11, 14, paint);
-                        canvas.drawLine(11, 14, 16, 9, paint);
+                    case "pencil":
+                        android.graphics.Path pencil = new android.graphics.Path();
+                        pencil.moveTo(4, 16); pencil.lineTo(16, 4);
+                        pencil.lineTo(20, 8); pencil.lineTo(8, 20);
+                        pencil.lineTo(3, 21); pencil.close();
+                        canvas.drawPath(pencil, paint);
+                        canvas.drawLine(13, 7, 17, 11, paint);
+                        break;
+                    case "save":
+                        canvas.drawRoundRect(new RectF(3, 3, 21, 21), 2, 2, paint);
+                        canvas.drawRect(7, 3, 17, 10, paint);
+                        canvas.drawRect(7, 14, 17, 21, paint);
                         break;
                     case "key":
                         canvas.drawCircle(8, 9, 4, paint);
