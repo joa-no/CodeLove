@@ -52,6 +52,8 @@ def check(path: Path) -> None:
         if "resources.arsc" not in entries:
             raise SystemExit("Missing Android resources")
         resources = apk.read("resources.arsc")
+        if b"game_launcher" not in resources and "game_launcher".encode("utf-16le") not in resources:
+            raise SystemExit("Adaptive game launcher resource missing")
         for symbol in (b"cl_credits_full", b"cl_open_files", b"codelove_brand_fg"):
             if symbol in resources:
                 raise SystemExit(

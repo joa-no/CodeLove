@@ -31,7 +31,7 @@
     <string name="cl_export_stage_sign">Firmando y verificando APK…</string>
     <string name="cl_export_stage_save">Guardando APK…</string>
     <string name="cl_export_stage_verify">Verificando APK guardado…</string>
-    <string name="cl_export_progress_steps">Etapas completadas: %1$d/%2$d</string>
+    <string name="cl_export_progress_steps">Etapa: %1$d/%2$d</string>
     <string name="cl_export_progress_copy">Copiando: %1$d%%</string>
     <string name="cl_export_success_title">APK exportado</string>
     <string name="cl_export_success_install">El APK se guardó y verificó. ¿Quieres instalarlo ahora?</string>

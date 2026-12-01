@@ -31,7 +31,7 @@
     <string name="cl_export_stage_sign">Signing and checking APK…</string>
     <string name="cl_export_stage_save">Saving APK…</string>
     <string name="cl_export_stage_verify">Verifying saved APK…</string>
-    <string name="cl_export_progress_steps">Completed stages: %1$d/%2$d</string>
+    <string name="cl_export_progress_steps">Stage: %1$d/%2$d</string>
     <string name="cl_export_progress_copy">Copying: %1$d%%</string>
     <string name="cl_export_success_title">APK exported</string>
     <string name="cl_export_success_install">The APK was saved and verified. Install it now?</string>

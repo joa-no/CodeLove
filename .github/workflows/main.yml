@@ -137,10 +137,10 @@ jobs:
         with ZipFile(Path(os.environ["RUNNER_TEMP"]) / "notice-export-test" / "sample.love", "w") as game:
             game.writestr("main.lua", "function love.load() end")
         PY
-        java -cp "$RUNNER_TEMP/notice-export-test" org.love2d.android.OfflineGameApkTest --repack-assets \
+        java -cp "$RUNNER_TEMP/notice-export-test" org.love2d.android.OfflineGameApkTest --repack-assets-identity-icon \
           app/src/normal/assets/offline/embed-unsigned.apk \
           "$RUNNER_TEMP/notice-export-test/sample.love" \
-          "$RUNNER_TEMP/notice-export-test/sample.apk"
+          "$RUNNER_TEMP/notice-export-test/sample.apk" org.example.exportcheck 1.0.0 1
         python3 - <<'PY'
         import os
         from pathlib import Path

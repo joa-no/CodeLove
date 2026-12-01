@@ -82,7 +82,7 @@ final class GameExportApk {
                         return;
                     }
                     CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
-                        activity, R.string.cl_export_stage_archive, 0);
+                        activity, R.string.cl_export_stage_archive, false);
                     new Thread(() -> build(activity, storage, identity, iconUri,
                             signingKey, password, architecture, orientation, permissions, progress),
                             "CodeLove-ApkExport").start();
@@ -120,6 +120,7 @@ final class GameExportApk {
                     () -> progress.stage(R.string.cl_export_stage_sign, 3));
             File ready = apk;
             activity.runOnUiThread(() -> {
+                progress.stage(R.string.cl_export_stage_sign, 4);
                 progress.close();
                 if (!isCurrentOwner(activity) || activity.isDestroyed() || activity.isFinishing()) {
                     finish(activity, ready);
@@ -196,7 +197,7 @@ final class GameExportApk {
             return true;
         }
         CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
-            activity, R.string.cl_export_stage_save, 4);
+            activity, R.string.cl_export_stage_save, true);
         new Thread(() -> {
             boolean successful = false;
             Exception failure = null;

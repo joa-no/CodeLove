@@ -288,13 +288,14 @@ final class GameExportDialog {
             final String value = prefs.getString(key + "icon", "");
             iconPreview.setImageDrawable(null);
             iconPreview.setVisibility(View.GONE);
+            previewBackground.setColor(Workspace.COLOR_FOLDER);
             placeholder.setVisibility(View.VISIBLE);
             iconValue.setText(value.isEmpty() ? R.string.cl_export_select_image : R.string.cl_export_icon_selected);
             if (value.isEmpty()) return;
             new Thread(() -> {
                 Bitmap bitmap = null;
                 try {
-                    byte[] png = OfflineApkIcon.fromDocument(activity.getApplicationContext(), Uri.parse(value)).get("mdpi");
+                    byte[] png = OfflineApkIcon.fromDocument(activity.getApplicationContext(), Uri.parse(value)).get("xhdpi");
                     if (png != null) bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
                 } catch (java.io.IOException | RuntimeException ignored) {
                     // Missing/revoked document: retain the placeholder and allow reselection.
@@ -309,7 +310,17 @@ final class GameExportDialog {
                         iconValue.setText(R.string.cl_export_icon_failed);
                         return;
                     }
-                    iconPreview.setImageBitmap(result);
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        // Mirror the embed flavor's adaptive icon layers and system mask.
+                        android.graphics.drawable.Drawable foreground =
+                            new android.graphics.drawable.BitmapDrawable(activity.getResources(), result);
+                        iconPreview.setImageDrawable(new android.graphics.drawable.AdaptiveIconDrawable(
+                            new ColorDrawable(0xff20242c),
+                            new android.graphics.drawable.InsetDrawable(foreground, 0.20f)));
+                    } else {
+                        iconPreview.setImageBitmap(result);
+                    }
+                    previewBackground.setColor(Workspace.COLOR_FIELD);
                     iconPreview.setVisibility(View.VISIBLE);
                     placeholder.setVisibility(View.GONE);
                 });

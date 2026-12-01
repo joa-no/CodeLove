@@ -181,17 +181,18 @@ final class CodeLoveModal {
         private final TextView description;
         private final android.view.View bar;
         private final TextView counter;
-        private int completedSteps;
+        private float fraction;
+        private final boolean savingFile;
         private volatile int stageLabel;
 
-        ExportProgress(Activity activity, int stage, int completed) {
+        ExportProgress(Activity activity, int stage, boolean savingFile) {
             this.activity = activity;
             LinearLayout content = body(activity,
                 activity.getString(R.string.cl_export_title),
                 activity.getString(stage));
             description = (TextView) content.getChildAt(1);
             description.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            completedSteps = completed;
+            this.savingFile = savingFile;
             stageLabel = stage;
             bar = new android.view.View(activity) {
                 private final android.graphics.Paint paint =
@@ -202,7 +203,7 @@ final class CodeLoveModal {
                     float radius = getHeight() / 2f;
                     paint.setColor(Workspace.COLOR_FIELD);
                     canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, paint);
-                    float fill = getWidth() * completedSteps / 5f;
+                    float fill = getWidth() * fraction;
                     if (fill > 0) {
                         paint.setColor(Workspace.COLOR_FOLDER);
                         canvas.drawRoundRect(0, 0, fill, getHeight(), radius, radius, paint);
@@ -216,7 +217,9 @@ final class CodeLoveModal {
             counter = text(activity, "", 12, Workspace.COLOR_MUTED);
             counter.setPadding(0, dp(activity, 10), 0, 0);
             content.addView(counter);
-            counter.setText(activity.getString(R.string.cl_export_progress_steps, completed, 5));
+            counter.setText(savingFile
+                ? activity.getString(R.string.cl_export_progress_copy, 0)
+                : activity.getString(R.string.cl_export_progress_steps, 1, 4));
             dialog = show(activity, content);
             dialog.setCancelable(false);
         }
@@ -228,17 +231,26 @@ final class CodeLoveModal {
             activity.runOnUiThread(() -> {
                 if (!dialog.isShowing() || notReady(activity)) return;
                 description.setText(label);
-                completedSteps = Math.max(0, Math.min(5, completed));
+                if (savingFile) {
+                    // Verification starts only after all bytes have been copied.
+                    fraction = 1f;
+                    counter.setText(activity.getString(R.string.cl_export_progress_copy, 100));
+                } else {
+                    int done = Math.max(0, Math.min(4, completed));
+                    fraction = done / 4f;
+                    counter.setText(activity.getString(R.string.cl_export_progress_steps,
+                        Math.min(4, done + 1), 4));
+                }
                 bar.invalidate();
-                counter.setText(activity.getString(R.string.cl_export_progress_steps, completedSteps, 5));
             });
         }
 
         void saving(int percent) {
             activity.runOnUiThread(() -> {
                 if (!dialog.isShowing() || notReady(activity)) return;
-                counter.setText(activity.getString(R.string.cl_export_progress_steps, 4, 5)
-                    + " · " + activity.getString(R.string.cl_export_progress_copy, percent));
+                fraction = Math.max(0, Math.min(100, percent)) / 100f;
+                bar.invalidate();
+                counter.setText(activity.getString(R.string.cl_export_progress_copy, percent));
             });
         }
 
@@ -270,7 +282,10 @@ final class CodeLoveModal {
                 activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CodeLove", detail));
-                CodeLoveNotice.success(activity, R.string.cl_export_error_copied);
+                // Android 13+ already provides clipboard confirmation.
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    CodeLoveNotice.success(activity, R.string.cl_export_error_copied);
+                }
             }
         });
         close.setOnClickListener(v -> dialog.dismiss());

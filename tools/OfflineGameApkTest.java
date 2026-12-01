@@ -280,8 +280,37 @@ public final class OfflineGameApkTest {
         }
     }
 
+    /** Find the actual compiled adaptive resource, independent of AGP ZIP names. */
+    private static Map<String, byte[]> adaptiveResources(ZipFile apk) throws Exception {
+        Map<String, byte[]> result = new LinkedHashMap<>();
+        java.util.Enumeration<? extends ZipEntry> entries = apk.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            if (!entry.getName().startsWith("res/") || !entry.getName().endsWith(".xml")
+                    || entry.getSize() <= 0 || entry.getSize() > 4 * 1024 * 1024) continue;
+            byte[] data;
+            try (java.io.InputStream in = apk.getInputStream(entry)) { data = in.readAllBytes(); }
+            try {
+                java.util.List<String> strings = Arrays.asList(OfflineBinaryManifest.readStrings(data));
+                if (strings.contains("adaptive-icon") && strings.contains("foreground")
+                        && strings.contains("background") && strings.contains("inset")) {
+                    result.put(entry.getName(), data);
+                }
+            } catch (java.io.IOException ignored) {
+                // Other resource XML types need not use the manifest's string-pool format.
+            }
+        }
+        return result;
+    }
+
     public static void main(String[] args) throws Exception {
-        if (args.length == 4 && "--repack".equals(args[0])) {
+        if (args.length == 2 && "--launcher-png".equals(args[0])) {
+            try (ZipFile apk = new ZipFile(args[1]);
+                 java.io.InputStream in = apk.getInputStream(apk.getEntry("resources.arsc"))) {
+                check(!adaptiveResources(apk).isEmpty(), "Missing compiled adaptive launcher");
+                System.out.println(OfflineApkIconResources.find(in.readAllBytes()).get("mdpi"));
+            }
+        } else if (args.length == 4 && "--repack".equals(args[0])) {
             try (FileOutputStream out = new FileOutputStream(args[3])) {
                 OfflineGameApk.writeUnsigned(
                     new File(args[1]), new File(args[2]), out);
@@ -352,6 +381,16 @@ public final class OfflineGameApkTest {
                         try (java.io.InputStream in = apk.getInputStream(item)) {
                             check(Arrays.equals(in.readAllBytes(), iconEntry.getValue()),
                                     "Launcher PNG not replaced: " + iconEntry.getKey());
+                        }
+                    }
+                    try (ZipFile source = new ZipFile(args[1])) {
+                        Map<String, byte[]> before = adaptiveResources(source);
+                        Map<String, byte[]> after = adaptiveResources(apk);
+                        check(!before.isEmpty(), "Template lacks compiled adaptive launcher");
+                        check(before.keySet().equals(after.keySet()), "Adaptive launcher resources lost");
+                        for (String path : before.keySet()) {
+                            check(Arrays.equals(before.get(path), after.get(path)),
+                                "Adaptive launcher XML changed: " + path);
                         }
                     }
                     byte[] corrupt = table.clone();
