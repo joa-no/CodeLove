@@ -4,7 +4,7 @@ CodeLove's `main` branch is the stable public source. Use a temporary branch whe
 
 ## Manual CI
 
-The three workflows are deliberately dispatched manually. The maintainer starts builds in GitHub Actions; do not create commits solely to trigger CI.
+The three workflows are deliberately dispatched manually. The maintainer starts builds in GitHub Actions; do not create commits solely to trigger CI. The `build` workflow accepts an optional `build_name` input for the run title; the mode is included automatically (for example, `Development — Editor improvements`). Leaving the name empty produces `Development — CodeLove` or `Release — CodeLove`.
 
 | Workflow | Scope |
 | --- | --- |

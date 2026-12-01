@@ -1,8 +1,14 @@
 name: build
+run-name: "${{ inputs.mode == 'release' && 'Release' || 'Development' }} — ${{ inputs.build_name || 'CodeLove' }}"
 
 on:
   workflow_dispatch:
     inputs:
+      build_name:
+        description: 'Build name (optional)'
+        type: string
+        required: false
+        default: ''
       mode:
         description: 'Development: signed test APK; Release: full publication validation'
         type: choice
