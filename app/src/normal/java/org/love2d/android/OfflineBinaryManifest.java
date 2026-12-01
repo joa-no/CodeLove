@@ -14,6 +14,18 @@ final class OfflineBinaryManifest {
     private static final int UTF8 = 0x100;
     private static final int MAX_STRINGS = 200000;
 
+    static final int INTERNET = 1;
+    static final int VIBRATE = 2;
+    static final int BLUETOOTH = 4;
+    static final int MICROPHONE = 8;
+    static final int ALL_PERMISSIONS = INTERNET | VIBRATE | BLUETOOTH | MICROPHONE;
+    static final int DEFAULT_PERMISSIONS = INTERNET | VIBRATE;
+    static final int AUTOMATIC = -1;
+    static final int HORIZONTAL = 6; // Android sensorLandscape
+    static final int VERTICAL = 7; // Android sensorPortrait
+
+    private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
+
     private OfflineBinaryManifest() {}
 
     static String[] readStrings(byte[] xml) throws IOException {
@@ -181,6 +193,127 @@ final class OfflineBinaryManifest {
             at += (int)size;
         }
         throw new IOException("No manifest start element found");
+    }
+
+    static boolean validGameOptions(int orientation, int permissions) {
+        return (orientation == AUTOMATIC || orientation == HORIZONTAL || orientation == VERTICAL)
+            && (permissions & ~ALL_PERMISSIONS) == 0;
+    }
+
+    private static int permissionBit(String name) {
+        if ("android.permission.INTERNET".equals(name)) return INTERNET;
+        if ("android.permission.VIBRATE".equals(name)) return VIBRATE;
+        if ("android.permission.BLUETOOTH".equals(name)
+                || "android.permission.BLUETOOTH_ADMIN".equals(name)
+                || "android.permission.BLUETOOTH_CONNECT".equals(name)
+                || "android.permission.BLUETOOTH_SCAN".equals(name)
+                || "android.permission.BLUETOOTH_ADVERTISE".equals(name)) return BLUETOOTH;
+        if ("android.permission.RECORD_AUDIO".equals(name)) return MICROPHONE;
+        return 0;
+    }
+
+    private static int androidAttribute(byte[] xml, int at, String[] pool, String attribute)
+            throws IOException {
+        int size = (int) u32(xml, at + 4);
+        if (u16(xml, at) != 0x0102 || u16(xml, at + 2) != 16 || size < 36)
+            throw new IOException("Invalid XML start element");
+        int start = u16(xml, at + 24), stride = u16(xml, at + 26);
+        int count = u16(xml, at + 28);
+        if (stride < 20 || 16L + start < 36 || 16L + start + (long) stride * count > size)
+            throw new IOException("Invalid XML attribute table");
+        int found = -1;
+        for (int i = 0; i < count; i++) {
+            int pos = at + 16 + start + i * stride;
+            long ns = u32(xml, pos), name = u32(xml, pos + 4);
+            if (name >= pool.length || (ns != 0xffffffffL && ns >= pool.length)
+                    || u16(xml, pos + 12) != 8)
+                throw new IOException("Invalid XML attribute");
+            if (ns != 0xffffffffL && ANDROID_NS.equals(pool[(int) ns])
+                    && attribute.equals(pool[(int) name])) {
+                if (found != -1) throw new IOException("Duplicate Android attribute");
+                found = pos;
+            }
+        }
+        return found;
+    }
+
+    private static String stringAttribute(byte[] xml, int pos, String[] pool) throws IOException {
+        if (pos < 0) return null;
+        long value = u32(xml, pos + 16);
+        if ((xml[pos + 15] & 255) != 3 || value >= pool.length)
+            throw new IOException("Expected Android string attribute");
+        return pool[(int) value];
+    }
+
+    private static String elementName(byte[] xml, int at, String[] pool) throws IOException {
+        int type = u16(xml, at);
+        long size = u32(xml, at + 4);
+        if ((type != 0x0102 && type != 0x0103) || u16(xml, at + 2) != 16
+                || size < (type == 0x0102 ? 36 : 24))
+            throw new IOException("Invalid XML element");
+        long index = u32(xml, at + 20);
+        if (index >= pool.length) throw new IOException("Invalid XML element name");
+        return pool[(int) index];
+    }
+
+    /** Rewrite only GameActivity orientation and explicitly managed root permissions.
+     * Other permissions, features, namespaces, resources and component attributes stay intact.
+     */
+    static byte[] withGameOptions(byte[] xml, int orientation, int permissions) throws IOException {
+        if (!validGameOptions(orientation, permissions)) throw new IOException("Invalid game options");
+        String[] pool = readStrings(xml);
+        chunkTypes(xml);
+        byte[] result = xml.clone();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(xml.length);
+        out.write(result, 0, 8);
+        java.util.ArrayDeque<String> stack = new java.util.ArrayDeque<>();
+        int seen = 0, orientationCount = 0;
+        for (int at = 8; at < result.length;) {
+            int type = u16(result, at), size = (int) u32(result, at + 4);
+            if (type == 0x0102) {
+                String element = elementName(result, at, pool);
+                if (stack.size() == 1 && "manifest".equals(stack.peek())
+                        && ("uses-permission".equals(element) || "uses-permission-sdk-23".equals(element))) {
+                    int bit = permissionBit(stringAttribute(result,
+                        androidAttribute(result, at, pool, "name"), pool));
+                    seen |= bit;
+                    if (bit != 0 && (permissions & bit) == 0) {
+                        int end = at + size;
+                        if (end >= result.length || u16(result, end) != 0x0103
+                                || !element.equals(elementName(result, end, pool))
+                                || u32(result, at + 20) != u32(result, end + 20)
+                                || u32(result, at + 16) != u32(result, end + 16)) {
+                            throw new IOException("Expected empty permission element");
+                        }
+                        at = end + (int) u32(result, end + 4);
+                        continue;
+                    }
+                }
+                if (stack.size() == 2 && "application".equals(stack.peek())
+                        && "activity".equals(element)
+                        && "org.love2d.android.GameActivity".equals(stringAttribute(result,
+                            androidAttribute(result, at, pool, "name"), pool))) {
+                    int pos = androidAttribute(result, at, pool, "screenOrientation");
+                    if (++orientationCount != 1 || pos < 0 || (result[pos + 15] & 255) != 0x10)
+                        throw new IOException("Missing or invalid GameActivity orientation");
+                    put32(result, pos + 8, -1);
+                    put32(result, pos + 16, orientation);
+                }
+                stack.push(element);
+            } else if (type == 0x0103) {
+                String element = elementName(result, at, pool);
+                if (stack.isEmpty() || !element.equals(stack.pop()))
+                    throw new IOException("Unbalanced XML elements");
+            }
+            out.write(result, at, size);
+            at += size;
+        }
+        if (!stack.isEmpty() || orientationCount != 1 || (seen & permissions) != permissions)
+            throw new IOException("Template lacks requested game settings");
+        byte[] rewritten = out.toByteArray();
+        put32(rewritten, 4, rewritten.length);
+        chunkTypes(rewritten);
+        return rewritten;
     }
 
     /** Read-only inventory of component names and provider authorities. */

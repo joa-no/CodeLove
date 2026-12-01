@@ -24,6 +24,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.ViewTreeObserver;
 import android.widget.EditText;
+import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.ArrayAdapter;
@@ -49,7 +50,7 @@ final class GameExportDialog {
 
     interface ExportApkListener {
         void onExport(String name, String packageName, String versionName,
-                      int versionCode, Uri icon, String architecture);
+                      int versionCode, Uri icon, String architecture, int orientation, int permissions);
     }
 
     static final int REQUEST_ICON = 4103;
@@ -159,94 +160,39 @@ final class GameExportDialog {
         for (int i = 0; i < architectures.length; i++) {
             if (architectures[i].equals(savedArchitecture)) selectedArchitecture[0] = i;
         }
-        TextView architectureLabel = new TextView(activity);
-        architectureLabel.setText(R.string.cl_export_architecture);
-        architectureLabel.setTextSize(13);
-        architectureLabel.setTextColor(Workspace.COLOR_MUTED);
-        body.addView(architectureLabel);
-        LinearLayout architectureAction = new LinearLayout(activity);
-        architectureAction.setGravity(Gravity.CENTER_VERTICAL);
-        architectureAction.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
-        GradientDrawable dropdown = new GradientDrawable();
-        dropdown.setColor(Workspace.COLOR_PANEL);
-        dropdown.setCornerRadius(dp(activity, 24));
-        dropdown.setStroke(dp(activity, 1), Workspace.COLOR_BORDER);
-        architectureAction.setBackground(dropdown);
-        architectureAction.setFocusable(true);
-        architectureAction.setClickable(true);
-        TextView architectureValue = new TextView(activity);
-        architectureValue.setTextSize(15);
-        architectureValue.setTypeface(Typeface.DEFAULT_BOLD);
-        architectureValue.setTextColor(Workspace.COLOR_TEXT);
-        architectureValue.setSingleLine(true);
-        architectureValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        architectureAction.addView(architectureValue, new LinearLayout.LayoutParams(0, -2, 1f));
-        architectureAction.addView(symbol(activity, "down", Workspace.COLOR_MUTED),
-            new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)));
-        LinearLayout.LayoutParams architectureParams = new LinearLayout.LayoutParams(-1, dp(activity, 44));
-        architectureParams.topMargin = dp(activity, 6);
-        body.addView(architectureAction, architectureParams);
-        Runnable refreshArchitecture = () -> {
-            architectureValue.setText(architectureLabels[selectedArchitecture[0]]);
-            architectureAction.setContentDescription(activity.getString(R.string.cl_export_architecture)
-                + ": " + architectureLabels[selectedArchitecture[0]]);
+        ListPopupWindow architecturePopup = addChoice(activity, body,
+            R.string.cl_export_architecture, architectureLabels, selectedArchitecture);
+        final int[] orientations = {OfflineBinaryManifest.AUTOMATIC,
+            OfflineBinaryManifest.HORIZONTAL, OfflineBinaryManifest.VERTICAL};
+        final String[] orientationLabels = {
+            activity.getString(R.string.cl_export_orientation_auto),
+            activity.getString(R.string.cl_export_orientation_horizontal),
+            activity.getString(R.string.cl_export_orientation_vertical)
         };
-        refreshArchitecture.run();
-        ListPopupWindow architecturePopup = new ListPopupWindow(activity);
-        architecturePopup.setAnchorView(architectureAction);
-        architecturePopup.setModal(true);
-        GradientDrawable popupBackground = new GradientDrawable();
-        popupBackground.setColor(Workspace.COLOR_PANEL);
-        popupBackground.setCornerRadius(dp(activity, 12));
-        popupBackground.setStroke(dp(activity, 1), Workspace.COLOR_BORDER);
-        architecturePopup.setBackgroundDrawable(popupBackground);
-        // Override the platform's amber list selector with the active CodeLove accent.
-        architecturePopup.setListSelector(new ColorDrawable(
-            (Workspace.COLOR_FOLDER & 0x00ffffff) | 0x33000000));
-        architecturePopup.setAdapter(new ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1,
-                architectureLabels) {
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                boolean selected = position == selectedArchitecture[0];
-                LinearLayout row = new LinearLayout(activity);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
-                row.setMinimumHeight(dp(activity, 44));
-                if (selected) row.setBackgroundColor(Workspace.COLOR_FIELD);
-                TextView item = new TextView(activity);
-                item.setText(getItem(position));
-                item.setTextColor(Workspace.COLOR_TEXT);
-                item.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-                item.setTextSize(14);
-                item.setGravity(Gravity.CENTER_VERTICAL);
-                row.addView(item, new LinearLayout.LayoutParams(0, -2, 1f));
-                WorkspaceIconView check = new WorkspaceIconView(activity,
-                    WorkspaceIconView.CHECK, Workspace.COLOR_FOLDER);
-                check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                check.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
-                LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(
-                    dp(activity, 20), dp(activity, 20));
-                checkParams.leftMargin = dp(activity, 8);
-                row.addView(check, checkParams);
-                row.setContentDescription(item.getText() +
-                    (selected ? activity.getString(R.string.cl_selected) : ""));
-                return row;
-            }
-        });
-        architecturePopup.setOnItemClickListener((parent, view, position, id) -> {
-            selectedArchitecture[0] = position;
-            refreshArchitecture.run();
-            architecturePopup.dismiss();
-        });
-        architectureAction.setOnClickListener(v -> {
-            architecturePopup.setWidth(architectureAction.getWidth());
-            architecturePopup.show();
-            if (architecturePopup.getListView() != null) {
-                architecturePopup.getListView().setDivider(null);
-                architecturePopup.getListView().setDividerHeight(0);
-                architecturePopup.getListView().setDrawSelectorOnTop(true);
-            }
-            architecturePopup.setSelection(selectedArchitecture[0]);
-        });
+        final int[] selectedOrientation = {0};
+        int savedOrientation = prefs.getInt(key + "orientation", OfflineBinaryManifest.AUTOMATIC);
+        for (int i = 0; i < orientations.length; i++) {
+            if (orientations[i] == savedOrientation) selectedOrientation[0] = i;
+        }
+        View orientationSpace = new View(activity);
+        body.addView(orientationSpace, new LinearLayout.LayoutParams(-1, dp(activity, 12)));
+        ListPopupWindow orientationPopup = addChoice(activity, body,
+            R.string.cl_export_orientation, orientationLabels, selectedOrientation);
+
+        section(activity, body, activity.getString(R.string.cl_export_permissions), "shield");
+        final int[] bits = {OfflineBinaryManifest.INTERNET, OfflineBinaryManifest.VIBRATE,
+            OfflineBinaryManifest.BLUETOOTH, OfflineBinaryManifest.MICROPHONE};
+        final int[] labels = {R.string.cl_export_permission_internet, R.string.cl_export_permission_vibration,
+            R.string.cl_export_permission_bluetooth, R.string.cl_export_permission_microphone};
+        final int savedPermissions = prefs.getInt(key + "permissions", OfflineBinaryManifest.DEFAULT_PERMISSIONS);
+        final CheckBox[] checks = new CheckBox[bits.length];
+        for (int i = 0; i < bits.length; i++) {
+            checks[i] = permissionRow(activity, body, labels[i], (savedPermissions & bits[i]) != 0);
+        }
+        Runnable saveAndroidOptions = () -> prefs.edit()
+            .putString(key + "architecture", architectures[selectedArchitecture[0]])
+            .putInt(key + "orientation", orientations[selectedOrientation[0]])
+            .putInt(key + "permissions", permissionMask(checks, bits)).apply();
 
         divider(activity, body, 14, 6);
         // Normal editor flavor provides the signing UI; exported games do not.
@@ -392,6 +338,7 @@ final class GameExportDialog {
         dialog.setOnDismissListener(d -> {
             closed[0] = true;
             architecturePopup.dismiss();
+            orientationPopup.dismiss();
             prefs.unregisterOnSharedPreferenceChangeListener(iconListener);
             if (decor != null && decor.getViewTreeObserver().isAlive()) {
                 decor.getViewTreeObserver().removeOnGlobalLayoutListener(resize);
@@ -418,7 +365,7 @@ final class GameExportDialog {
             String value = saveFields(activity, prefs, key,
                 name, pack, version, versionCode);
             if (value == null) return;
-            prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
+            saveAndroidOptions.run();
             CodeLoveNotice.success(activity, R.string.cl_export_saved);
             dialog.dismiss();
         });
@@ -426,7 +373,7 @@ final class GameExportDialog {
             String value = saveFields(activity, prefs, key,
                 name, pack, version, versionCode);
             if (value == null) return;
-            prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
+            saveAndroidOptions.run();
             dialog.dismiss();
             if (onPrepareLove != null) onPrepareLove.onPrepare(value);
         });
@@ -434,7 +381,7 @@ final class GameExportDialog {
             String value = saveFields(activity, prefs, key,
                 name, pack, version, versionCode);
             if (value == null) return;
-            prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
+            saveAndroidOptions.run();
             String iconString = prefs.getString(key + "icon", "");
             if (iconString.isEmpty()) {
                 CodeLoveNotice.error(activity, activity.getString(R.string.cl_locale_export_12));
@@ -445,8 +392,149 @@ final class GameExportDialog {
             onExportApk.onExport(value, pack.getText().toString().trim(),
                 version.getText().toString().trim(),
                 Integer.parseInt(versionCode.getText().toString().trim()),
-                Uri.parse(iconString), architectures[selectedArchitecture[0]]);
+                Uri.parse(iconString), architectures[selectedArchitecture[0]],
+                orientations[selectedOrientation[0]], permissionMask(checks, bits));
         });
+    }
+
+    private static ListPopupWindow addChoice(Activity activity, LinearLayout body,
+                                               int label, String[] labels, int[] selected) {
+        TextView choiceLabel = new TextView(activity);
+        choiceLabel.setText(label);
+        choiceLabel.setTextSize(13);
+        choiceLabel.setTextColor(Workspace.COLOR_MUTED);
+        body.addView(choiceLabel);
+        LinearLayout choiceAction = new LinearLayout(activity);
+        choiceAction.setGravity(Gravity.CENTER_VERTICAL);
+        choiceAction.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
+        GradientDrawable dropdown = new GradientDrawable();
+        dropdown.setColor(Workspace.COLOR_PANEL);
+        dropdown.setCornerRadius(dp(activity, 24));
+        dropdown.setStroke(dp(activity, 1), Workspace.COLOR_BORDER);
+        choiceAction.setBackground(dropdown);
+        choiceAction.setFocusable(true);
+        choiceAction.setClickable(true);
+        TextView choiceValue = new TextView(activity);
+        choiceValue.setTextSize(15);
+        choiceValue.setTypeface(Typeface.DEFAULT_BOLD);
+        choiceValue.setTextColor(Workspace.COLOR_TEXT);
+        choiceValue.setSingleLine(true);
+        choiceValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        choiceAction.addView(choiceValue, new LinearLayout.LayoutParams(0, -2, 1f));
+        choiceAction.addView(symbol(activity, "down", Workspace.COLOR_MUTED),
+            new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)));
+        LinearLayout.LayoutParams choiceParams = new LinearLayout.LayoutParams(-1, dp(activity, 44));
+        choiceParams.topMargin = dp(activity, 6);
+        body.addView(choiceAction, choiceParams);
+        Runnable refreshChoice = () -> {
+            choiceValue.setText(labels[selected[0]]);
+            choiceAction.setContentDescription(activity.getString(label)
+                + ": " + labels[selected[0]]);
+        };
+        refreshChoice.run();
+        ListPopupWindow popup = new ListPopupWindow(activity);
+        popup.setAnchorView(choiceAction);
+        popup.setModal(true);
+        GradientDrawable popupBackground = new GradientDrawable();
+        popupBackground.setColor(Workspace.COLOR_PANEL);
+        popupBackground.setCornerRadius(dp(activity, 12));
+        popupBackground.setStroke(dp(activity, 1), Workspace.COLOR_BORDER);
+        popup.setBackgroundDrawable(popupBackground);
+        // Override the platform's amber list selector with the active CodeLove accent.
+        popup.setListSelector(new ColorDrawable(
+            (Workspace.COLOR_FOLDER & 0x00ffffff) | 0x33000000));
+        popup.setAdapter(new ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1,
+                labels) {
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                boolean selected = position == selected[0];
+                LinearLayout row = new LinearLayout(activity);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
+                row.setMinimumHeight(dp(activity, 44));
+                if (selected) row.setBackgroundColor(Workspace.COLOR_FIELD);
+                TextView item = new TextView(activity);
+                item.setText(getItem(position));
+                item.setTextColor(Workspace.COLOR_TEXT);
+                item.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                item.setTextSize(14);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                row.addView(item, new LinearLayout.LayoutParams(0, -2, 1f));
+                WorkspaceIconView check = new WorkspaceIconView(activity,
+                    WorkspaceIconView.CHECK, Workspace.COLOR_FOLDER);
+                check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                check.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+                LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(
+                    dp(activity, 20), dp(activity, 20));
+                checkParams.leftMargin = dp(activity, 8);
+                row.addView(check, checkParams);
+                row.setContentDescription(item.getText() +
+                    (selected ? activity.getString(R.string.cl_selected) : ""));
+                return row;
+            }
+        });
+        popup.setOnItemClickListener((parent, view, position, id) -> {
+            selected[0] = position;
+            refreshChoice.run();
+            popup.dismiss();
+        });
+        choiceAction.setOnClickListener(v -> {
+            popup.setWidth(choiceAction.getWidth());
+            popup.show();
+            if (popup.getListView() != null) {
+                popup.getListView().setDivider(null);
+                popup.getListView().setDividerHeight(0);
+                popup.getListView().setDrawSelectorOnTop(true);
+            }
+            popup.setSelection(selected[0]);
+        });
+
+        return popup;
+    }
+
+    private static CheckBox permissionRow(Activity activity, LinearLayout body, int label,
+                                          boolean enabled) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(activity, 44));
+        CheckBox check = new CheckBox(activity);
+        check.setButtonDrawable(android.R.color.transparent);
+        check.setPadding(0, 0, 0, 0);
+        check.setMinWidth(0);
+        check.setMinHeight(0);
+        check.setContentDescription(activity.getString(label));
+        GradientDrawable background = rounded(activity, Color.TRANSPARENT, Workspace.COLOR_FOLDER, 4);
+        check.setBackground(background);
+        FrameLayout frame = new FrameLayout(activity);
+        frame.addView(check, new FrameLayout.LayoutParams(-1, -1));
+        WorkspaceIconView mark = new WorkspaceIconView(activity, WorkspaceIconView.CHECK,
+            Workspace.COLOR_ACCENT_TEXT);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(mark, new FrameLayout.LayoutParams(dp(activity, 16), dp(activity, 16), Gravity.CENTER));
+        Runnable refresh = () -> {
+            background.setColor(check.isChecked() ? Workspace.COLOR_FOLDER : Color.TRANSPARENT);
+            mark.setVisibility(check.isChecked() ? View.VISIBLE : View.INVISIBLE);
+        };
+        check.setOnCheckedChangeListener((button, checked) -> refresh.run());
+        check.setChecked(enabled);
+        refresh.run();
+        LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22));
+        checkParams.rightMargin = dp(activity, 12);
+        row.addView(frame, checkParams);
+        TextView text = new TextView(activity);
+        text.setText(label);
+        text.setTextSize(15);
+        text.setTextColor(Workspace.COLOR_TEXT);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.setOnClickListener(v -> check.setChecked(!check.isChecked()));
+        row.setFocusable(true);
+        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return check;
+    }
+
+    private static int permissionMask(CheckBox[] checks, int[] bits) {
+        int mask = 0;
+        for (int i = 0; i < checks.length; i++) if (checks[i].isChecked()) mask |= bits[i];
+        return mask;
     }
 
     private static String saveFields(Activity activity, SharedPreferences prefs,
@@ -676,6 +764,13 @@ final class GameExportDialog {
                         paint.setStyle(Paint.Style.FILL);
                         canvas.drawCircle(9, 7, 3, paint);
                         canvas.drawCircle(16, 17, 3, paint);
+                        break;
+                    case "shield":
+                        android.graphics.Path shield = new android.graphics.Path();
+                        shield.moveTo(12, 2); shield.lineTo(21, 6);
+                        shield.lineTo(20, 15); shield.quadTo(18, 20, 12, 22);
+                        shield.quadTo(6, 20, 4, 15); shield.lineTo(3, 6);
+                        shield.close(); canvas.drawPath(shield, paint);
                         break;
                     case "pencil":
                         android.graphics.Path pencil = new android.graphics.Path();

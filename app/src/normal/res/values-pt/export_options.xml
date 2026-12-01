@@ -13,4 +13,13 @@
     <string name="cl_export_love_short">Exportar .love</string>
     <string name="cl_export_project_required">Selecione um projeto LÖVE com main.lua na pasta raiz antes de exportar.</string>
     <string name="cl_export_project_unreadable">Não foi possível ler a pasta do projeto. Selecione-a novamente antes de exportar.</string>
+    <string name="cl_export_orientation">Orientação</string>
+    <string name="cl_export_orientation_auto">Automática</string>
+    <string name="cl_export_orientation_horizontal">Horizontal</string>
+    <string name="cl_export_orientation_vertical">Vertical</string>
+    <string name="cl_export_permissions">Permissões</string>
+    <string name="cl_export_permission_internet">Internet</string>
+    <string name="cl_export_permission_vibration">Vibração</string>
+    <string name="cl_export_permission_bluetooth">Bluetooth</string>
+    <string name="cl_export_permission_microphone">Microfone</string>
 </resources>

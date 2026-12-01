@@ -53,6 +53,7 @@ public final class OfflineBinaryManifestCheck {
                     }
                     real = output.toByteArray();
                 }
+                checkGameOptions(real);
                 int[] chunks = OfflineBinaryManifest.chunkTypes(real);
                 if (chunks.length < 2) {
                     throw new AssertionError("Real manifest lacks XML element chunks");
@@ -169,6 +170,47 @@ public final class OfflineBinaryManifestCheck {
             }
         }
         System.out.println("Binary manifest string pool checks passed");
+    }
+
+    private static void checkGameOptions(byte[] real) throws Exception {
+        for (int orientation : new int[]{-1, 6, 7}) {
+            for (int mask = 0; mask <= OfflineBinaryManifest.ALL_PERMISSIONS; mask++) {
+                byte[] changed = OfflineBinaryManifest.withGameOptions(real, orientation, mask);
+                if (!java.util.Arrays.equals(changed,
+                        OfflineBinaryManifest.withGameOptions(changed, orientation, mask))) {
+                    throw new AssertionError("Non-deterministic game options");
+                }
+                if (!java.util.Arrays.equals(OfflineBinaryManifest.rootAttributes(real),
+                        OfflineBinaryManifest.rootAttributes(changed))) {
+                    throw new AssertionError("Game options changed package identity");
+                }
+                if (!java.util.Arrays.equals(OfflineBinaryManifest.componentReferences(real),
+                        OfflineBinaryManifest.componentReferences(changed))) {
+                    throw new AssertionError("Game options changed component identity");
+                }
+                int removed = OfflineBinaryManifest.chunkTypes(real).length
+                    - OfflineBinaryManifest.chunkTypes(changed).length;
+                if ((mask == 15 && removed != 0) || (mask != 15 && removed <= 0))
+                    throw new AssertionError("Permission element removal did not match mask");
+                for (int bit : new int[]{1, 2, 4, 8}) {
+                    if ((mask & bit) != 0) continue;
+                    try {
+                        OfflineBinaryManifest.withGameOptions(changed, orientation, mask | bit);
+                        throw new AssertionError("Removed permission unexpectedly retained");
+                    } catch (IOException expected) {
+                        // Disabled permissions must be absent, not just visually unchecked.
+                    }
+                }
+            }
+        }
+        try {
+            OfflineBinaryManifest.withGameOptions(real, 99, 15);
+            throw new AssertionError("Unknown orientation accepted");
+        } catch (IOException expected) {}
+        try {
+            OfflineBinaryManifest.withGameOptions(real, -1, 16);
+            throw new AssertionError("Unknown permission mask accepted");
+        } catch (IOException expected) {}
     }
 
     private static void rejectChunks(byte[] bytes) throws Exception {

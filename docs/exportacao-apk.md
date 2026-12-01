@@ -14,6 +14,12 @@ Select Universal (default) to preserve all native architectures in the bundled t
 
 Export and signing feedback use CodeLove's in-window notices, including over the configuration and signing dialogs. Text wraps without the native Android toast line limit; messages too tall for the current window can be scrolled and dismissed. Native notifications are retained for transient external archive/restart handoffs that finish their activity.
 
+## Android orientation and permissions
+
+The APK panel saves orientation and permissions per project. Automatic keeps the existing LÖVE window/orientation behavior. Horizontal and Vertical lock the exported runtime to the corresponding sensor orientation (both directions of that axis). These settings affect the exported APK, not the source project or the editor's own orientation.
+
+Internet and Vibration are enabled by default; Bluetooth and Microphone are opt-in. The exporter removes unchecked permission declarations from the bundled binary manifest before signing. Bluetooth manages existing template declarations only; this does not add Bluetooth APIs or new Android permissions. Microphone access still requires Android runtime consent when enabled; a disabled microphone returns without requesting access. Other manifest permissions and features remain unchanged. The .love export does not embed Android-only settings.
+
 ## Signing and backups
 
 - Keys are associated with the Android application ID, not the project folder.

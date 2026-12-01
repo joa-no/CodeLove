@@ -2426,7 +2426,7 @@ public final class Workspace {
                         return;
                     }
                     GameExportPackage.prepare(activity, storage, name);
-                }, (name, packageName, version, code, iconUri, architecture) -> {
+                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions) -> {
                     if (disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -2441,10 +2441,11 @@ public final class Workspace {
                         Class<?> type = Class.forName("org.love2d.android.GameExportApk");
                         java.lang.reflect.Method method = type.getDeclaredMethod(
                             "prepare", Activity.class, DirectSafStorage.class,
-                            String.class, String.class, String.class, int.class, Uri.class, String.class);
+                            String.class, String.class, String.class, int.class, Uri.class, String.class,
+                            int.class, int.class);
                         method.setAccessible(true);
                         method.invoke(null, activity, storage, name, packageName,
-                            version, code, iconUri, architecture);
+                            version, code, iconUri, architecture, orientation, permissions);
                     } catch (ReflectiveOperationException e) {
                         Log.e(TAG, "Offline APK export handler unavailable", e);
                         CodeLoveNotice.error(activity, R.string.cl_locale_export_13);

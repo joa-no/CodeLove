@@ -68,6 +68,8 @@ public class GameActivity extends SDLActivity {
     private String[] args;
     private boolean isFused;
     private boolean defaultWindowOrientationPending;
+    private int exportedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    private boolean recordAudioRequestPending;
 
     private static native void nativeSetDefaultStreamValues(int sampleRate, int framesPerBurst);
 
@@ -103,6 +105,15 @@ public class GameActivity extends SDLActivity {
     protected void onCreate(Bundle savedInstanceState) {
         Log.d(TAG, "started");
         isFused = hasEmbeddedGame();
+        try {
+            int declared = getPackageManager().getActivityInfo(getComponentName(), 0).screenOrientation;
+            if (declared == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    || declared == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT) {
+                exportedOrientation = declared;
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // Keep the original runtime orientation policy.
+        }
         defaultWindowOrientationPending = isFused && !embeddedHasConf();
         args = new String[0];
 
@@ -155,6 +166,10 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        if (exportedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            if (getRequestedOrientation() != exportedOrientation) setRequestedOrientation(exportedOrientation);
+            return;
+        }
         if (defaultWindowOrientationPending && w > 1 && h > 1) {
             defaultWindowOrientationPending = false;
             if (w == 800 && h == 600 && !resizable && (hint == null || hint.isEmpty())) {
@@ -179,30 +194,26 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        finishRecordAudioRequest(PackageManager.PERMISSION_DENIED);
         if (vibrator != null) vibrator.cancel();
         super.onDestroy();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        if (grantResults.length > 0) {
-            Log.d("GameActivity", "Received a request permission result");
+        if (requestCode == RECORD_AUDIO_REQUEST_CODE) {
+            finishRecordAudioRequest(grantResults.length > 0
+                ? grantResults[0] : PackageManager.PERMISSION_DENIED);
+        } else {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        }
+    }
 
-            if (requestCode == RECORD_AUDIO_REQUEST_CODE) {
-                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    Log.d("GameActivity", "Mic permission granted");
-                } else {
-                    Log.d("GameActivity", "Did not get mic permission.");
-                }
-
-                Log.d("GameActivity", "Unlocking LÖVE thread");
-                synchronized (recordAudioRequestDummy) {
-                    recordAudioRequestDummy[0] = grantResults[0];
-                    recordAudioRequestDummy.notify();
-                }
-            } else {
-                super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-            }
+    private void finishRecordAudioRequest(int result) {
+        synchronized (recordAudioRequestDummy) {
+            recordAudioRequestDummy[0] = result;
+            recordAudioRequestPending = false;
+            recordAudioRequestDummy.notifyAll();
         }
     }
 
@@ -334,22 +345,44 @@ public class GameActivity extends SDLActivity {
 
     @Keep
     public void requestRecordAudioPermission() {
-        if (ActivityCompat.checkSelfPermission(this,
-            Manifest.permission.RECORD_AUDIO)
-            == PackageManager.PERMISSION_GRANTED) {
+        if (hasRecordAudioPermission() || isFinishing() || isDestroyed()) return;
+        // An export with microphone disabled has no RECORD_AUDIO declaration.
+        // Never wait for a permission dialog that cannot be shown.
+        try {
+            String[] declared = getPackageManager().getPackageInfo(getPackageName(),
+                PackageManager.GET_PERMISSIONS).requestedPermissions;
+            if (declared == null || !java.util.Arrays.asList(declared)
+                    .contains(Manifest.permission.RECORD_AUDIO)) return;
+        } catch (PackageManager.NameNotFoundException e) {
             return;
         }
 
-        Log.d("GameActivity", "Requesting mic permission and locking LÖVE thread until we have an answer.");
-        ActivityCompat.requestPermissions(this,
-            new String[]{Manifest.permission.RECORD_AUDIO},
-            RECORD_AUDIO_REQUEST_CODE);
-
+        boolean launch;
         synchronized (recordAudioRequestDummy) {
+            launch = !recordAudioRequestPending;
+            recordAudioRequestPending = true;
+        }
+        if (launch) runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                finishRecordAudioRequest(PackageManager.PERMISSION_DENIED);
+                return;
+            }
             try {
-                recordAudioRequestDummy.wait();
-            } catch (InterruptedException e) {
-                Log.d("GameActivity", "requesting mic permission", e);
+                ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.RECORD_AUDIO}, RECORD_AUDIO_REQUEST_CODE);
+            } catch (RuntimeException e) {
+                finishRecordAudioRequest(PackageManager.PERMISSION_DENIED);
+            }
+        });
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return;
+        synchronized (recordAudioRequestDummy) {
+            while (recordAudioRequestPending) {
+                try {
+                    recordAudioRequestDummy.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
         }
     }

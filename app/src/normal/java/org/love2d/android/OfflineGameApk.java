@@ -152,6 +152,19 @@ final class OfflineGameApk {
     static void writeUnsignedAssets(File templateApk, File gameLove,
                                     OutputStream output, OfflineApkIdentity identity,
                                     Map<String, byte[]> icons, String architecture) throws IOException {
+        writeUnsignedAssets(templateApk, gameLove, output, identity, icons, architecture,
+            OfflineBinaryManifest.AUTOMATIC, OfflineBinaryManifest.ALL_PERMISSIONS);
+    }
+
+    static void writeUnsignedAssets(File templateApk, File gameLove,
+                                    OutputStream output, OfflineApkIdentity identity,
+                                    Map<String, byte[]> icons, String architecture,
+                                    int orientation, int permissions) throws IOException {
+        if (!OfflineBinaryManifest.validGameOptions(orientation, permissions)
+                || (identity == null && (orientation != OfflineBinaryManifest.AUTOMATIC
+                    || permissions != OfflineBinaryManifest.ALL_PERMISSIONS))) {
+            throw new IOException("Invalid APK game settings");
+        }
         if (!isSupportedArchitecture(architecture)) {
             throw new IOException("Unsupported APK architecture");
         }
@@ -278,7 +291,8 @@ final class OfflineGameApk {
             }
 
             // Preflight the rewritten manifest before writing any output bytes.
-            byte[] rewrittenManifest = identity == null ? null : rewriteManifest(template, identity);
+            byte[] rewrittenManifest = identity == null ? null
+                : rewriteManifest(template, identity, orientation, permissions);
             CountingStream counter = new CountingStream(output);
             try (ZipOutputStream apk = new ZipOutputStream(counter)) {
                 templates = template.entries();
@@ -318,7 +332,8 @@ final class OfflineGameApk {
                 || "armeabi-v7a".equals(architecture) || "x86_64".equals(architecture);
     }
 
-    private static byte[] rewriteManifest(ZipFile template, OfflineApkIdentity identity)
+    private static byte[] rewriteManifest(ZipFile template, OfflineApkIdentity identity,
+                                          int orientation, int permissions)
             throws IOException {
         ZipEntry entry = template.getEntry("AndroidManifest.xml");
         if (entry == null || entry.isDirectory() || entry.getSize() <= 0
@@ -345,7 +360,13 @@ final class OfflineGameApk {
         xml = OfflineBinaryManifest.withPackageName(xml, identity.packageName);
         xml = OfflineBinaryManifest.withVersionName(xml, identity.versionName);
         xml = OfflineBinaryManifest.withVersionCode(xml, identity.versionCode);
-        return OfflineBinaryManifest.withApplicationLabel(xml, identity.displayName);
+        xml = OfflineBinaryManifest.withApplicationLabel(xml, identity.displayName);
+        // Preserve the legacy overload for fixtures and callers using unchanged defaults.
+        if (orientation != OfflineBinaryManifest.AUTOMATIC
+                || permissions != OfflineBinaryManifest.ALL_PERMISSIONS) {
+            xml = OfflineBinaryManifest.withGameOptions(xml, orientation, permissions);
+        }
+        return xml;
     }
 
     private static void writeReplacementEntry(ZipEntry original, String path, byte[] bytes,
