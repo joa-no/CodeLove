@@ -84,11 +84,13 @@ final class LoveArchivePlayback {
             return;
         }
         if (!BUSY.compareAndSet(false, true)) {
-            Toast.makeText(host, R.string.cl_love_open_busy, Toast.LENGTH_SHORT).show();
+            if (external) Toast.makeText(host, R.string.cl_love_open_busy, Toast.LENGTH_SHORT).show();
+            else CodeLoveNotice.show(host, R.string.cl_love_open_busy);
             if (external) host.finish();
             return;
         }
-        Toast.makeText(host, R.string.cl_love_open_preparing, Toast.LENGTH_SHORT).show();
+        if (external) Toast.makeText(host, R.string.cl_love_open_preparing, Toast.LENGTH_SHORT).show();
+        else CodeLoveNotice.show(host, R.string.cl_love_open_preparing);
         new Thread(() -> {
             File staged = null;
             boolean ready = false;
@@ -152,7 +154,8 @@ final class LoveArchivePlayback {
     }
 
     private static void fail(Activity host, boolean external) {
-        Toast.makeText(host, R.string.cl_love_open_failed, Toast.LENGTH_LONG).show();
+        if (external) Toast.makeText(host, R.string.cl_love_open_failed, Toast.LENGTH_LONG).show();
+        else CodeLoveNotice.error(host, R.string.cl_love_open_failed);
         if (external) host.finish();
     }
 }

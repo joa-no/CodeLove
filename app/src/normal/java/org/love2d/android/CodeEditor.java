@@ -28,7 +28,6 @@ import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -862,9 +861,7 @@ final class CodeEditor {
     }
 
     private void notifyUnsavedChanges() {
-        Toast.makeText(activity,
-            activity.getString(R.string.cl_save_before_switch),
-            Toast.LENGTH_LONG).show();
+        CodeLoveNotice.show(activity, activity.getString(R.string.cl_save_before_switch));
     }
 
     private void notifySaveFailure() {
@@ -872,9 +869,7 @@ final class CodeEditor {
             return;
         }
         saveFailureNotified = true;
-        Toast.makeText(activity,
-            activity.getString(R.string.cl_save_failure),
-            Toast.LENGTH_LONG).show();
+        CodeLoveNotice.error(activity, activity.getString(R.string.cl_save_failure));
     }
 
     /** Le um arquivo de texto. Devolve nulo se for grande demais ou binario. */

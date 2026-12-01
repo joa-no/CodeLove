@@ -34,7 +34,6 @@ import android.graphics.RectF;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import android.view.View;
 
 import java.util.regex.Pattern;
@@ -74,9 +73,9 @@ final class GameExportDialog {
             int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
             if (flags != 0) activity.getContentResolver().takePersistableUriPermission(uri, flags);
             preferences.edit().putString(key + "icon", uri.toString()).apply();
-            Toast.makeText(activity, R.string.cl_export_icon_selected, Toast.LENGTH_SHORT).show();
+            CodeLoveNotice.success(activity, R.string.cl_export_icon_selected);
         } catch (SecurityException ex) {
-            Toast.makeText(activity, R.string.cl_export_icon_failed, Toast.LENGTH_LONG).show();
+            CodeLoveNotice.error(activity, R.string.cl_export_icon_failed);
         }
         return true;
     }
@@ -237,7 +236,7 @@ final class GameExportDialog {
             signing.setOnClickListener(v -> {
                 String packageName = pack.getText().toString().trim();
                 if (!PACKAGE.matcher(packageName).matches()) {
-                    Toast.makeText(activity, R.string.cl_export_invalid, Toast.LENGTH_LONG).show();
+                    CodeLoveNotice.error(activity, R.string.cl_export_invalid);
                     return;
                 }
                 // Only the normal source set contains the signing implementation.
@@ -248,8 +247,7 @@ final class GameExportDialog {
                     method.setAccessible(true);
                     method.invoke(null, activity, packageName);
                 } catch (ReflectiveOperationException ex) {
-                    Toast.makeText(activity, activity.getString(R.string.cl_locale_export_7),
-                        Toast.LENGTH_LONG).show();
+                    CodeLoveNotice.error(activity, activity.getString(R.string.cl_locale_export_7));
                 }
             });
         }
@@ -293,7 +291,7 @@ final class GameExportDialog {
         panel.addView(footer, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         // Load a bounded thumbnail using the actual export crop; ignore stale results.
         final int[] previewGeneration = {0};
         final boolean[] closed = {false};
@@ -388,7 +386,7 @@ final class GameExportDialog {
                 activity.startActivityForResult(intent, REQUEST_ICON);
             } catch (Exception ex) {
                 prefs.edit().remove("pending_icon_key").apply();
-                Toast.makeText(activity, R.string.cl_export_icon_failed, Toast.LENGTH_LONG).show();
+                CodeLoveNotice.error(activity, R.string.cl_export_icon_failed);
             }
         });
 
@@ -397,7 +395,7 @@ final class GameExportDialog {
                 name, pack, version, versionCode);
             if (value == null) return;
             prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
-            Toast.makeText(activity, R.string.cl_export_saved, Toast.LENGTH_SHORT).show();
+            CodeLoveNotice.success(activity, R.string.cl_export_saved);
             dialog.dismiss();
         });
         prepareLove.setOnClickListener(v -> {
@@ -415,8 +413,7 @@ final class GameExportDialog {
             prefs.edit().putString(key + "architecture", architectures[selectedArchitecture[0]]).apply();
             String iconString = prefs.getString(key + "icon", "");
             if (iconString.isEmpty()) {
-                Toast.makeText(activity, activity.getString(R.string.cl_locale_export_12),
-                    Toast.LENGTH_LONG).show();
+                CodeLoveNotice.error(activity, activity.getString(R.string.cl_locale_export_12));
                 return;
             }
             if (onExportApk == null) return;
@@ -442,7 +439,7 @@ final class GameExportDialog {
                 || !PACKAGE.matcher(p).matches() || p.length() > 223
                 || !ver.matches("[0-9A-Za-z][0-9A-Za-z._+-]{0,63}")
                 || number < 1) {
-            Toast.makeText(activity, R.string.cl_export_invalid, Toast.LENGTH_LONG).show();
+            CodeLoveNotice.error(activity, R.string.cl_export_invalid);
             return null;
         }
         prefs.edit().putString(key + "name", n).putString(key + "package", p)

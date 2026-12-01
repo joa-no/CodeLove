@@ -10,6 +10,10 @@ Open a project containing `main.lua`, save your changes and select **Export APK*
 
 Select Universal (default) to preserve all native architectures in the bundled template, or choose ARM64 (`arm64-v8a`), ARMv7 (`armeabi-v7a`) or `x86_64` for a smaller device-specific APK. The selection is saved per project. Single-architecture exports include the ABI in the suggested filename. Only the native library directory for the chosen ABI is retained before alignment and signing; a missing or incomplete LÖVE/SDL runtime is rejected. Keep Universal for broad distribution when unsure.
 
+## Editor notifications
+
+Export and signing feedback use CodeLove's in-window notices, including over the configuration and signing dialogs. Text wraps without the native Android toast line limit; messages too tall for the current window can be scrolled and dismissed. Native notifications are retained for transient external archive/restart handoffs that finish their activity.
+
 ## Signing and backups
 
 - Keys are associated with the Android application ID, not the project folder.

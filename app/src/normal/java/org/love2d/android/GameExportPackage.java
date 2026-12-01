@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.util.Log;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -35,15 +34,13 @@ final class GameExportPackage {
         if (activity == null || storage == null || activity.isFinishing()) return;
         synchronized (LOCK) {
             if (busy) {
-                Toast.makeText(activity, R.string.cl_export_love_busy,
-                    Toast.LENGTH_SHORT).show();
+                CodeLoveNotice.show(activity, R.string.cl_export_love_busy);
                 return;
             }
             busy = true;
             owner = activity;
         }
-        Toast.makeText(activity, R.string.cl_export_love_preparing,
-            Toast.LENGTH_SHORT).show();
+        CodeLoveNotice.show(activity, R.string.cl_export_love_preparing);
 
         new Thread(() -> {
             File temp = null;
@@ -83,8 +80,7 @@ final class GameExportPackage {
                     } catch (RuntimeException e) {
                         Log.w(TAG, "Cannot open file picker", e);
                         finish(activity, ready);
-                        Toast.makeText(activity, R.string.cl_export_love_failed,
-                            Toast.LENGTH_LONG).show();
+                        CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
                     }
                 });
             } catch (IOException | RuntimeException e) {
@@ -93,8 +89,7 @@ final class GameExportPackage {
                 activity.runOnUiThread(() -> {
                     finish(activity, null);
                     if (!activity.isFinishing() && !activity.isDestroyed()) {
-                        Toast.makeText(activity, R.string.cl_export_love_failed,
-                            Toast.LENGTH_LONG).show();
+                        CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
                     }
                 });
             }
@@ -119,7 +114,7 @@ final class GameExportPackage {
         }
         if (packageFile == null) {
             finish(activity, null);
-            Toast.makeText(activity, R.string.cl_export_love_failed, Toast.LENGTH_LONG).show();
+            CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
             return true;
         }
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) {
@@ -129,7 +124,7 @@ final class GameExportPackage {
         Uri destination = data.getData();
         if (!"content".equals(destination.getScheme())) {
             finish(activity, packageFile);
-            Toast.makeText(activity, R.string.cl_export_love_failed, Toast.LENGTH_LONG).show();
+            CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
             return true;
         }
         new Thread(() -> {
@@ -165,10 +160,8 @@ final class GameExportPackage {
                 finish(activity, packageFile);
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing() && !activity.isDestroyed()) {
-                        Toast.makeText(activity,
-                            successful ? R.string.cl_export_love_saved
-                                       : R.string.cl_export_love_failed,
-                            Toast.LENGTH_LONG).show();
+                        if (successful) CodeLoveNotice.success(activity, R.string.cl_export_love_saved);
+                        else CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
                     }
                 });
             }

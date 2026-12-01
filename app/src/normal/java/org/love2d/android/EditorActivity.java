@@ -85,7 +85,14 @@ public final class EditorActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        CodeLoveNotice.clear(this);
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        CodeLoveNotice.clear(this);
         if (updater != null) updater.close();
         Workspace.onHostDestroy(this);
         super.onDestroy();

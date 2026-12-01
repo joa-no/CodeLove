@@ -246,7 +246,7 @@ final class CodeLoveModal {
     }
 
     private static Dialog show(Activity activity, android.view.View content) {
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         dialog.setContentView(content);
         dialog.setCanceledOnTouchOutside(false);
         dialog.show();

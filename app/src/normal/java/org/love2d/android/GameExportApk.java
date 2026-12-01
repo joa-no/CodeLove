@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.util.Log;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -45,17 +44,17 @@ final class GameExportApk {
             String keyId = GameSigningKeyManager.projectIdForPackage(identity.packageName);
             signingKey = GameSigningKeyManager.privateKeyFile(activity, keyId);
             if (!signingKey.isFile()) {
-                notifyUser(activity, activity.getString(R.string.cl_locale_sign_43));
+                notifyUser(activity, R.string.cl_locale_sign_43);
                 return;
             }
         } catch (GeneralSecurityException | IOException e) {
             Log.w(TAG, "Invalid APK data", e);
-            notifyUser(activity, activity.getString(R.string.cl_locale_sign_62));
+            notifyUser(activity, R.string.cl_locale_sign_62);
             return;
         }
         synchronized (LOCK) {
             if (busy) {
-                notifyUser(activity, activity.getString(R.string.cl_locale_sign_44));
+                notifyUser(activity, R.string.cl_locale_sign_44);
                 return;
             }
         }
@@ -65,14 +64,14 @@ final class GameExportApk {
                     synchronized (LOCK) {
                         if (busy) {
                             Arrays.fill(password, '\0');
-                            notifyUser(activity, activity.getString(R.string.cl_locale_sign_44));
+                            notifyUser(activity, R.string.cl_locale_sign_44);
                             return;
                         }
                         busy = true;
                         owner = activity;
                         stagedApk = null;
                     }
-                    notifyUser(activity, activity.getString(R.string.cl_locale_sign_47));
+                    notifyUser(activity, R.string.cl_locale_sign_47);
                     new Thread(() -> build(activity, storage, identity, iconUri,
                             signingKey, password, architecture), "CodeLove-ApkExport").start();
                 });
@@ -120,7 +119,7 @@ final class GameExportApk {
                 } catch (RuntimeException e) {
                     Log.e(TAG, "Cannot open destination picker", e);
                     finish(activity, ready);
-                    notifyUser(activity, activity.getString(R.string.cl_locale_sign_48));
+                    notifyUser(activity, R.string.cl_locale_sign_48);
                 }
             });
         } catch (Exception e) {
@@ -128,7 +127,7 @@ final class GameExportApk {
             Log.e(TAG, "Could not assemble signed game APK", e);
             activity.runOnUiThread(() -> {
                 finish(activity, null);
-                notifyUser(activity, activity.getString(R.string.cl_locale_sign_63));
+                notifyUser(activity, R.string.cl_locale_sign_63);
             });
         } finally {
             Arrays.fill(password, '\0');
@@ -185,9 +184,7 @@ final class GameExportApk {
             } finally {
                 boolean ok = successful;
                 finish(activity, ready);
-                activity.runOnUiThread(() -> notifyUser(activity,
-                        ok ? activity.getString(R.string.cl_locale_sign_49)
-                           : activity.getString(R.string.cl_locale_sign_50)));
+                activity.runOnUiThread(() -> notifyUser(activity, ok ? R.string.cl_locale_sign_49 : R.string.cl_locale_sign_50));
             }
         }, "CodeLove-ApkSave").start();
         return true;
@@ -214,9 +211,10 @@ final class GameExportApk {
         return safe.length() > 64 ? safe.substring(0, 64).trim() : safe;
     }
 
-    private static void notifyUser(Activity activity, String message) {
-        if (!activity.isDestroyed() && !activity.isFinishing()) {
-            Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
-        }
+    private static void notifyUser(Activity activity, int message) {
+        if (message == R.string.cl_locale_sign_49) CodeLoveNotice.success(activity, message);
+        else if (message == R.string.cl_locale_sign_44 || message == R.string.cl_locale_sign_47
+                || message == R.string.cl_locale_sign_43) CodeLoveNotice.show(activity, message);
+        else CodeLoveNotice.error(activity, message);
     }
 }

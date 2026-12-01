@@ -43,7 +43,6 @@ import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
@@ -835,7 +834,7 @@ public final class Workspace {
         scroll.addView(content, new ScrollView.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         settingsDialog = dialog;
         dialog.setContentView(scroll);
         dialog.setCancelable(true);
@@ -924,7 +923,7 @@ public final class Workspace {
 
         String current = RuntimeRenderer.selected(activity);
         boolean vulkanSupported = RuntimeRenderer.supportsVulkan(activity);
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         String[] values = {RuntimeRenderer.OPENGL, RuntimeRenderer.VULKAN};
         String[] names = {"OpenGL", "Vulkan"};
         int[] descriptions = {R.string.cl_renderer_opengl_desc,
@@ -1022,7 +1021,7 @@ public final class Workspace {
         content.addView(title, titleLp);
 
         String current = prefs.getString(PREF_APPEARANCE, "dark");
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         String[] values = {"auto", "dark", "light"};
         String[] names = {activity.getString(R.string.cl_theme_auto),
             activity.getString(R.string.cl_theme_dark),
@@ -1142,7 +1141,7 @@ public final class Workspace {
         int[] descriptions = {R.string.cl_language_auto_desc, R.string.cl_language_pt_desc,
             R.string.cl_language_en_desc, R.string.cl_language_es_desc};
         String current = prefs.getString(PREF_LANGUAGE, "auto");
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         for (int i = 0; i < values.length; i++) {
             final String value = values[i];
             boolean selected = value.equals(current);
@@ -1366,7 +1365,7 @@ public final class Workspace {
         // Usa Dialog simples em vez de AlertDialog: o AlertDialog envolve a view
         // em painéis internos do tema Android, que podem manter uma moldura quadrada
         // mesmo quando o background da janela é transparente.
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         dialog.setContentView(content);
         dialog.setCancelable(allowDismiss);
         dialog.setCanceledOnTouchOutside(allowDismiss);
@@ -2234,7 +2233,7 @@ public final class Workspace {
     }
 
     private void toast(String message) {
-        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+        CodeLoveNotice.show(activity, message);
     }
 
     /**
@@ -2448,7 +2447,7 @@ public final class Workspace {
                             version, code, iconUri, architecture);
                     } catch (ReflectiveOperationException e) {
                         Log.e(TAG, "Offline APK export handler unavailable", e);
-                        toast(activity.getString(R.string.cl_locale_export_13));
+                        CodeLoveNotice.error(activity, R.string.cl_locale_export_13);
                     }
                 });
     }
@@ -2464,7 +2463,7 @@ public final class Workspace {
         try {
             activity.startActivityForResult(intent, REQUEST_IMPORT_LOVE_FILE);
         } catch (RuntimeException e) {
-            toast(activity.getString(R.string.cl_love_import_failed));
+            CodeLoveNotice.error(activity, R.string.cl_love_import_failed);
         }
     }
 
@@ -2491,7 +2490,7 @@ public final class Workspace {
                 } catch (RuntimeException e) {
                     pendingLoveImport = null;
                     pendingLoveName = null;
-                    toast(activity.getString(R.string.cl_choose_folder_failure));
+                    CodeLoveNotice.error(activity, R.string.cl_choose_folder_failure);
                 }
             }, () -> {});
     }
@@ -2509,7 +2508,7 @@ public final class Workspace {
         pendingLoveName = null;
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;
         if (source == null || name == null || importingLove) {
-            toast(activity.getString(R.string.cl_love_import_failed));
+            CodeLoveNotice.error(activity, R.string.cl_love_import_failed);
             return;
         }
         if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
@@ -2542,7 +2541,7 @@ public final class Workspace {
                 }
                 // Never discard unsaved editor text or switch before extraction succeeds.
                 if (!editorChangesAreSaved(R.string.cl_save_before_play)) {
-                    toast(activity.getString(R.string.cl_love_import_saved_only));
+                    CodeLoveNotice.success(activity, R.string.cl_love_import_saved_only);
                     return;
                 }
                 String error = SafProjectManager.register(activity, treeUri, flags,
@@ -2554,7 +2553,7 @@ public final class Workspace {
                 selectDirectProject(new DirectSafStorage(activity, treeUri,
                     imported.documentId, imported.name));
                 dismissProjectNotice();
-                toast(activity.getString(R.string.cl_love_import_done));
+                CodeLoveNotice.success(activity, R.string.cl_love_import_done);
             });
         }, "CodeLove-love-import").start();
     }
@@ -2568,7 +2567,7 @@ public final class Workspace {
         try {
             activity.startActivityForResult(intent, REQUEST_ADD_PROJECT_TREE);
         } catch (Exception e) {
-            toast(activity.getString(R.string.cl_choose_folder_failure));
+            CodeLoveNotice.error(activity, R.string.cl_choose_folder_failure);
             Log.e(TAG, "Falha ao abrir o seletor SAF", e);
         }
     }
@@ -2649,7 +2648,7 @@ public final class Workspace {
                 activity, treeUri, selection.documentId, selection.displayName);
             workspace.selectDirectProject(storage);
             workspace.dismissProjectNotice();
-            workspace.toast(activity.getString(R.string.cl_folder_selected));
+            CodeLoveNotice.success(activity, R.string.cl_folder_selected);
         } catch (RuntimeException e) {
             Log.e(TAG, "Falha inesperada ao processar a pasta selecionada pelo SAF", e);
             workspace.showProjectNotice(
@@ -2811,7 +2810,7 @@ public final class Workspace {
             }
 
             if (moved == null) {
-                toast(activity.getString(R.string.cl_cannot_move));
+                CodeLoveNotice.error(activity, R.string.cl_cannot_move);
                 return;
             }
 
@@ -2846,7 +2845,7 @@ public final class Workspace {
             toast(activity.getString(R.string.cl_locale_export_14));
         } catch (IOException e) {
             Log.w(TAG, "File operation failed", e);
-            toast(activity.getString(R.string.cl_cannot_move));
+            CodeLoveNotice.error(activity, R.string.cl_cannot_move);
             renderTree();
         }
     }
@@ -2887,14 +2886,14 @@ public final class Workspace {
                         file = activeSafStorage.createFile(folder, name).file;
                     } catch (IOException e) {
                         Log.w(TAG, "File operation failed", e);
-            toast(activity.getString(R.string.cl_cannot_create_file));
+            CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
                         return;
                     }
                 } else {
                     file = FileOps.createFile(folder, name);
                 }
                 if (file == null) {
-                    toast(activity.getString(R.string.cl_cannot_create_file));
+                    CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
                     return;
                 }
                 enterProjectOf(file);
@@ -2920,14 +2919,14 @@ public final class Workspace {
                         folder = activeSafStorage.createDirectory(parent, text).file;
                     } catch (IOException e) {
                         Log.w(TAG, "File operation failed", e);
-            toast(activity.getString(R.string.cl_cannot_create_folder));
+            CodeLoveNotice.error(activity, R.string.cl_cannot_create_folder);
                         return;
                     }
                 } else {
                     folder = FileOps.createFolder(parent, text);
                 }
                 if (folder == null) {
-                    toast(activity.getString(R.string.cl_cannot_create_folder));
+                    CodeLoveNotice.error(activity, R.string.cl_cannot_create_folder);
                     return;
                 }
                 enterProjectOf(folder);
@@ -3010,7 +3009,7 @@ public final class Workspace {
             saveState();
         } catch (IOException e) {
             Log.w(TAG, "File operation failed", e);
-            toast(activity.getString(R.string.cl_cannot_rename));
+            CodeLoveNotice.error(activity, R.string.cl_cannot_rename);
         }
     }
 
@@ -3020,7 +3019,7 @@ public final class Workspace {
         if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
 
         if (!target.renameTo(dest)) {
-            toast(activity.getString(R.string.cl_cannot_rename));
+            CodeLoveNotice.error(activity, R.string.cl_cannot_rename);
             renderTree();
             return;
         }
@@ -3075,7 +3074,7 @@ public final class Workspace {
             ok = FileOps.deleteRecursive(target);
         }
         if (!ok) {
-            toast(activity.getString(R.string.cl_cannot_delete));
+            CodeLoveNotice.error(activity, R.string.cl_cannot_delete);
             return;
         }
 
@@ -3119,7 +3118,7 @@ public final class Workspace {
                     activity.getString(R.string.cl_love_import),
                     () -> chooseLoveDestination(uri, file.getName()));
             } catch (IOException | RuntimeException e) {
-                toast(activity.getString(R.string.cl_love_open_failed));
+                CodeLoveNotice.error(activity, R.string.cl_love_open_failed);
             }
             return;
         }
@@ -3140,8 +3139,7 @@ public final class Workspace {
             renderTree();
             saveState();
         } else if (!editor.hasUnsavedChanges()) {
-            Toast.makeText(activity, activity.getString(R.string.cl_file_unopenable),
-                Toast.LENGTH_SHORT).show();
+            CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
         }
     }
 
@@ -3165,9 +3163,9 @@ public final class Workspace {
             view.setClipData(android.content.ClipData.newRawUri(file.getName(), uri));
             activity.startActivity(view);
         } catch (android.content.ActivityNotFoundException e) {
-            toast(activity.getString(R.string.cl_external_media_no_app));
+            CodeLoveNotice.error(activity, R.string.cl_external_media_no_app);
         } catch (Exception e) {
-            toast(activity.getString(R.string.cl_external_media_failed));
+            CodeLoveNotice.error(activity, R.string.cl_external_media_failed);
         }
     }
 

@@ -18,7 +18,6 @@ import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.text.InputType;
 import android.view.Gravity;
-import android.widget.Toast;
 
 import java.util.Arrays;
 
@@ -37,7 +36,7 @@ final class GameSigningKeyUi {
         try {
             projectId = GameSigningKeyManager.projectIdForPackage(applicationId);
         } catch (Exception e) {
-            toast(activity, activity.getString(R.string.cl_locale_sign_1));
+            CodeLoveNotice.error(activity, R.string.cl_locale_sign_1);
             return;
         }
         final float density = activity.getResources().getDisplayMetrics().density;
@@ -64,7 +63,7 @@ final class GameSigningKeyUi {
         explanation.setPadding(0, (int)(12 * density), 0, (int)(14 * density));
         panel.addView(explanation);
 
-        final Dialog dialog = new Dialog(activity);
+        final Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         String[] labels = {activity.getString(R.string.cl_locale_sign_3), activity.getString(R.string.cl_locale_sign_4), activity.getString(R.string.cl_locale_sign_5)};
         String[] descriptions = {
             activity.getString(R.string.cl_locale_sign_6),
@@ -427,7 +426,7 @@ final class GameSigningKeyUi {
             layout.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         cancel.setOnClickListener(v -> dialog.dismiss());
         final EditText confirmField = confirmation;
         final CheckBox check = acknowledged;
@@ -477,8 +476,7 @@ final class GameSigningKeyUi {
                                 activity.getString(R.string.cl_locale_sign_57), activity.getString(R.string.cl_locale_sign_36)));
                     } catch (Exception e) {
                         android.util.Log.w("CodeLove", "Key creation failed", e);
-                        activity.runOnUiThread(() -> toast(activity,
-                            activity.getString(R.string.cl_locale_sign_60)));
+                        activity.runOnUiThread(() -> CodeLoveNotice.error(activity, R.string.cl_locale_sign_60));
                     } finally {
                         Arrays.fill(password, '\0');
                     }
@@ -527,13 +525,13 @@ final class GameSigningKeyUi {
                                     REQUEST_BACKUP);
                             } catch (RuntimeException e) {
                                 clearPending();
-                                toast(activity, activity.getString(R.string.cl_locale_sign_40));
+                                CodeLoveNotice.error(activity, R.string.cl_locale_sign_40);
                             }
                         });
                     } catch (Exception e) {
                         clearPending();
                         activity.runOnUiThread(() ->
-                            toast(activity, activity.getString(R.string.cl_locale_sign_58)));
+                            CodeLoveNotice.error(activity, R.string.cl_locale_sign_58));
                     }
                 }, "CodeLove-KeyBackupPreflight").start();
             } else {
@@ -542,7 +540,7 @@ final class GameSigningKeyUi {
                         GameSigningKeySaf.openBackupDocumentIntent(), REQUEST_RESTORE);
                 } catch (RuntimeException e) {
                     clearPending();
-                    toast(activity, activity.getString(R.string.cl_locale_sign_40));
+                    CodeLoveNotice.error(activity, R.string.cl_locale_sign_40);
                 }
             }
         });
@@ -576,8 +574,7 @@ final class GameSigningKeyUi {
                 } else {
                     GameSigningKeySaf.restoreFromDocument(activity, project, password, uri);
                 }
-                activity.runOnUiThread(() -> toast(activity,
-                    request == REQUEST_BACKUP ? activity.getString(R.string.cl_locale_sign_41) : activity.getString(R.string.cl_locale_sign_42)));
+                activity.runOnUiThread(() -> CodeLoveNotice.success(activity, request == REQUEST_BACKUP ? R.string.cl_locale_sign_41 : R.string.cl_locale_sign_42));
             } catch (Exception e) {
                 if (request == REQUEST_BACKUP) {
                     // The picker has already created the document at this point.
@@ -593,8 +590,7 @@ final class GameSigningKeyUi {
                     }
                 }
                 android.util.Log.w("CodeLove", "Key operation failed", e);
-                activity.runOnUiThread(() -> toast(activity,
-                    activity.getString(R.string.cl_locale_sign_61)));
+                activity.runOnUiThread(() -> CodeLoveNotice.error(activity, R.string.cl_locale_sign_61));
             } finally {
                 Arrays.fill(password, '\0');
                 clearPending();
@@ -610,9 +606,4 @@ final class GameSigningKeyUi {
         busy = false;
     }
 
-    private static void toast(Activity activity, String message) {
-        if (!activity.isFinishing() && !activity.isDestroyed()) {
-            Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
-        }
-    }
 }

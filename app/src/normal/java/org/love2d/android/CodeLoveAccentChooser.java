@@ -18,7 +18,7 @@ final class CodeLoveAccentChooser {
 
     static void show(Activity activity, CodeLoveAccent selected, Consumer<CodeLoveAccent> onSelect) {
         if (activity.isFinishing()) return;
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
