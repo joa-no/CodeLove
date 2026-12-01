@@ -360,19 +360,26 @@ final class GameSigningKeyUi {
             checkBg.setStroke(Math.max(1, (int)(2*density)), Workspace.COLOR_FOLDER);
             acknowledged.setBackground(checkBg);
             final CheckBox checkbox = acknowledged;
+            checkbox.setContentDescription(activity.getString(R.string.cl_locale_sign_27));
+            FrameLayout checkBoxFrame = new FrameLayout(activity);
+            checkBoxFrame.addView(checkbox, new FrameLayout.LayoutParams(-1, -1));
+            WorkspaceIconView checkMark = new WorkspaceIconView(activity,
+                WorkspaceIconView.CHECK, Workspace.COLOR_ACCENT_TEXT);
+            checkMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            checkMark.setVisibility(View.INVISIBLE);
+            int markSize = Math.round(16 * density);
+            checkBoxFrame.addView(checkMark, new FrameLayout.LayoutParams(
+                markSize, markSize, Gravity.CENTER));
             acknowledged.setOnCheckedChangeListener((button, checked) -> {
                 checkBg.setColor(checked ? Workspace.COLOR_FOLDER : 0x00000000);
-                checkbox.setText(checked ? "✓" : "");
-                checkbox.setTextSize(12);
-                checkbox.setGravity(Gravity.CENTER);
-                checkbox.setTextColor(Workspace.COLOR_ACCENT_TEXT);
+                checkMark.setVisibility(checked ? View.VISIBLE : View.INVISIBLE);
             });
             LinearLayout checkRow = new LinearLayout(activity);
             checkRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(
                 (int)(20*density), (int)(20*density));
             checkParams.rightMargin = (int)(10*density);
-            checkRow.addView(checkbox, checkParams);
+            checkRow.addView(checkBoxFrame, checkParams);
             TextView checkLabel = text(activity,
                 activity.getString(R.string.cl_locale_sign_27), 13, Workspace.COLOR_TEXT);
             checkRow.addView(checkLabel, new LinearLayout.LayoutParams(

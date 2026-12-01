@@ -166,7 +166,7 @@ final class CodeLoveNotice {
             this.host = host;
             int accent = tone == Tone.ERROR ? Workspace.COLOR_DANGER : Workspace.COLOR_FOLDER;
             card = new LinearLayout(owner);
-            card.setGravity(Gravity.TOP);
+            card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(dp(owner, 12), dp(owner, 10), dp(owner, 6), dp(owner, 10));
             GradientDrawable background = new GradientDrawable();
             background.setColor(Workspace.COLOR_PANEL);
@@ -176,12 +176,21 @@ final class CodeLoveNotice {
             card.setElevation(dp(owner, 12));
             card.setClipToOutline(true);
 
-            TextView marker = new TextView(owner);
-            marker.setText(tone == Tone.ERROR ? "!" : tone == Tone.SUCCESS ? "✓" : "i");
-            marker.setTextSize(15);
-            marker.setTypeface(Typeface.DEFAULT_BOLD);
-            marker.setTextColor(accent);
-            marker.setGravity(Gravity.CENTER);
+            FrameLayout marker = new FrameLayout(owner);
+            if (tone == Tone.SUCCESS) {
+                WorkspaceIconView check = new WorkspaceIconView(owner,
+                    WorkspaceIconView.CHECK, accent);
+                marker.addView(check, new FrameLayout.LayoutParams(
+                    dp(owner, 18), dp(owner, 18), Gravity.CENTER));
+            } else {
+                TextView symbol = new TextView(owner);
+                symbol.setText(tone == Tone.ERROR ? "!" : "i");
+                symbol.setTextSize(15);
+                symbol.setTypeface(Typeface.DEFAULT_BOLD);
+                symbol.setTextColor(accent);
+                symbol.setGravity(Gravity.CENTER);
+                marker.addView(symbol, new FrameLayout.LayoutParams(-1, -1));
+            }
             GradientDrawable ring = new GradientDrawable();
             ring.setShape(GradientDrawable.OVAL);
             ring.setColor(android.graphics.Color.TRANSPARENT);
@@ -190,7 +199,6 @@ final class CodeLoveNotice {
             marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(dp(owner, 24), dp(owner, 24));
             mark.rightMargin = dp(owner, 10);
-            mark.topMargin = dp(owner, 4);
             card.addView(marker, mark);
 
             scroll = new MessageScroll(owner);

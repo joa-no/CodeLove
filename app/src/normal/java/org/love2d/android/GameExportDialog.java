@@ -200,17 +200,36 @@ final class GameExportDialog {
         popupBackground.setCornerRadius(dp(activity, 12));
         popupBackground.setStroke(dp(activity, 1), Workspace.COLOR_BORDER);
         architecturePopup.setBackgroundDrawable(popupBackground);
+        // Override the platform's amber list selector with the active CodeLove accent.
+        architecturePopup.setListSelector(new ColorDrawable(
+            (Workspace.COLOR_FOLDER & 0x00ffffff) | 0x33000000));
         architecturePopup.setAdapter(new ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1,
                 architectureLabels) {
             @Override public View getView(int position, View convertView, ViewGroup parent) {
+                boolean selected = position == selectedArchitecture[0];
+                LinearLayout row = new LinearLayout(activity);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
+                row.setMinimumHeight(dp(activity, 44));
+                if (selected) row.setBackgroundColor(Workspace.COLOR_FIELD);
                 TextView item = new TextView(activity);
-                item.setText((position == selectedArchitecture[0] ? "✓  " : "") + getItem(position));
-                item.setTextColor(position == selectedArchitecture[0] ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+                item.setText(getItem(position));
+                item.setTextColor(Workspace.COLOR_TEXT);
+                item.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
                 item.setTextSize(14);
                 item.setGravity(Gravity.CENTER_VERTICAL);
-                item.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
-                item.setMinimumHeight(dp(activity, 44));
-                return item;
+                row.addView(item, new LinearLayout.LayoutParams(0, -2, 1f));
+                WorkspaceIconView check = new WorkspaceIconView(activity,
+                    WorkspaceIconView.CHECK, Workspace.COLOR_FOLDER);
+                check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                check.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+                LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(
+                    dp(activity, 20), dp(activity, 20));
+                checkParams.leftMargin = dp(activity, 8);
+                row.addView(check, checkParams);
+                row.setContentDescription(item.getText() +
+                    (selected ? activity.getString(R.string.cl_selected) : ""));
+                return row;
             }
         });
         architecturePopup.setOnItemClickListener((parent, view, position, id) -> {
@@ -221,6 +240,11 @@ final class GameExportDialog {
         architectureAction.setOnClickListener(v -> {
             architecturePopup.setWidth(architectureAction.getWidth());
             architecturePopup.show();
+            if (architecturePopup.getListView() != null) {
+                architecturePopup.getListView().setDivider(null);
+                architecturePopup.getListView().setDividerHeight(0);
+                architecturePopup.getListView().setDrawSelectorOnTop(true);
+            }
             architecturePopup.setSelection(selectedArchitecture[0]);
         });
 
