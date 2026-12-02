@@ -107,9 +107,9 @@ jobs:
                   shutil.copyfileobj(reader, writer)
           PY
           test -s app/src/embed/assets/main.lua
-          test -s app/src/embed/res/drawable-mdpi/love.png
-          test -s app/src/embed/res/drawable-xxxhdpi/love.png
-          test ! -e app/src/normal/res/drawable-mdpi/love.png
+          test -s app/src/embed/res/drawable-mdpi/game_icon_image.png
+          test -s app/src/embed/res/drawable-xxxhdpi/game_icon_image.png
+          test ! -e app/src/normal/res/drawable-mdpi/game_icon_image.png
       - name: Generate temporary test-only signing key
         run: |
           keytool -genkeypair -noprompt \

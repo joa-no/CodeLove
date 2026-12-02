@@ -141,7 +141,7 @@ final class OfflineGameApk {
         writeUnsignedAssets(templateApk, gameLove, output, identity, null);
     }
 
-    /** Supply all five Android launcher PNG densities to replace the LÖVE icon. */
+    /** Supply all five Android launcher PNG densities to replace the default game icon. */
     static void writeUnsignedAssets(File templateApk, File gameLove,
                                     OutputStream output, OfflineApkIdentity identity,
                                     Map<String, byte[]> icons) throws IOException {

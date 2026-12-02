@@ -4,7 +4,7 @@ CodeLove exports independently signed Android APKs for LÖVE games on the device
 
 ## Exporting a game
 
-Open a project containing `main.lua`, save your changes and select **Export APK**. Edit the identity rows (game name, application ID, version name and code), optionally choose an image with a launcher-icon preview and select the native architecture. If no custom image is selected, export uses the bundled LÖVE launcher icon. Tap an existing custom icon to replace it or restore the default. The fixed primary action generates the APK; saving configuration and exporting a .love remain secondary actions. Generate or restore the game's PKCS#12 signing key, then save the APK through Android's document picker. CodeLove also exports standard `.love` archives.
+Open a project containing `main.lua`, save your changes and select **Export APK**. Edit the identity rows (game name, application ID, version name and code), optionally choose an image with a launcher-icon preview and select the native architecture. If no custom image is selected, export uses the bundled generic Android-style application icon. Tap an existing custom icon to replace it or restore the default. The fixed primary action generates the APK; saving configuration and exporting a .love remain secondary actions. Generate or restore the game's PKCS#12 signing key, then save the APK through Android's document picker. CodeLove also exports standard `.love` archives.
 
 ## APK architecture
 
