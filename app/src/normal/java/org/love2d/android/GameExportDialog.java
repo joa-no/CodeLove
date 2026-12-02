@@ -232,7 +232,7 @@ final class GameExportDialog {
         options.addView(row, params);
     }
 
-    /** Small format illustrations, using the current CodeLove palette. */
+    /** Standalone format symbols, without decorative backgrounds or repeated labels. */
     private static View formatPreview(Activity activity, String format) {
         return new View(activity) {
             final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -240,46 +240,35 @@ final class GameExportDialog {
                 super.onDraw(canvas);
                 canvas.save();
                 canvas.scale(getWidth() / 56f, getHeight() / 56f);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Workspace.COLOR_OUTER);
-                canvas.drawRoundRect(7, 3, 49, 53, 6, 6, paint);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.2f);
-                paint.setColor(Workspace.COLOR_BORDER);
-                canvas.drawRoundRect(7, 3, 49, 53, 6, 6, paint);
-                paint.setStrokeWidth(1.8f);
+                paint.setStrokeWidth(2.5f);
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 paint.setColor(Workspace.COLOR_FOLDER);
                 if ("love".equals(format)) {
-                    canvas.drawRoundRect(20, 10, 36, 31, 2, 2, paint);
-                    canvas.drawLine(28, 10, 28, 25, paint);
-                    for (int y = 13; y <= 22; y += 3)
-                        canvas.drawLine(25, y, 31, y, paint);
-                    canvas.drawLine(26, 26, 30, 26, paint);
+                    canvas.drawRoundRect(16, 11, 40, 45, 3, 3, paint);
+                    canvas.drawLine(28, 11, 28, 35, paint);
+                    for (int y = 16; y <= 31; y += 5)
+                        canvas.drawLine(23, y, 33, y, paint);
+                    canvas.drawLine(25, 38, 31, 38, paint);
                 } else if ("apk".equals(format)) {
-                    canvas.drawArc(17, 14, 39, 34, 180, 180, false, paint);
-                    canvas.drawLine(17, 24, 39, 24, paint);
-                    canvas.drawLine(21, 15, 18, 11, paint);
-                    canvas.drawLine(35, 15, 38, 11, paint);
+                    canvas.drawArc(10, 18, 46, 54, 180, 180, false, paint);
+                    canvas.drawLine(10, 36, 46, 36, paint);
+                    canvas.drawLine(17, 21, 12, 14, paint);
+                    canvas.drawLine(39, 21, 44, 14, paint);
                     paint.setStyle(Paint.Style.FILL);
-                    canvas.drawCircle(23, 20, 1.2f, paint);
-                    canvas.drawCircle(33, 20, 1.2f, paint);
+                    canvas.drawCircle(20, 29, 1.8f, paint);
+                    canvas.drawCircle(36, 29, 1.8f, paint);
                 } else {
                     android.graphics.Path layers = new android.graphics.Path();
-                    layers.moveTo(28, 10); layers.lineTo(40, 16); layers.lineTo(28, 22);
-                    layers.lineTo(16, 16); layers.close();
+                    layers.moveTo(28, 10); layers.lineTo(47, 19); layers.lineTo(28, 28);
+                    layers.lineTo(9, 19); layers.close();
                     canvas.drawPath(layers, paint);
-                    canvas.drawLine(16, 22, 28, 28, paint);
-                    canvas.drawLine(28, 28, 40, 22, paint);
-                    canvas.drawLine(16, 28, 28, 34, paint);
-                    canvas.drawLine(28, 34, 40, 28, paint);
+                    canvas.drawLine(9, 27, 28, 36, paint);
+                    canvas.drawLine(28, 36, 47, 27, paint);
+                    canvas.drawLine(9, 35, 28, 44, paint);
+                    canvas.drawLine(28, 44, 47, 35, paint);
                 }
-                paint.setStyle(Paint.Style.FILL);
-                paint.setTypeface(Typeface.DEFAULT_BOLD);
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTextSize(10);
-                canvas.drawText("." + format, 28, 45, paint);
                 canvas.restore();
             }
         };
