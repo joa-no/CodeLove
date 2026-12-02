@@ -4,7 +4,7 @@ CodeLove exports independently signed Android APKs for LÖVE games on the device
 
 ## Exporting a game
 
-Open a project containing `main.lua`, save your changes and select **Export APK**. Edit the identity rows (game name, application ID, version name and code), optionally choose an image with a launcher-icon preview and select the native architecture. If no custom image is selected, the exported manifest omits both application icon attributes and Android supplies its native default icon. Tap an existing custom icon to replace it or restore the default. The fixed primary action generates the APK; saving configuration and exporting a .love remain secondary actions. Generate or restore the game's PKCS#12 signing key, then save the APK through Android's document picker. CodeLove also exports standard `.love` archives.
+Open a project containing `main.lua`, save your changes and select the **Android APK** option in the export format chooser. Edit the identity rows (game name, application ID, version name and code), optionally choose an image with a launcher-icon preview and select the native architecture. If no custom image is selected, the exported manifest omits both application icon attributes and Android supplies its native default icon. Tap an existing custom icon to replace it or restore the default. The fixed primary action generates the APK; saving configuration remains a secondary action; .love export is available directly in the format chooser. Generate or restore the game's PKCS#12 signing key, then save the APK through Android's document picker. CodeLove also exports standard `.love` archives.
 
 ## APK architecture
 
@@ -70,6 +70,6 @@ The offline export flow, game installation and updates, and signing-key backup a
 
 LÖVE may display a version warning if `t.version` in `conf.lua` differs from the bundled runtime. This does not necessarily indicate an export failure. CodeLove does not automatically change that setting.
 
-The in-app exporter produces APKs, not AABs. AAB generation is available separately in the Android build system.
+AAB export uses the separate format-specific panel and offline pipeline described in [exportacao-aab.md](exportacao-aab.md). AAB export is under development in 1.2.4.
 
 See [dependency inventory and validation](dependency-audit.md) and [runtime licensing and rebuild instructions](rebuild-and-relink.md).

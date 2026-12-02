@@ -186,9 +186,13 @@ final class CodeLoveModal {
         private volatile int stageLabel;
 
         ExportProgress(Activity activity, int stage, boolean savingFile) {
+            this(activity, stage, savingFile, false);
+        }
+
+        ExportProgress(Activity activity, int stage, boolean savingFile, boolean bundle) {
             this.activity = activity;
             LinearLayout content = body(activity,
-                activity.getString(R.string.cl_export_title),
+                activity.getString(bundle ? R.string.cl_export_aab_title : R.string.cl_export_title),
                 activity.getString(stage));
             description = (TextView) content.getChildAt(1);
             description.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -262,8 +266,13 @@ final class CodeLoveModal {
     }
 
     static void exportError(Activity activity, String detail) {
+        exportError(activity, detail, false);
+    }
+
+    static void exportError(Activity activity, String detail, boolean bundle) {
         if (notReady(activity)) return;
-        LinearLayout content = body(activity, activity.getString(R.string.cl_export_error_title), detail);
+        LinearLayout content = body(activity, activity.getString(bundle
+            ? R.string.cl_export_aab_error_title : R.string.cl_export_error_title), detail);
         TextView copy = button(activity, activity.getString(R.string.cl_export_error_copy), true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 46));
         params.topMargin = dp(activity, 18);

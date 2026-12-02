@@ -48,9 +48,9 @@ final class GameExportDialog {
         void onPrepare(String name);
     }
 
-    interface ExportApkListener {
+    interface ExportAndroidListener {
         void onExport(String name, String packageName, String versionName,
-                      int versionCode, Uri icon, String architecture, int orientation, int permissions);
+                      int versionCode, Uri icon, String architecture, int orientation, int permissions, boolean bundle);
     }
 
     static final int REQUEST_ICON = 4103;
@@ -83,8 +83,65 @@ final class GameExportDialog {
 
     static void show(Activity activity, String projectId, String projectName,
                      DirectSafStorage storage, PrepareListener onPrepareLove,
-                     ExportApkListener onExportApk) {
-        if (activity.isFinishing()) return;
+                     ExportAndroidListener onExport) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 12));
+        TextView heading = new TextView(activity);
+        heading.setText(R.string.cl_export_choose_format);
+        heading.setTextColor(Workspace.COLOR_TEXT);
+        heading.setTextSize(20);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        panel.addView(heading);
+        divider(activity, panel, 10, 4);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setBackground(rounded(activity, Workspace.COLOR_PANEL, Workspace.COLOR_BORDER, 18));
+        scroll.setClipToOutline(true);
+        scroll.addView(panel);
+        Dialog chooser = new CodeLoveNotice.HostDialog(activity);
+        addFormat(activity, panel, R.string.cl_export_format_love, R.string.cl_export_format_love_detail,
+            "archive", () -> {
+                chooser.dismiss();
+                if (onPrepareLove != null) onPrepareLove.onPrepare(projectName);
+            });
+        divider(activity, panel, 2, 2);
+        addFormat(activity, panel, R.string.cl_export_format_apk, R.string.cl_export_format_apk_detail,
+            "package", () -> {
+                chooser.dismiss();
+                showAndroid(activity, projectId, projectName, storage, false, onExport);
+            });
+        divider(activity, panel, 2, 2);
+        addFormat(activity, panel, R.string.cl_export_format_aab, R.string.cl_export_format_aab_detail,
+            "layers", () -> {
+                chooser.dismiss();
+                showAndroid(activity, projectId, projectName, storage, true, onExport);
+            });
+        chooser.setContentView(scroll);
+        chooser.show();
+        Window window = chooser.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+            int width = Math.max(1, Math.min(metrics.widthPixels - dp(activity, 24), dp(activity, 480)));
+            int height = Math.max(1, metrics.heightPixels - dp(activity, 32));
+            panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            window.setLayout(width, Math.min(height, panel.getMeasuredHeight()));
+        }
+    }
+
+    private static void addFormat(Activity activity, LinearLayout panel, int title, int detail,
+                                  String icon, Runnable selected) {
+        LinearLayout row = secondaryAction(activity, activity.getString(title), icon);
+        addActionDescription(activity, row, activity.getString(detail));
+        row.setOnClickListener(v -> selected.run());
+        panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static void showAndroid(Activity activity, String projectId, String projectName,
+                                    DirectSafStorage storage, boolean bundle, ExportAndroidListener onExport) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
         final SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         final String key = Integer.toHexString(projectId.hashCode()) + "_";
         final float density = activity.getResources().getDisplayMetrics().density;
@@ -100,13 +157,13 @@ final class GameExportDialog {
         header.setPadding(padding, dp(activity, 14), padding, 0);
 
         TextView heading = new TextView(activity);
-        heading.setText(R.string.cl_export_title);
+        heading.setText(bundle ? R.string.cl_export_aab_title : R.string.cl_export_title);
         heading.setTextSize(20);
         heading.setTextColor(Workspace.COLOR_TEXT);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.addView(symbol(activity, "package", Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(
+        headerRow.addView(symbol(activity, bundle ? "layers" : "package", Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(
             dp(activity, 20), dp(activity, 20)));
         LinearLayout.LayoutParams headerLabelParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -158,7 +215,7 @@ final class GameExportDialog {
         final String savedArchitecture = prefs.getString(key + "architecture", "universal");
         final int[] selectedArchitecture = {0};
         for (int i = 0; i < architectures.length; i++) {
-            if (architectures[i].equals(savedArchitecture)) selectedArchitecture[0] = i;
+            if (!bundle && architectures[i].equals(savedArchitecture)) selectedArchitecture[0] = i;
         }
         TextView estimatedSize = new TextView(activity);
         estimatedSize.setTextSize(12);
@@ -177,8 +234,15 @@ final class GameExportDialog {
                 estimatedSize.setText(activity.getString(R.string.cl_export_size_estimated, formatted));
             }
         };
-        ListPopupWindow architecturePopup = addChoice(activity, body,
+        ListPopupWindow architecturePopup = bundle ? null : addChoice(activity, body,
             R.string.cl_export_architecture, architectureLabels, selectedArchitecture, refreshSize);
+        if (bundle) {
+            TextView allArchitectures = new TextView(activity);
+            allArchitectures.setText(R.string.cl_export_aab_architectures);
+            allArchitectures.setTextColor(Workspace.COLOR_TEXT);
+            allArchitectures.setTextSize(14);
+            body.addView(allArchitectures, new LinearLayout.LayoutParams(-1, -2));
+        }
         body.addView(estimatedSize, new LinearLayout.LayoutParams(-1, -2));
         final int[] orientations = {OfflineBinaryManifest.AUTOMATIC,
             OfflineBinaryManifest.HORIZONTAL, OfflineBinaryManifest.VERTICAL};
@@ -207,10 +271,12 @@ final class GameExportDialog {
         for (int i = 0; i < bits.length; i++) {
             checks[i] = permissionRow(activity, body, labels[i], (savedPermissions & bits[i]) != 0);
         }
-        Runnable saveAndroidOptions = () -> prefs.edit()
-            .putString(key + "architecture", architectures[selectedArchitecture[0]])
-            .putInt(key + "orientation", orientations[selectedOrientation[0]])
-            .putInt(key + "permissions", permissionMask(checks, bits)).apply();
+        Runnable saveAndroidOptions = () -> {
+            SharedPreferences.Editor settings = prefs.edit();
+            if (!bundle) settings.putString(key + "architecture", architectures[selectedArchitecture[0]]);
+            settings.putInt(key + "orientation", orientations[selectedOrientation[0]])
+                .putInt(key + "permissions", permissionMask(checks, bits)).apply();
+        };
 
         divider(activity, body, 14, 6);
         // Normal editor flavor provides the signing UI; exported games do not.
@@ -240,7 +306,7 @@ final class GameExportDialog {
             });
         }
 
-        // The primary APK action stays fixed; save and .love remain secondary.
+        // Fixed primary Android export action; configuration save remains secondary.
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -251,16 +317,12 @@ final class GameExportDialog {
         footer.setPadding(padding, 0, padding, dp(activity, 10));
         footer.setBackgroundColor(Workspace.COLOR_PANEL);
         divider(activity, footer, 0, 8);
-        TextView prepareApk = action(activity, activity.getString(R.string.cl_locale_export_10));
+        TextView prepareApk = action(activity, activity.getString(bundle ? R.string.cl_export_generate_aab : R.string.cl_locale_export_10));
         footer.addView(prepareApk, new LinearLayout.LayoutParams(-1, dp(activity, 44)));
         LinearLayout secondary = new LinearLayout(activity);
         secondary.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout save = secondaryButton(activity, R.string.cl_export_save_short, R.string.cl_export_save, "save");
-        LinearLayout prepareLove = secondaryButton(activity, R.string.cl_export_love_short, R.string.cl_locale_export_9, "archive");
-        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(activity, 44), 1f);
-        saveParams.rightMargin = dp(activity, 8);
-        secondary.addView(save, saveParams);
-        secondary.addView(prepareLove, new LinearLayout.LayoutParams(0, dp(activity, 44), 1f));
+        secondary.addView(save, new LinearLayout.LayoutParams(-1, dp(activity, 44)));
         LinearLayout.LayoutParams secondaryParams = new LinearLayout.LayoutParams(-1, -2);
         secondaryParams.topMargin = dp(activity, 8);
         footer.addView(secondary, secondaryParams);
@@ -336,8 +398,10 @@ final class GameExportDialog {
             try {
                 long projectBytes = GameExportArchive.estimateProjectBytes(storage);
                 if (Thread.currentThread().isInterrupted()) return;
-                long[] sizes = OfflineGameApk.estimateRuntimeSizes(
-                    OfflineApkTemplateStore.get(activity.getApplicationContext()), architectures);
+                long[] sizes = bundle
+                    ? new long[]{OfflineAabExportPipeline.estimateRuntimeBytes(activity.getApplicationContext())}
+                    : OfflineGameApk.estimateRuntimeSizes(
+                        OfflineApkTemplateStore.get(activity.getApplicationContext()), architectures);
                 for (int i = 0; i < sizes.length; i++) {
                     // Project bytes before compression; the final APK can be smaller.
                     sizes[i] += projectBytes;
@@ -389,7 +453,7 @@ final class GameExportDialog {
         dialog.setOnDismissListener(d -> {
             closed[0] = true;
             estimateWorker.interrupt();
-            architecturePopup.dismiss();
+            if (architecturePopup != null) architecturePopup.dismiss();
             orientationPopup.dismiss();
             prefs.unregisterOnSharedPreferenceChangeListener(iconListener);
             if (decor != null && decor.getViewTreeObserver().isAlive()) {
@@ -426,33 +490,25 @@ final class GameExportDialog {
 
         save.setOnClickListener(v -> {
             String value = saveFields(activity, prefs, key,
-                name, pack, version, versionCode);
+                name, pack, version, versionCode, bundle);
             if (value == null) return;
             saveAndroidOptions.run();
             CodeLoveNotice.success(activity, R.string.cl_export_saved);
             dialog.dismiss();
         });
-        prepareLove.setOnClickListener(v -> {
-            String value = saveFields(activity, prefs, key,
-                name, pack, version, versionCode);
-            if (value == null) return;
-            saveAndroidOptions.run();
-            dialog.dismiss();
-            if (onPrepareLove != null) onPrepareLove.onPrepare(value);
-        });
         prepareApk.setOnClickListener(v -> {
             String value = saveFields(activity, prefs, key,
-                name, pack, version, versionCode);
+                name, pack, version, versionCode, bundle);
             if (value == null) return;
             saveAndroidOptions.run();
             String iconString = prefs.getString(key + "icon", "");
-            if (onExportApk == null) return;
+            if (onExport == null) return;
             dialog.dismiss();
-            onExportApk.onExport(value, pack.getText().toString().trim(),
+            onExport.onExport(value, pack.getText().toString().trim(),
                 version.getText().toString().trim(),
                 Integer.parseInt(versionCode.getText().toString().trim()),
                 iconString.isEmpty() ? null : Uri.parse(iconString), architectures[selectedArchitecture[0]],
-                orientations[selectedOrientation[0]], permissionMask(checks, bits));
+                orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle);
         });
     }
 
@@ -611,7 +667,7 @@ final class GameExportDialog {
 
     private static String saveFields(Activity activity, SharedPreferences prefs,
                                      String key, EditText name, EditText pack,
-                                     EditText version, EditText versionCode) {
+                                     EditText version, EditText versionCode, boolean bundle) {
         String n = name.getText().toString().trim();
         String p = pack.getText().toString().trim();
         String ver = version.getText().toString().trim();
@@ -622,7 +678,7 @@ final class GameExportDialog {
         if (n.isEmpty() || n.length() > 80 || n.contains("\n") || n.contains("\r")
                 || !PACKAGE.matcher(p).matches() || p.length() > 223
                 || !ver.matches("[0-9A-Za-z][0-9A-Za-z._+-]{0,63}")
-                || number < 1) {
+                || number < 1 || (bundle && number > 2100000000)) {
             CodeLoveNotice.error(activity, R.string.cl_export_invalid);
             return null;
         }
@@ -870,6 +926,16 @@ final class GameExportDialog {
                         canvas.drawLine(10, 12, 14, 16, paint);
                         canvas.drawLine(14, 16, 17, 13, paint);
                         canvas.drawLine(17, 13, 21, 17, paint);
+                        break;
+                    case "layers":
+                        canvas.drawLine(12, 3, 22, 8, paint);
+                        canvas.drawLine(22, 8, 12, 13, paint);
+                        canvas.drawLine(12, 13, 2, 8, paint);
+                        canvas.drawLine(2, 8, 12, 3, paint);
+                        canvas.drawLine(2, 13, 12, 18, paint);
+                        canvas.drawLine(12, 18, 22, 13, paint);
+                        canvas.drawLine(2, 18, 12, 23, paint);
+                        canvas.drawLine(12, 23, 22, 18, paint);
                         break;
                     case "archive":
                         canvas.drawRoundRect(new RectF(5, 3, 19, 21), 2, 2, paint);

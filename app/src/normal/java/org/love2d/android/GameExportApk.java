@@ -37,7 +37,7 @@ final class GameExportApk {
     static void prepare(Activity activity, DirectSafStorage storage,
                         String name, String packageName, String versionName,
                         int versionCode, Uri iconUri, String architecture,
-                        int orientation, int permissions) {
+                        int orientation, int permissions, boolean bundle) {
         if (activity == null || storage == null || activity.isFinishing()) return;
         final OfflineApkIdentity identity;
         final File signingKey;
@@ -47,6 +47,7 @@ final class GameExportApk {
                 throw new IOException("Invalid APK architecture");
             }
             identity = OfflineApkIdentity.create(packageName, name, versionName, versionCode);
+            if (bundle && versionCode > 2100000000) throw new IOException("Invalid AAB version code");
             String keyId = GameSigningKeyManager.projectIdForPackage(identity.packageName);
             signingKey = GameSigningKeyManager.privateKeyFile(activity, keyId);
             if (!signingKey.isFile()) {
@@ -54,7 +55,7 @@ final class GameExportApk {
                 return;
             }
         } catch (GeneralSecurityException | IOException e) {
-            reportError(activity, R.string.cl_export_stage_validate, e);
+            reportError(activity, R.string.cl_export_stage_validate, e, bundle);
             return;
         }
         synchronized (LOCK) {
@@ -63,7 +64,7 @@ final class GameExportApk {
                 return;
             }
         }
-        CodeLoveModal.password(activity, activity.getString(R.string.cl_locale_export_10),
+        CodeLoveModal.password(activity, activity.getString(bundle ? R.string.cl_export_generate_aab : R.string.cl_locale_export_10),
                 activity.getString(R.string.cl_locale_sign_45),
                 activity.getString(R.string.cl_locale_sign_46), password -> {
                     synchronized (LOCK) {
@@ -82,9 +83,9 @@ final class GameExportApk {
                         return;
                     }
                     CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
-                        activity, R.string.cl_export_stage_archive, false);
+                        activity, R.string.cl_export_stage_archive, false, bundle);
                     new Thread(() -> build(activity, storage, identity, iconUri,
-                            signingKey, password, architecture, orientation, permissions, progress),
+                            signingKey, password, architecture, orientation, permissions, progress, bundle),
                             "CodeLove-ApkExport").start();
                 });
     }
@@ -93,7 +94,7 @@ final class GameExportApk {
                               OfflineApkIdentity identity, Uri iconUri,
                               File signingKey, char[] password, String architecture,
                               int orientation, int permissions,
-                              CodeLoveModal.ExportProgress progress) {
+                              CodeLoveModal.ExportProgress progress, boolean bundle) {
         File love = null;
         File apk = null;
         try {
@@ -105,22 +106,31 @@ final class GameExportApk {
             File[] leftovers = folder.listFiles();
             if (leftovers != null) for (File entry : leftovers) {
                 if (entry.isFile() && (entry.getName().endsWith(".apk")
-                        || entry.getName().endsWith(".love"))) entry.delete();
+                        || entry.getName().endsWith(".love") || entry.getName().endsWith(".aab")
+                        || (entry.getName().startsWith("aab-overlay-") && entry.getName().endsWith(".zip")))) entry.delete();
             }
             love = File.createTempFile("game-", ".love", folder);
             try (FileOutputStream output = new FileOutputStream(love)) {
                 GameExportArchive.write(activity, storage, output);
                 output.getFD().sync();
             }
-            apk = new File(folder, "game-" + UUID.randomUUID() + ".apk");
+            apk = new File(folder, "game-" + UUID.randomUUID() + (bundle ? ".aab" : ".apk"));
             progress.stage(R.string.cl_export_stage_runtime, 1);
-            OfflineApkExportPipeline.export(activity, love, apk,
+            int signStage = bundle ? R.string.cl_export_aab_stage_sign : R.string.cl_export_stage_sign;
+            if (bundle) {
+                OfflineAabExportPipeline.export(activity, love, apk, signingKey, password,
+                    identity, iconUri, orientation, permissions,
+                    () -> progress.stage(R.string.cl_export_aab_stage_assembly, 2),
+                    () -> progress.stage(signStage, 3));
+            } else {
+                OfflineApkExportPipeline.export(activity, love, apk,
                     signingKey, password, null, identity, iconUri, architecture, orientation, permissions,
                     () -> progress.stage(R.string.cl_export_stage_assembly, 2),
-                    () -> progress.stage(R.string.cl_export_stage_sign, 3));
+                    () -> progress.stage(signStage, 3));
+            }
             File ready = apk;
             activity.runOnUiThread(() -> {
-                progress.stage(R.string.cl_export_stage_sign, 4);
+                progress.stage(signStage, 4);
                 progress.close();
                 if (!isCurrentOwner(activity) || activity.isDestroyed() || activity.isFinishing()) {
                     finish(activity, ready);
@@ -129,15 +139,15 @@ final class GameExportApk {
                 synchronized (LOCK) { stagedApk = ready; }
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/vnd.android.package-archive");
-                String suffix = "universal".equals(architecture) ? "" : "-" + architecture;
-                intent.putExtra(Intent.EXTRA_TITLE, safeFileName(identity.displayName) + suffix + ".apk");
+                intent.setType(bundle ? "application/octet-stream" : "application/vnd.android.package-archive");
+                String suffix = bundle || "universal".equals(architecture) ? "" : "-" + architecture;
+                intent.putExtra(Intent.EXTRA_TITLE, safeFileName(identity.displayName) + suffix + (bundle ? ".aab" : ".apk"));
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 try {
                     activity.startActivityForResult(intent, REQUEST_SAVE_APK);
                 } catch (RuntimeException e) {
                     finish(activity, ready);
-                    reportError(activity, R.string.cl_export_stage_destination, e);
+                    reportError(activity, R.string.cl_export_stage_destination, e, bundle);
                 }
             });
         } catch (Exception e) {
@@ -146,7 +156,7 @@ final class GameExportApk {
             activity.runOnUiThread(() -> {
                 progress.close();
                 finish(activity, null);
-                reportError(activity, failedStage, e);
+                reportError(activity, failedStage, e, bundle);
             });
         } finally {
             Arrays.fill(password, '\0');
@@ -192,12 +202,13 @@ final class GameExportApk {
             return true;
         }
         final Uri destination = data.getData();
+        final boolean bundle = ready.getName().endsWith(".aab");
         if (activity.isFinishing() || activity.isDestroyed()) {
             finish(activity, ready);
             return true;
         }
         CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
-            activity, R.string.cl_export_stage_save, true);
+            activity, bundle ? R.string.cl_export_aab_stage_save : R.string.cl_export_stage_save, true, bundle);
         new Thread(() -> {
             boolean successful = false;
             Exception failure = null;
@@ -222,7 +233,7 @@ final class GameExportApk {
                     }
                     output.flush();
                 }
-                progress.stage(R.string.cl_export_stage_verify, 4);
+                progress.stage(bundle ? R.string.cl_export_aab_stage_verify : R.string.cl_export_stage_verify, 4);
                 ExportDocumentVerification.verify(activity.getContentResolver(), destination, ready);
                 successful = true;
             } catch (IOException | RuntimeException e) {
@@ -242,7 +253,9 @@ final class GameExportApk {
                 activity.runOnUiThread(() -> {
                     progress.close();
                     if (activity.isFinishing() || activity.isDestroyed()) return;
-                    if (ok) {
+                    if (ok && bundle) {
+                        CodeLoveNotice.success(activity, R.string.cl_export_aab_saved);
+                    } else if (ok) {
                         CodeLoveModal.confirm(activity,
                             activity.getString(R.string.cl_export_success_title),
                             activity.getString(R.string.cl_export_success_install),
@@ -250,7 +263,7 @@ final class GameExportApk {
                             activity.getString(R.string.cl_close),
                             () -> requestInstall(activity, destination), () -> {});
                     } else {
-                        reportError(activity, failedStage, error);
+                        reportError(activity, failedStage, error, bundle);
                     }
                 });
             }
@@ -299,11 +312,16 @@ final class GameExportApk {
     }
 
     private static void reportError(Activity activity, int stage, Exception error) {
+        reportError(activity, stage, error, false);
+    }
+
+    private static void reportError(Activity activity, int stage, Exception error, boolean bundle) {
         String type = error == null ? "Unknown" : error.getClass().getSimpleName();
         Log.w(TAG, "Export stage " + stage + ": " + type);
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        int hint = R.string.cl_export_error_assembly;
-        if (error instanceof OfflineApkSigner.SigningKeyReadException) {
+        int hint = bundle ? R.string.cl_export_aab_error_assembly : R.string.cl_export_error_assembly;
+        if (error instanceof OfflineApkSigner.SigningKeyReadException
+                || error instanceof OfflineAabSigner.SigningKeyReadException) {
             hint = R.string.cl_export_error_key;
         } else if (stage == R.string.cl_export_stage_validate) {
             hint = R.string.cl_export_error_validate;
@@ -311,11 +329,12 @@ final class GameExportApk {
             hint = R.string.cl_export_error_archive;
         } else if (stage == R.string.cl_export_stage_runtime) {
             hint = R.string.cl_export_error_runtime;
-        } else if (stage == R.string.cl_export_stage_sign) {
-            hint = R.string.cl_export_error_sign;
+        } else if (stage == R.string.cl_export_stage_sign || stage == R.string.cl_export_aab_stage_sign) {
+            hint = bundle ? R.string.cl_export_aab_error_sign : R.string.cl_export_error_sign;
         } else if (stage == R.string.cl_export_stage_destination
-                || stage == R.string.cl_export_stage_save || stage == R.string.cl_export_stage_verify) {
-            hint = R.string.cl_export_error_save;
+                || stage == R.string.cl_export_stage_save || stage == R.string.cl_export_stage_verify
+                || stage == R.string.cl_export_aab_stage_save || stage == R.string.cl_export_aab_stage_verify) {
+            hint = bundle ? R.string.cl_export_aab_error_save : R.string.cl_export_error_save;
         } else if (stage == R.string.cl_export_stage_install) {
             hint = R.string.cl_export_install_manual;
         }
@@ -325,7 +344,7 @@ final class GameExportApk {
             + activity.getString(R.string.cl_export_error_stage, activity.getString(stage)) + "\n"
             + activity.getString(R.string.cl_export_error_type, type) + "\n"
             + "CodeLove " + BuildConfig.VERSION_NAME;
-        CodeLoveModal.exportError(activity, detail);
+        CodeLoveModal.exportError(activity, detail, bundle);
     }
 
     private static boolean isCurrentOwner(Activity activity) {

@@ -57,4 +57,23 @@
     <string name="cl_export_icon_default">Default Android icon</string>
     <string name="cl_export_icon_optional">A custom image is optional. Android supplies its default icon when none is selected.</string>
     <string name="cl_export_icon_reset">Use default icon</string>
+    <string name="cl_export_choose_format">Export game</string>
+    <string name="cl_export_format_love">LÖVE (.love)</string>
+    <string name="cl_export_format_love_detail">Portable LÖVE game file</string>
+    <string name="cl_export_format_apk">Android APK (.apk)</string>
+    <string name="cl_export_format_apk_detail">Installable Android application</string>
+    <string name="cl_export_format_aab">Android App Bundle (.aab)</string>
+    <string name="cl_export_format_aab_detail">Publish on Google Play</string>
+    <string name="cl_export_aab_title">Export AAB</string>
+    <string name="cl_export_generate_aab">Generate AAB</string>
+    <string name="cl_export_aab_architectures">Architecture: all supported ABIs</string>
+    <string name="cl_export_aab_stage_assembly">Assembling AAB…</string>
+    <string name="cl_export_aab_stage_sign">Signing and checking AAB…</string>
+    <string name="cl_export_aab_stage_save">Saving AAB…</string>
+    <string name="cl_export_aab_stage_verify">Verifying saved AAB…</string>
+    <string name="cl_export_aab_saved">AAB saved and verified</string>
+    <string name="cl_export_aab_error_title">AAB export details</string>
+    <string name="cl_export_aab_error_assembly">Check the game icon, project files and available storage.</string>
+    <string name="cl_export_aab_error_sign">AAB signing or verification failed. Check the key and available storage.</string>
+    <string name="cl_export_aab_error_save">Could not save or verify the AAB. Check access and available storage.</string>
 </resources>

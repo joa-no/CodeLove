@@ -57,4 +57,23 @@
     <string name="cl_export_icon_default">Icono predeterminado de Android</string>
     <string name="cl_export_icon_optional">La imagen personalizada es opcional. Android proporciona su icono predeterminado si no seleccionas una imagen.</string>
     <string name="cl_export_icon_reset">Usar icono predeterminado</string>
+    <string name="cl_export_choose_format">Exportar juego</string>
+    <string name="cl_export_format_love">LÖVE (.love)</string>
+    <string name="cl_export_format_love_detail">Archivo de juego portátil para LÖVE</string>
+    <string name="cl_export_format_apk">Android APK (.apk)</string>
+    <string name="cl_export_format_apk_detail">Aplicación Android instalable</string>
+    <string name="cl_export_format_aab">Android App Bundle (.aab)</string>
+    <string name="cl_export_format_aab_detail">Publicación en Google Play</string>
+    <string name="cl_export_aab_title">Exportar AAB</string>
+    <string name="cl_export_generate_aab">Generar AAB</string>
+    <string name="cl_export_aab_architectures">Arquitectura: todas las ABI compatibles</string>
+    <string name="cl_export_aab_stage_assembly">Ensamblando AAB…</string>
+    <string name="cl_export_aab_stage_sign">Firmando y verificando AAB…</string>
+    <string name="cl_export_aab_stage_save">Guardando AAB…</string>
+    <string name="cl_export_aab_stage_verify">Verificando AAB guardado…</string>
+    <string name="cl_export_aab_saved">AAB guardado y verificado</string>
+    <string name="cl_export_aab_error_title">Detalles de exportación del AAB</string>
+    <string name="cl_export_aab_error_assembly">Comprueba el icono, los archivos del proyecto y el espacio disponible.</string>
+    <string name="cl_export_aab_error_sign">Error de firma o verificación del AAB. Comprueba la clave y el espacio disponible.</string>
+    <string name="cl_export_aab_error_save">No se pudo guardar o verificar el AAB. Comprueba el acceso y el espacio disponible.</string>
 </resources>

@@ -2441,7 +2441,7 @@ public final class Workspace {
                         return;
                     }
                     GameExportPackage.prepare(activity, storage, name);
-                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions) -> {
+                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle) -> {
                     if (disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -2457,12 +2457,12 @@ public final class Workspace {
                         java.lang.reflect.Method method = type.getDeclaredMethod(
                             "prepare", Activity.class, DirectSafStorage.class,
                             String.class, String.class, String.class, int.class, Uri.class, String.class,
-                            int.class, int.class);
+                            int.class, int.class, boolean.class);
                         method.setAccessible(true);
                         method.invoke(null, activity, storage, name, packageName,
-                            version, code, iconUri, architecture, orientation, permissions);
+                            version, code, iconUri, architecture, orientation, permissions, bundle);
                     } catch (ReflectiveOperationException e) {
-                        Log.e(TAG, "Offline APK export handler unavailable", e);
+                        Log.e(TAG, "Offline Android export handler unavailable", e);
                         CodeLoveNotice.error(activity, R.string.cl_locale_export_13);
                     }
                 });
