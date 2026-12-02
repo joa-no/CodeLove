@@ -365,6 +365,29 @@ public final class OfflineGameApkTest {
                 check(apk.getEntry("assets/main.lua") != null, "Embedded game missing");
                 check("Fixture Test".equals(OfflineBinaryManifest.applicationLabel(xml)),
                         "Application label was not rewritten");
+                if (!withIcon) {
+                    // A null icon must preserve every bundled launcher density and adaptive XML.
+                    try (ZipFile source = new ZipFile(args[1]);
+                         java.io.InputStream in = source.getInputStream(source.getEntry("resources.arsc"))) {
+                        Map<String, String> paths = OfflineApkIconResources.find(in.readAllBytes());
+                        for (String path : paths.values()) {
+                            check(apk.getEntry(path) != null, "Default icon missing: " + path);
+                            try (java.io.InputStream oldIcon = source.getInputStream(source.getEntry(path));
+                                 java.io.InputStream newIcon = apk.getInputStream(apk.getEntry(path))) {
+                                check(Arrays.equals(oldIcon.readAllBytes(), newIcon.readAllBytes()),
+                                    "Default icon changed: " + path);
+                            }
+                        }
+                        Map<String, byte[]> before = adaptiveResources(source);
+                        Map<String, byte[]> after = adaptiveResources(apk);
+                        check(!before.isEmpty() && before.keySet().equals(after.keySet()),
+                            "Default adaptive launcher missing");
+                        for (String path : before.keySet()) {
+                            check(Arrays.equals(before.get(path), after.get(path)),
+                                "Default adaptive launcher changed: " + path);
+                        }
+                    }
+                }
                 if (withIcon) {
                     byte[] table;
                     try (java.io.InputStream in =

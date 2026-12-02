@@ -30,8 +30,7 @@ final class OfflineApkExportPipeline {
             int orientation, int permissions, Runnable onAssembly, Runnable onSigning)
             throws IOException, GeneralSecurityException {
         if (context == null || gameLove == null || destination == null
-                || gameKeyStore == null || password == null || identity == null
-                || iconUri == null) {
+                || gameKeyStore == null || password == null || identity == null) {
             throw new IOException("Missing offline export inputs");
         }
         File template = OfflineApkTemplateStore.get(context);
@@ -46,7 +45,7 @@ final class OfflineApkExportPipeline {
             // Direct assets are the preferred embedding format for LÖVE 11.4+.
             try (FileOutputStream output = new FileOutputStream(unsigned)) {
                 OfflineGameApk.writeUnsignedAssets(template, gameLove, output,
-                        identity, OfflineApkIcon.fromDocument(context, iconUri), architecture,
+                        identity, iconUri == null ? null : OfflineApkIcon.fromDocument(context, iconUri), architecture,
                         orientation, permissions);
             }
             try {

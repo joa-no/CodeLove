@@ -54,4 +54,7 @@
     <string name="cl_export_error_key">No se pudo abrir la clave de firma. Comprueba la contraseña y la copia de seguridad.</string>
     <string name="cl_export_error_sign">Error al firmar o verificar la firma del APK. Comprueba la clave y el espacio disponible.</string>
     <string name="cl_export_error_save">No se pudo guardar o verificar el APK. Comprueba el destino, el acceso y el espacio disponible.</string>
+    <string name="cl_export_icon_default">Icono predeterminado de LÖVE</string>
+    <string name="cl_export_icon_optional">La imagen personalizada es opcional. Puedes usar el icono predeterminado de LÖVE.</string>
+    <string name="cl_export_icon_reset">Usar icono predeterminado</string>
 </resources>

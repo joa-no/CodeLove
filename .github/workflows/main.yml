@@ -141,6 +141,11 @@ jobs:
           app/src/normal/assets/offline/embed-unsigned.apk \
           "$RUNNER_TEMP/notice-export-test/sample.love" \
           "$RUNNER_TEMP/notice-export-test/sample.apk" org.example.exportcheck 1.0.0 1
+        java -cp "$RUNNER_TEMP/notice-export-test" org.love2d.android.OfflineGameApkTest --repack-assets-identity \
+          app/src/normal/assets/offline/embed-unsigned.apk \
+          "$RUNNER_TEMP/notice-export-test/sample.love" \
+          "$RUNNER_TEMP/notice-export-test/default-icon.apk" org.example.defaulticon 1.0.0 1
+        rm "$RUNNER_TEMP/notice-export-test/default-icon.apk"
         python3 - <<'PY'
         import os
         from pathlib import Path

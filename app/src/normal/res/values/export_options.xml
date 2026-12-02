@@ -54,4 +54,7 @@
     <string name="cl_export_error_key">The signing key could not be opened. Check the password and key backup.</string>
     <string name="cl_export_error_sign">Signing or APK signature verification failed. Check the signing key and available storage.</string>
     <string name="cl_export_error_save">Could not save or verify the APK. Check the destination, access and available storage.</string>
+    <string name="cl_export_icon_default">Default LÖVE icon</string>
+    <string name="cl_export_icon_optional">A custom image is optional. You can use the bundled LÖVE icon.</string>
+    <string name="cl_export_icon_reset">Use default icon</string>
 </resources>

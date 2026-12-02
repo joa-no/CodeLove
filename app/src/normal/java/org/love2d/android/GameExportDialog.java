@@ -290,8 +290,15 @@ final class GameExportDialog {
             iconPreview.setVisibility(View.GONE);
             previewBackground.setColor(Workspace.COLOR_FOLDER);
             placeholder.setVisibility(View.VISIBLE);
-            iconValue.setText(value.isEmpty() ? R.string.cl_export_select_image : R.string.cl_export_icon_selected);
-            if (value.isEmpty()) return;
+            iconValue.setText(value.isEmpty() ? R.string.cl_export_icon_default : R.string.cl_export_icon_selected);
+            if (value.isEmpty()) {
+                showLauncherPreview(activity, iconPreview,
+                    activity.getDrawable(R.drawable.love));
+                previewBackground.setColor(Workspace.COLOR_FIELD);
+                iconPreview.setVisibility(View.VISIBLE);
+                placeholder.setVisibility(View.GONE);
+                return;
+            }
             new Thread(() -> {
                 Bitmap bitmap = null;
                 try {
@@ -310,16 +317,8 @@ final class GameExportDialog {
                         iconValue.setText(R.string.cl_export_icon_failed);
                         return;
                     }
-                    if (android.os.Build.VERSION.SDK_INT >= 26) {
-                        // Mirror the embed flavor's adaptive icon layers and system mask.
-                        android.graphics.drawable.Drawable foreground =
-                            new android.graphics.drawable.BitmapDrawable(activity.getResources(), result);
-                        iconPreview.setImageDrawable(new android.graphics.drawable.AdaptiveIconDrawable(
-                            new ColorDrawable(0xff20242c),
-                            new android.graphics.drawable.InsetDrawable(foreground, 0.20f)));
-                    } else {
-                        iconPreview.setImageBitmap(result);
-                    }
+                    showLauncherPreview(activity, iconPreview,
+                        new android.graphics.drawable.BitmapDrawable(activity.getResources(), result));
                     previewBackground.setColor(Workspace.COLOR_FIELD);
                     iconPreview.setVisibility(View.VISIBLE);
                     placeholder.setVisibility(View.GONE);
@@ -400,7 +399,7 @@ final class GameExportDialog {
             iconPreview.setImageDrawable(null);
         });
 
-        icon.setOnClickListener(v -> {
+        Runnable chooseImage = () -> {
             prefs.edit().putString("pending_icon_key", key).apply();
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.setType("image/*");
@@ -412,6 +411,17 @@ final class GameExportDialog {
             } catch (Exception ex) {
                 prefs.edit().remove("pending_icon_key").apply();
                 CodeLoveNotice.error(activity, R.string.cl_export_icon_failed);
+            }
+        };
+        icon.setOnClickListener(v -> {
+            if (prefs.getString(key + "icon", "").isEmpty()) {
+                chooseImage.run();
+            } else {
+                CodeLoveModal.choose(activity, activity.getString(R.string.cl_export_game_icon),
+                    activity.getString(R.string.cl_export_icon_optional),
+                    activity.getString(R.string.cl_export_select_image), chooseImage,
+                    activity.getString(R.string.cl_export_icon_reset),
+                    () -> prefs.edit().remove(key + "icon").apply());
             }
         });
 
@@ -437,18 +447,25 @@ final class GameExportDialog {
             if (value == null) return;
             saveAndroidOptions.run();
             String iconString = prefs.getString(key + "icon", "");
-            if (iconString.isEmpty()) {
-                CodeLoveNotice.error(activity, activity.getString(R.string.cl_locale_export_12));
-                return;
-            }
             if (onExportApk == null) return;
             dialog.dismiss();
             onExportApk.onExport(value, pack.getText().toString().trim(),
                 version.getText().toString().trim(),
                 Integer.parseInt(versionCode.getText().toString().trim()),
-                Uri.parse(iconString), architectures[selectedArchitecture[0]],
+                iconString.isEmpty() ? null : Uri.parse(iconString), architectures[selectedArchitecture[0]],
                 orientations[selectedOrientation[0]], permissionMask(checks, bits));
         });
+    }
+
+    private static void showLauncherPreview(Activity activity, ImageView view, Drawable foreground) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            // Match the compiled embed launcher for both custom and default images.
+            view.setImageDrawable(new android.graphics.drawable.AdaptiveIconDrawable(
+                new ColorDrawable(0xff20242c),
+                new android.graphics.drawable.InsetDrawable(foreground, 0.20f)));
+        } else {
+            view.setImageDrawable(foreground);
+        }
     }
 
     private static ListPopupWindow addChoice(Activity activity, LinearLayout body,
