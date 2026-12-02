@@ -31,6 +31,7 @@ def check(original, game, manifest, package, icon):
         assert INDEX not in names and "base/assets/game.love" not in names
         assert exported.read("base/assets/main.lua") == b"function love.load() end"
         assert exported.read("base/assets/data/test.txt") == b"bundle asset"
+        assert exported.read("base/assets/data/" + "á" * 40 + ".txt") == b"UTF-8 asset"
         assert "base/root/META-INF/CODELOVE.txt" in names
         for name in reference.namelist():
             if name.startswith("base/lib/") or (name.startswith("base/assets/") and ("license" in name or "notice" in name)) or name == "base/root/META-INF/CODELOVE-SOURCE.txt" or name == "base/resources.pb":

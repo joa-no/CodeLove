@@ -169,6 +169,17 @@ jobs:
         with ZipFile(work / "game.love", "w") as game:
             game.writestr("main.lua", "function love.load() end")
             game.writestr("data/test.txt", "bundle asset")
+            game.writestr("data/" + "á" * 40 + ".txt", "UTF-8 asset")
+        for filename, extra in (
+            ("collision.love", "runtime-licenses.txt"),
+            ("placeholder.love", "game.love"),
+            ("unsafe.love", "../outside.lua"),
+        ):
+            with ZipFile(work / filename, "w") as game:
+                game.writestr("main.lua", "function love.load() end")
+                game.writestr(extra, "invalid export")
+        with ZipFile(work / "missing-main.love", "w") as game:
+            game.writestr("data/test.txt", "missing entry point")
         (work / "icon.png").write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="))
         PY
         for kind in default custom; do
@@ -181,8 +192,19 @@ jobs:
           java -jar "$WORK/bundletool.jar" dump manifest --bundle="$WORK/$kind.aab" > "$WORK/$kind.xml"
           python3 tools/check_custom_aab.py "$RUNNER_TEMP/embed-unsigned.aab" \
             "$WORK/$kind.aab" "$WORK/$kind.xml" "org.example.bundle$kind" "${CHECK[@]}"
-          java -jar "$WORK/bundletool.jar" build-apks --bundle="$WORK/$kind.aab" \
-            --output="$WORK/$kind.apks" --mode=universal
+          if [ "$kind" = default ]; then
+            java -jar "$WORK/bundletool.jar" build-apks --bundle="$WORK/$kind.aab" \
+              --output="$WORK/$kind.apks" --mode=universal
+          fi
+        done
+        for invalid in collision placeholder unsafe missing-main; do
+          if java -cp "$WORK/classes" org.love2d.android.OfflineAabGameCheck \
+            "$APK" "$WORK/overlay.zip" "$WORK/$invalid.love" "$WORK/rejected.aab"; then
+            echo "::error::Invalid game accepted: $invalid"
+            exit 1
+          fi
+          test ! -s "$WORK/rejected.aab"
+          rm -f "$WORK/rejected.aab"
         done
     - name: Verify offline AAB signing with game-owned key
       shell: bash
@@ -205,6 +227,33 @@ jobs:
         jarsigner -verify "$WORK/signed.aab" | tee "$WORK/jar-verification.txt"
         grep -F 'jar verified.' "$WORK/jar-verification.txt"
         java -jar "$WORK/bundletool.jar" validate --bundle="$WORK/signed.aab"
+        # Derive a universal APK from the SIGNED bundle using the disposable
+        # game identity, not CodeLove's release key or a debug certificate.
+        java -jar "$WORK/bundletool.jar" build-apks --bundle="$WORK/signed.aab" \
+          --output="$WORK/signed.apks" --mode=universal \
+          --ks="$WORK/test-game.p12" --ks-key-alias=game-key \
+          --ks-pass=pass:offline-aab-test-only-pass --key-pass=pass:offline-aab-test-only-pass
+        unzip -p "$WORK/signed.apks" universal.apk > "$WORK/universal.apk"
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+        test -x "$APKSIGNER"
+        "$APKSIGNER" verify --print-certs "$WORK/universal.apk" > "$WORK/universal-cert.txt"
+        expected=$(keytool -exportcert -storetype PKCS12 -keystore "$WORK/test-game.p12" \
+          -alias game-key -storepass offline-aab-test-only-pass | sha256sum | cut -d' ' -f1)
+        actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$WORK/universal-cert.txt")
+        test -n "$actual"
+        test "$expected" = "$actual"
+        python3 - <<'PY'
+        import os
+        from pathlib import Path
+        from zipfile import ZipFile
+        work = Path(os.environ["RUNNER_TEMP"]) / "aab-template-validation"
+        with ZipFile(work / "universal.apk") as apk:
+            assert apk.read("assets/main.lua") == b"function love.load() end"
+            assert apk.read("assets/data/" + "á" * 40 + ".txt") == b"UTF-8 asset"
+            assert apk.read("assets/runtime-licenses.txt").strip()
+            for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                assert "lib/" + abi + "/liblove.so" in apk.namelist()
+        PY
         rm "$WORK/test-game.p12"
     - name: Validate real bundled binary manifest
       run: |
