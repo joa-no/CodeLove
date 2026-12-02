@@ -76,4 +76,5 @@
     <string name="cl_export_aab_error_assembly">Check the game icon, project files and available storage.</string>
     <string name="cl_export_aab_error_sign">AAB signing or verification failed. Check the key and available storage.</string>
     <string name="cl_export_aab_error_save">Could not save or verify the AAB. Check access and available storage.</string>
+    <string name="cl_export_choose_format_detail">Choose the format you want to export.</string>
 </resources>

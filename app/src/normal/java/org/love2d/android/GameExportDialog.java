@@ -85,58 +85,204 @@ final class GameExportDialog {
                      DirectSafStorage storage, PrepareListener onPrepareLove,
                      ExportAndroidListener onExport) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
+
+        // Match the workspace orientation chooser, not the Android settings form.
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 12));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Workspace.COLOR_PANEL);
+        background.setCornerRadius(dp(activity, 18));
+        panel.setBackground(background);
+        panel.setClipToOutline(true);
+
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 12));
+        TextView brand = new TextView(activity);
+        brand.setText("CODELOVE");
+        brand.setTextColor(Workspace.COLOR_FOLDER);
+        brand.setTextSize(11);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setLetterSpacing(0.10f);
+        header.addView(brand);
+
         TextView heading = new TextView(activity);
         heading.setText(R.string.cl_export_choose_format);
         heading.setTextColor(Workspace.COLOR_TEXT);
         heading.setTextSize(20);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
-        panel.addView(heading);
-        divider(activity, panel, 10, 4);
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setBackground(rounded(activity, Workspace.COLOR_PANEL, Workspace.COLOR_BORDER, 18));
-        scroll.setClipToOutline(true);
-        scroll.addView(panel);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+        headingParams.setMargins(0, dp(activity, 5), 0, dp(activity, 5));
+        header.addView(heading, headingParams);
+
+        TextView explanation = new TextView(activity);
+        explanation.setText(R.string.cl_export_choose_format_detail);
+        explanation.setTextColor(Workspace.COLOR_MUTED);
+        explanation.setTextSize(13);
+        header.addView(explanation);
+        panel.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPadding(dp(activity, 20), dp(activity, 4), dp(activity, 20), dp(activity, 4));
         Dialog chooser = new CodeLoveNotice.HostDialog(activity);
-        addFormat(activity, panel, R.string.cl_export_format_love, R.string.cl_export_format_love_detail,
-            "archive", () -> {
+        addFormat(activity, options, R.string.cl_export_format_love, R.string.cl_export_format_love_detail,
+            "love", () -> {
                 chooser.dismiss();
                 if (onPrepareLove != null) onPrepareLove.onPrepare(projectName);
             });
-        divider(activity, panel, 2, 2);
-        addFormat(activity, panel, R.string.cl_export_format_apk, R.string.cl_export_format_apk_detail,
-            "package", () -> {
+        addFormat(activity, options, R.string.cl_export_format_apk, R.string.cl_export_format_apk_detail,
+            "apk", () -> {
                 chooser.dismiss();
                 showAndroid(activity, projectId, projectName, storage, false, onExport);
             });
-        divider(activity, panel, 2, 2);
-        addFormat(activity, panel, R.string.cl_export_format_aab, R.string.cl_export_format_aab_detail,
-            "layers", () -> {
+        addFormat(activity, options, R.string.cl_export_format_aab, R.string.cl_export_format_aab_detail,
+            "aab", () -> {
                 chooser.dismiss();
                 showAndroid(activity, projectId, projectName, storage, true, onExport);
             });
-        chooser.setContentView(scroll);
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(options, new ScrollView.LayoutParams(-1, -2));
+        // Wrap naturally when space permits. Weight lets only this region shrink
+        // when Android constrains the dialog height in landscape or split screen.
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
+
+        LinearLayout footer = new LinearLayout(activity);
+        footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        footer.setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), dp(activity, 16));
+        TextView cancel = new TextView(activity);
+        cancel.setText(R.string.cl_cancel);
+        cancel.setTextColor(Workspace.COLOR_MUTED);
+        cancel.setTextSize(13);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+        GradientDrawable cancelBackground = new GradientDrawable();
+        cancelBackground.setColor(Workspace.COLOR_FIELD);
+        cancelBackground.setCornerRadius(dp(activity, 10));
+        cancel.setBackground(cancelBackground);
+        cancel.setClickable(true);
+        cancel.setFocusable(true);
+        cancel.setOnClickListener(v -> chooser.dismiss());
+        footer.addView(cancel, new LinearLayout.LayoutParams(-2, -2));
+        panel.addView(footer, new LinearLayout.LayoutParams(-1, -2));
+
+        chooser.setContentView(panel);
+        chooser.setCancelable(true);
+        chooser.setCanceledOnTouchOutside(true);
         chooser.show();
         Window window = chooser.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-            int width = Math.max(1, Math.min(metrics.widthPixels - dp(activity, 24), dp(activity, 480)));
-            int height = Math.max(1, metrics.heightPixels - dp(activity, 32));
-            panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            window.setLayout(width, Math.min(height, panel.getMeasuredHeight()));
+            int availableWidth = activity.getResources().getDisplayMetrics().widthPixels - dp(activity, 40);
+            window.setLayout(Math.max(1, Math.min(dp(activity, 420), availableWidth)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
         }
     }
 
-    private static void addFormat(Activity activity, LinearLayout panel, int title, int detail,
-                                  String icon, Runnable selected) {
-        LinearLayout row = secondaryAction(activity, activity.getString(title), icon);
-        addActionDescription(activity, row, activity.getString(detail));
+    private static void addFormat(Activity activity, LinearLayout options, int title, int detail,
+                                  String format, Runnable selected) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12));
+        int accent = Workspace.COLOR_FOLDER;
+        row.setBackground(new RippleDrawable(
+            ColorStateList.valueOf((accent & 0x00ffffff) | 0x22000000),
+            rounded(activity, Workspace.COLOR_FIELD, Workspace.COLOR_BORDER, 12), null));
+        View preview = formatPreview(activity, format);
+        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56));
+        previewParams.rightMargin = dp(activity, 14);
+        row.addView(preview, previewParams);
+
+        LinearLayout labels = new LinearLayout(activity);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(activity);
+        name.setText(title);
+        name.setTextColor(Workspace.COLOR_TEXT);
+        name.setTextSize(16);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        labels.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        TextView description = new TextView(activity);
+        description.setText(detail);
+        description.setTextSize(12);
+        description.setTextColor(Workspace.COLOR_MUTED);
+        LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(-1, -2);
+        descriptionParams.topMargin = dp(activity, 4);
+        labels.addView(description, descriptionParams);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView arrow = new TextView(activity);
+        arrow.setText("›");
+        arrow.setTextSize(22);
+        arrow.setTextColor(Workspace.COLOR_MUTED);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(-2, -2);
+        arrowParams.leftMargin = dp(activity, 6);
+        row.addView(arrow, arrowParams);
+
+        row.setContentDescription(activity.getString(title) + ". " + activity.getString(detail));
+        row.setClickable(true);
+        row.setFocusable(true);
         row.setOnClickListener(v -> selected.run());
-        panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        if (options.getChildCount() > 0) params.topMargin = dp(activity, 10);
+        options.addView(row, params);
+    }
+
+    /** Small format illustrations, using the current CodeLove palette. */
+    private static View formatPreview(Activity activity, String format) {
+        return new View(activity) {
+            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                canvas.save();
+                canvas.scale(getWidth() / 56f, getHeight() / 56f);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Workspace.COLOR_OUTER);
+                canvas.drawRoundRect(7, 3, 49, 53, 6, 6, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.2f);
+                paint.setColor(Workspace.COLOR_BORDER);
+                canvas.drawRoundRect(7, 3, 49, 53, 6, 6, paint);
+                paint.setStrokeWidth(1.8f);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setColor(Workspace.COLOR_FOLDER);
+                if ("love".equals(format)) {
+                    canvas.drawRoundRect(20, 10, 36, 31, 2, 2, paint);
+                    canvas.drawLine(28, 10, 28, 25, paint);
+                    for (int y = 13; y <= 22; y += 3)
+                        canvas.drawLine(25, y, 31, y, paint);
+                    canvas.drawLine(26, 26, 30, 26, paint);
+                } else if ("apk".equals(format)) {
+                    canvas.drawArc(17, 14, 39, 34, 180, 180, false, paint);
+                    canvas.drawLine(17, 24, 39, 24, paint);
+                    canvas.drawLine(21, 15, 18, 11, paint);
+                    canvas.drawLine(35, 15, 38, 11, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(23, 20, 1.2f, paint);
+                    canvas.drawCircle(33, 20, 1.2f, paint);
+                } else {
+                    android.graphics.Path layers = new android.graphics.Path();
+                    layers.moveTo(28, 10); layers.lineTo(40, 16); layers.lineTo(28, 22);
+                    layers.lineTo(16, 16); layers.close();
+                    canvas.drawPath(layers, paint);
+                    canvas.drawLine(16, 22, 28, 28, paint);
+                    canvas.drawLine(28, 28, 40, 22, paint);
+                    canvas.drawLine(16, 28, 28, 34, paint);
+                    canvas.drawLine(28, 34, 40, 28, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(10);
+                canvas.drawText("." + format, 28, 45, paint);
+                canvas.restore();
+            }
+        };
     }
 
     private static void showAndroid(Activity activity, String projectId, String projectName,

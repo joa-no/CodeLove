@@ -76,4 +76,5 @@
     <string name="cl_export_aab_error_assembly">Comprueba el icono, los archivos del proyecto y el espacio disponible.</string>
     <string name="cl_export_aab_error_sign">Error de firma o verificación del AAB. Comprueba la clave y el espacio disponible.</string>
     <string name="cl_export_aab_error_save">No se pudo guardar o verificar el AAB. Comprueba el acceso y el espacio disponible.</string>
+    <string name="cl_export_choose_format_detail">Elige el formato en el que deseas exportar tu juego.</string>
 </resources>
