@@ -55,6 +55,8 @@ jobs:
           org.love2d.android.OfflineBinaryManifestCheck
     - name: Check offline AAB template fixtures
       run: python3 -m unittest discover -s tools -p 'test_*aab_template.py' -v
+    - name: Check offline AAB manifest fixtures
+      run: python3 -m unittest discover -s tools -p 'test_aab_manifest.py' -v
     - name: Prepare release signing
       env:
         CODELOVE_KEYSTORE_BASE64: ${{ secrets.CODELOVE_KEYSTORE_BASE64 }}

@@ -16,7 +16,15 @@ Run fixture tests with:
 
     python3 -m unittest discover -s tools -p 'test_prepare_aab_template.py' -v
 
-The existing manual Android build workflow now prepares the unsigned APK and AAB together, runs both fixture suites, reconstructs a real AAB with the production Java core, compares every non-debug-symbol file with the original by size and SHA-256, and validates both bundles with the pinned host-side bundletool 1.18.3. The overlay remains a temporary CI file until this gate passes; it is not packaged into CodeLove yet. No automatic workflow trigger, additional Android dependency or user-facing AAB option is introduced by this step. Real Gradle and bundletool results remain pending until a manual build is run.
+The existing manual Android build workflow now prepares the unsigned APK and AAB together, runs both fixture suites, reconstructs a real AAB with the production Java core, compares every non-debug-symbol file with the original by size and SHA-256, and validates both bundles with the pinned host-side bundletool 1.18.3. The overlay remains a temporary CI file until this gate passes; it is not packaged into CodeLove yet. No automatic workflow trigger, additional Android dependency or user-facing AAB option is introduced by this step. Real Gradle reconstruction and bundletool validation passed in manual run 46940432386.
+
+## Manifest editing (development)
+
+OfflineAabManifest implements a bounded, targeted protobuf XML rewrite based on AAPT2's Resources.proto. It changes package, label, version, GameActivity orientation, managed permissions, AndroidX Startup authority and receiver permission, and can remove both icon attributes. Other manifest fields remain intact. The same identity validation is reused; AAB additionally enforces the Play version-code ceiling. The actual resource table and icon image replacement are not yet implemented. Fixture tests cover the 48 orientation/permission combinations and malformed inputs; execution and real-bundle integration are pending. No UI or exporter pipeline is connected yet.
+
+    python3 -m unittest discover -s tools -p 'test_aab_manifest.py' -v
+
+Schema: https://android.googlesource.com/platform/frameworks/base/+/master/tools/aapt2/Resources.proto
 
     python3 -m unittest discover -s tools -p 'test_reconstruct_aab_template.py' -v
 
