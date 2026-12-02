@@ -184,6 +184,28 @@ jobs:
           java -jar "$WORK/bundletool.jar" build-apks --bundle="$WORK/$kind.aab" \
             --output="$WORK/$kind.apks" --mode=universal
         done
+    - name: Verify offline AAB signing with game-owned key
+      shell: bash
+      run: |
+        set -euo pipefail
+        WORK="$RUNNER_TEMP/aab-template-validation"
+        BASE=app/src/normal/java/org/love2d/android
+        mkdir -p "$WORK/bc"
+        for artifact in bcprov-jdk18on bcutil-jdk18on bcpkix-jdk18on; do
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://repo.maven.apache.org/maven2/org/bouncycastle/$artifact/1.86/$artifact-1.86.jar" \
+            -o "$WORK/bc/$artifact-1.86.jar"
+          unzip -tq "$WORK/bc/$artifact-1.86.jar" >/dev/null
+        done
+        javac --release 17 -cp "$WORK/bc/*" -d "$WORK/classes" \
+          "$BASE/OfflineAabSigner.java" "$BASE/GameSigningKeyStore.java" \
+          tools/OfflineAabSignerTest.java
+        java -cp "$WORK/classes:$WORK/bc/*" org.love2d.android.OfflineAabSignerTest \
+          "$WORK/custom.aab" "$WORK/signed.aab" "$WORK/test-game.p12"
+        jarsigner -verify "$WORK/signed.aab" | tee "$WORK/jar-verification.txt"
+        grep -F 'jar verified.' "$WORK/jar-verification.txt"
+        java -jar "$WORK/bundletool.jar" validate --bundle="$WORK/signed.aab"
+        rm "$WORK/test-game.p12"
     - name: Validate real bundled binary manifest
       run: |
         java -cp "$RUNNER_TEMP/offline-manifest-classes" \
