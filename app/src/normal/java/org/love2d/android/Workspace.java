@@ -273,8 +273,23 @@ public final class Workspace {
         // copiado para gamesDir. Se houver varios, o ultimo selecionado pelo
         // usuario pode ser aberto novamente pelo seletor sem duplicacao local.
         SafProjectManager.RegisteredProject project = projects.get(0);
-        DirectSafStorage storage = new DirectSafStorage(
-            activity, project.treeUri, project.documentId, project.displayName);
+        final DirectSafStorage storage;
+        try {
+            if (!SafProjectManager.hasPersistedReadWritePermission(activity, project.treeUri)) {
+                throw new IOException("Saved project grant is unavailable");
+            }
+            storage = new DirectSafStorage(
+                activity, project.treeUri, project.documentId, project.displayName);
+            // A persisted URI grant is not proof that the directory still exists.
+            // Validate before attaching storage to the editor or preparing the runtime.
+            storage.list(storage.getRoot());
+        } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
+            Log.w(TAG, "Cannot restore saved SAF project", e);
+            // Do not erase the registration: a temporarily unavailable provider may
+            // return. Selecting another project replaces it through the normal flow.
+            showProjectNotice(activity.getString(R.string.cl_access_lost));
+            return;
+        }
         activeSafStorage = storage;
         activeProject = storage.getRoot();
         expanded.add(activeProject.getAbsolutePath());

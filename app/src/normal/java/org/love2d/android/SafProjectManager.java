@@ -210,9 +210,9 @@ final class SafProjectManager {
                 String name = item.optString("name", context.getString(R.string.cl_fallback_project));
                 if (!uri.isEmpty() && !documentId.isEmpty()) {
                     Uri treeUri = Uri.parse(uri);
-                    if (hasPersistedReadWritePermission(context, treeUri)) {
-                        result.add(new RegisteredProject(treeUri, documentId, name));
-                    }
+                    // The saved selection and its current access are separate.
+                    // The workspace checks the grant and actual directory before restoring.
+                    result.add(new RegisteredProject(treeUri, documentId, name));
                 }
             }
         } catch (Exception e) {

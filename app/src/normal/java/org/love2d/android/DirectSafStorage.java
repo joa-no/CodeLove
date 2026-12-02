@@ -245,6 +245,17 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized List<Entry> list(File directory) throws IOException {
+        // DocumentsProvider may throw unchecked exceptions when a persisted
+        // tree grant still exists but the granted folder was moved or removed.
+        // Expose these access failures through the existing checked I/O contract.
+        try {
+            return listDocuments(directory);
+        } catch (IllegalArgumentException | SecurityException | IllegalStateException e) {
+            throw new IOException("Cannot access SAF directory", e);
+        }
+    }
+
+    private List<Entry> listDocuments(File directory) throws IOException {
         requireUri(directory);
         String dirId = requireDocumentId(directory);
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirId);
@@ -408,10 +419,11 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 throw new IOException("O projeto nao contem main.lua na raiz.");
             }
             return destinationRoot;
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
             deleteLocal(destinationRoot);
             snapshotVersions.clear();
-            throw e;
+            if (e instanceof IOException) throw (IOException) e;
+            throw new IOException("Cannot access SAF project during runtime preparation", e);
         }
     }
 

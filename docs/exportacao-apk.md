@@ -54,6 +54,16 @@ The export pipeline is located in `app/src/normal/java/org/love2d/android/`.
 
 Export does not modify the original project files. Exported games contain the standalone runtime, not the CodeLove editor or Sora Editor.
 
+## Recovering an unavailable project
+
+A persisted Android folder grant does not guarantee that the directory still exists. CodeLove checks the saved SAF project before restoring it. If a folder is moved, renamed, removed or its grant is unavailable, the editor remains usable and offers to select the project again. The previous registration is retained until a new selection replaces it; no settings, signing keys or project files are deleted by this recovery.
+
+Regression checks on Android (use a disposable project, never a real signing key or valuable project):
+- Select a project inside a granted folder, close CodeLove, rename or move the granted parent externally, then reopen. The editor must open without crashing and offer reselection.
+- Repeat with a deleted project, a revoked grant, and a still-valid folder. The valid project must restore normally.
+- Rename the granted folder while CodeLove is open, then return to the editor. Directory listing must report the access failure rather than crash; open unsaved tabs must not be discarded automatically.
+- Install an updated CodeLove APK over an existing installation with an unavailable saved project. Confirm startup succeeds, settings remain unchanged, and a test signing identity remains accessible. Re-select a valid project and verify playback and export.
+
 ## Compatibility
 
 The offline export flow, game installation and updates, and signing-key backup and restoration have been tested in CI and on Android, including a game with images and audio. Compatibility with every game and device is not guaranteed.
