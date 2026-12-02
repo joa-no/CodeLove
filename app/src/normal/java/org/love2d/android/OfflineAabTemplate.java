@@ -20,7 +20,14 @@ final class OfflineAabTemplate {
 
     /** Output belongs to the caller; discard it on any exception. */
     static void reconstruct(File apkFile, File overlayFile, OutputStream output) throws IOException {
-        try (ZipFile apk = new ZipFile(apkFile); ZipFile overlay = new ZipFile(overlayFile)) {
+        reconstruct(apkFile, overlayFile, output, Collections.emptyMap(), null);
+    }
+
+    /** The caller preflights custom resources and the game archive. */
+    static void reconstruct(File apkFile, File overlayFile, OutputStream output,
+                            Map<String, byte[]> replacements, File gameFile) throws IOException {
+        try (ZipFile apk = new ZipFile(apkFile); ZipFile overlay = new ZipFile(overlayFile);
+             ZipFile game = gameFile == null ? null : new ZipFile(gameFile)) {
             Map<String, ZipEntry> apkEntries = files(apk);
             Map<String, ZipEntry> overlayEntries = files(overlay);
             for (String name : REQUIRED) {
@@ -72,11 +79,29 @@ final class OfflineAabTemplate {
             }
             try (ZipOutputStream bundle = new ZipOutputStream(output)) {
                 for (Map.Entry<String, ZipEntry> entry : overlayEntries.entrySet()) {
-                    if (!entry.getKey().equals(INDEX)) copy(overlay, entry.getValue(), entry.getKey(), bundle);
+                    String name = entry.getKey();
+                    if (name.equals(INDEX) || (game != null && name.equals(REQUIRED[4]))) continue;
+                    byte[] replacement = replacements.get(name);
+                    if (replacement != null) write(bundle, name, replacement);
+                    else copy(overlay, entry.getValue(), name, bundle);
                 }
                 for (String name : hashes.keySet()) copy(apk, apkEntries.get(name.substring(5)), name, bundle);
+                if (game != null) {
+                    Enumeration<? extends ZipEntry> gameEntries = game.entries();
+                    while (gameEntries.hasMoreElements()) {
+                        ZipEntry entry = gameEntries.nextElement();
+                        if (!entry.isDirectory()) copy(game, entry, "base/assets/" + entry.getName(), bundle);
+                    }
+                    write(bundle, "base/root/META-INF/CODELOVE.txt", replacements.get("base/root/META-INF/CODELOVE.txt"));
+                }
             }
         }
+    }
+
+    private static void write(ZipOutputStream output, String name, byte[] bytes) throws IOException {
+        output.putNextEntry(new ZipEntry(name));
+        output.write(bytes);
+        output.closeEntry();
     }
 
     private static Map<String, ZipEntry> files(ZipFile archive) throws IOException {

@@ -33,7 +33,7 @@ import java.util.zip.ZipOutputStream;
 final class OfflineGameApk {
     static final String GAME_ENTRY = "assets/game.love";
     static final String CODELOVE_STAMP_ENTRY = "META-INF/CODELOVE.txt";
-    private static final byte[] CODELOVE_STAMP_BYTES = (
+    static final byte[] CODELOVE_STAMP_BYTES = (
             "Built with CodeLove\n"
             + "Android development environment for LÖVE2D\n"
             + "https://github.com/joa-no/CodeLove\n"
@@ -429,7 +429,7 @@ final class OfflineGameApk {
         result.closeEntry();
     }
 
-    private static void validateGame(File gameLove) throws IOException {
+    static void validateGame(File gameLove) throws IOException {
         try (ZipFile game = new ZipFile(gameLove)) {
             Set<String> names = new HashSet<>();
             Set<String> files = new HashSet<>();

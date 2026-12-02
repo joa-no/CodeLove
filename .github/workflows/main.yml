@@ -147,6 +147,43 @@ jobs:
         java -jar "$WORK/bundletool.jar" validate --bundle="$AAB"
         java -jar "$WORK/bundletool.jar" validate --bundle="$WORK/reconstructed.aab"
         du -h "$APK" "$AAB" "$WORK/overlay.zip" "$WORK/reconstructed.aab"
+    - name: Validate customized game AABs
+      shell: bash
+      run: |
+        set -euo pipefail
+        WORK="$RUNNER_TEMP/aab-template-validation"
+        APK=app/src/normal/assets/offline/embed-unsigned.apk
+        BASE=app/src/normal/java/org/love2d/android
+        javac --release 17 -d "$WORK/classes" \
+          "$BASE/OfflineAabTemplate.java" "$BASE/OfflineAabGame.java" \
+          "$BASE/OfflineAabManifest.java" "$BASE/OfflineApkIdentity.java" \
+          "$BASE/OfflineBinaryManifest.java" "$BASE/OfflineGameApk.java" \
+          "$BASE/OfflineApkIconResources.java" \
+          app/src/testOffline/java/org/love2d/android/OfflineAabGameCheck.java
+        python3 - <<'PY'
+        import base64
+        import os
+        from pathlib import Path
+        from zipfile import ZipFile
+        work = Path(os.environ["RUNNER_TEMP"]) / "aab-template-validation"
+        with ZipFile(work / "game.love", "w") as game:
+            game.writestr("main.lua", "function love.load() end")
+            game.writestr("data/test.txt", "bundle asset")
+        (work / "icon.png").write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="))
+        PY
+        for kind in default custom; do
+          EXTRA=()
+          CHECK=()
+          if [ "$kind" = custom ]; then EXTRA=("$WORK/icon.png"); CHECK=(--icon); fi
+          java -cp "$WORK/classes" org.love2d.android.OfflineAabGameCheck \
+            "$APK" "$WORK/overlay.zip" "$WORK/game.love" "$WORK/$kind.aab" "${EXTRA[@]}"
+          java -jar "$WORK/bundletool.jar" validate --bundle="$WORK/$kind.aab"
+          java -jar "$WORK/bundletool.jar" dump manifest --bundle="$WORK/$kind.aab" > "$WORK/$kind.xml"
+          python3 tools/check_custom_aab.py "$RUNNER_TEMP/embed-unsigned.aab" \
+            "$WORK/$kind.aab" "$WORK/$kind.xml" "org.example.bundle$kind" "${CHECK[@]}"
+          java -jar "$WORK/bundletool.jar" build-apks --bundle="$WORK/$kind.aab" \
+            --output="$WORK/$kind.apks" --mode=universal
+        done
     - name: Validate real bundled binary manifest
       run: |
         java -cp "$RUNNER_TEMP/offline-manifest-classes" \

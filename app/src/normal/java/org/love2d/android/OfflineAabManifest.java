@@ -170,7 +170,7 @@ final class OfflineAabManifest {
 
     // Small bounded wire reader: parses only fields in the edited messages;
     // preserves the opaque payloads of unrelated length-delimited fields.
-    private static final class Message {
+    static final class Message {
         final List<Field> fields = new ArrayList<>();
         static Message parse(byte[] bytes) throws IOException {
             if (bytes.length > LIMIT) throw new IOException("Oversized protobuf manifest");
@@ -221,6 +221,12 @@ final class OfflineAabManifest {
             if (field.wire != 2) throw new IOException("Invalid protobuf string");
             return new String(field.data, StandardCharsets.UTF_8);
         }
+        long number(int number) throws IOException {
+            Field field = one(number);
+            if (field == null) return 0;
+            if (field.wire != 0) throw new IOException("Invalid protobuf number");
+            return readVarint(field.data, new int[]{0});
+        }
         void setString(int number, String text) throws IOException {
             setBytes(number, text.getBytes(StandardCharsets.UTF_8));
         }
@@ -241,7 +247,7 @@ final class OfflineAabManifest {
         }
     }
 
-    private static final class Field {
+    static final class Field {
         final int number, wire;
         byte[] data;
         Field(int number, int wire, byte[] data) { this.number = number; this.wire = wire; this.data = data; }
