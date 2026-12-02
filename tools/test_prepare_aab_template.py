@@ -1,10 +1,9 @@
-import json
 from pathlib import Path
 import tempfile
 import unittest
 from zipfile import ZipFile
 
-from prepare_aab_template import ABIS, DEBUG_PREFIX, INDEX, REQUIRED, prepare
+from prepare_aab_template import ABIS, DEBUG_PREFIX, HEADER, INDEX, REQUIRED, prepare
 
 
 class TemplateTest(unittest.TestCase):
@@ -34,9 +33,9 @@ class TemplateTest(unittest.TestCase):
         self.write_inputs()
         self.assertEqual(prepare(self.apk, self.bundle, self.output), 3)
         with ZipFile(self.output) as overlay:
-            index = json.loads(overlay.read(INDEX))
-            self.assertEqual(index["version"], 1)
-            self.assertEqual({r["path"] for r in index["libraries"]}, {"base/" + n for n in self.libs})
+            index = overlay.read(INDEX).decode().splitlines()
+            self.assertEqual(index[0], HEADER)
+            self.assertEqual({r.split("\t")[2] for r in index[1:]}, {"base/" + n for n in self.libs})
             expected = {n for n in self.bundle_entries if not n.startswith(("base/lib/", DEBUG_PREFIX))}
             self.assertEqual(set(overlay.namelist()), expected | {INDEX})
             for name in expected:

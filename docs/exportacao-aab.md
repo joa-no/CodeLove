@@ -8,7 +8,7 @@ Export opens a single format chooser: LÖVE (.love), Android APK (.apk), Android
 
 ## Shared runtime template (first development step)
 
-Build unsigned embedNoRecord APK and AAB from the same source, Gradle properties, placeholder and native runtime. The AAB is a base-module bundle with protobuf manifest/resources, not a renamed APK. The internal overlay produced by tools/prepare_aab_template.py retains the bundle-specific contents and an index of native entries (path, size, SHA-256). Every native library must match the existing APK template byte for byte. Do not ship a second copy of these libraries. The eventual Java exporter must verify those hashes against the current APK template and reconstruct the base module; the index itself must never appear in the exported AAB.
+Build unsigned embedNoRecord APK and AAB from the same source, Gradle properties, placeholder and native runtime. The AAB is a base-module bundle with protobuf manifest/resources, not a renamed APK. The internal overlay produced by tools/prepare_aab_template.py retains the bundle-specific contents and an index of native entries (path, size, SHA-256). Every native library must match the existing APK template byte for byte. Do not ship a second copy of these libraries. The Java OfflineAabTemplate reconstructor verifies the versioned tab-separated index, library hashes and source revision against the current APK template before writing an unsigned base bundle. The internal index never appears in the reconstructed AAB.
 
 Preserve runtime license assets, source revision, and all other bundle metadata. Optional native debug-symbol metadata is omitted from the internal template to avoid shipping large debug files inside CodeLove. The original Gradle bundle retains its debug symbols. No new library or dependency is introduced by this preparation step.
 
@@ -16,7 +16,9 @@ Run fixture tests with:
 
     python3 -m unittest discover -s tools -p 'test_prepare_aab_template.py' -v
 
-The overlay producer is not yet wired into the Android build; fixture tests are not proof of compatibility with real Gradle output. Next implement the on-device reader, use a real unsigned template pair in manual CI, and validate reconstructed bundles with bundletool.
+The overlay producer is not yet wired into the Android build; fixture tests are not proof of compatibility with real Gradle output. The Java reconstruction core is implemented and can be exercised with the cross-language fixtures below; the next step is to use a real unsigned template pair in manual CI and validate reconstructed bundles with bundletool.
+
+    python3 -m unittest discover -s tools -p 'test_reconstruct_aab_template.py' -v
 
 ## Remaining release gates
 

@@ -2,12 +2,12 @@
 """Prepare an internal AAB template without duplicating APK native libraries."""
 import argparse
 import hashlib
-import json
 from pathlib import Path
 import shutil
 from zipfile import ZIP_DEFLATED, ZipFile
 
-INDEX = "CODELOVE_NATIVE_LIBRARIES.json"
+INDEX = "CODELOVE_NATIVE_LIBRARIES.tsv"
+HEADER = "CODELOVE_NATIVE_LIBRARIES\t1"
 DEBUG_PREFIX = "BUNDLE-METADATA/com.android.tools.build.debugsymbols/"
 REQUIRED = {"BundleConfig.pb", "base/manifest/AndroidManifest.xml",
             "base/resources.pb", "base/dex/classes.dex", "base/assets/game.love",
@@ -62,7 +62,7 @@ def prepare(apk_path, bundle_path, output_path):
             digest = sha256(apk, source)
             if size != bundle.getinfo(name).file_size or digest != sha256(bundle, name):
                 raise ValueError(f"Native library differs: {source}")
-            records.append({"path": name, "size": size, "sha256": digest})
+            records.append(f"{digest}\t{size}\t{name}")
         # All runtime notices must survive. The Java resource provenance is
         # stored in base/root in a bundle, and at the root of an APK.
         for name in sorted(apk_files):
@@ -81,8 +81,7 @@ def prepare(apk_path, bundle_path, output_path):
                     continue
                 with bundle.open(name) as source, output.open(name, "w") as target:
                     shutil.copyfileobj(source, target, 65536)
-            output.writestr(INDEX, json.dumps({"version": 1, "libraries": records},
-                                             separators=(",", ":")))
+            output.writestr(INDEX, HEADER + "\n" + "\n".join(records) + "\n")
     return len(records)
 
 
