@@ -16,7 +16,7 @@ Run fixture tests with:
 
     python3 -m unittest discover -s tools -p 'test_prepare_aab_template.py' -v
 
-The overlay producer is not yet wired into the Android build; fixture tests are not proof of compatibility with real Gradle output. The Java reconstruction core is implemented and can be exercised with the cross-language fixtures below; the next step is to use a real unsigned template pair in manual CI and validate reconstructed bundles with bundletool.
+The existing manual Android build workflow now prepares the unsigned APK and AAB together, runs both fixture suites, reconstructs a real AAB with the production Java core, compares every non-debug-symbol file with the original by size and SHA-256, and validates both bundles with the pinned host-side bundletool 1.18.3. The overlay remains a temporary CI file until this gate passes; it is not packaged into CodeLove yet. No automatic workflow trigger, additional Android dependency or user-facing AAB option is introduced by this step. Real Gradle and bundletool results remain pending until a manual build is run.
 
     python3 -m unittest discover -s tools -p 'test_reconstruct_aab_template.py' -v
 

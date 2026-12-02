@@ -53,6 +53,8 @@ jobs:
           app/src/testOffline/java/org/love2d/android/OfflineBinaryManifestCheck.java
         java -cp "$RUNNER_TEMP/offline-manifest-classes" \
           org.love2d.android.OfflineBinaryManifestCheck
+    - name: Check offline AAB template fixtures
+      run: python3 -m unittest discover -s tools -p 'test_*aab_template.py' -v
     - name: Prepare release signing
       env:
         CODELOVE_KEYSTORE_BASE64: ${{ secrets.CODELOVE_KEYSTORE_BASE64 }}
@@ -99,7 +101,7 @@ jobs:
         PY
         # No release signing environment in this step: build an unsigned
         # embed-flavor APK for later per-game signing on the device.
-        bash ./gradlew assembleEmbedNoRecordRelease \
+        bash ./gradlew assembleEmbedNoRecordRelease bundleEmbedNoRecordRelease \
           '-Papp.name=CodeLove Offline Template' \
           '-Papp.application_id=com.example.codelove.offlinetemplate' \
           '-Papp.version_name=1.0.0' '-Papp.version_code=1'
@@ -108,12 +110,41 @@ jobs:
         unzip -Z1 "$TEMPLATE" | grep -Fx 'assets/game.love'
         unzip -Z1 "$TEMPLATE" | grep -Fx 'lib/arm64-v8a/liblove.so'
         cp "$TEMPLATE" app/src/normal/assets/offline/embed-unsigned.apk
+        # Keep the original unsigned AAB only in the temporary CI directory:
+        # a later signed release bundle may reuse the Gradle output path.
+        BUNDLE=app/build/outputs/bundle/embedNoRecordRelease/app-embed-noRecord-release.aab
+        test -s "$BUNDLE"
+        cp "$BUNDLE" "$RUNNER_TEMP/embed-unsigned.aab"
         # Remove the temporary embed placeholder from the source tree.
         rm app/src/embed/assets/game.love
     - name: Verify bundled template is present
       run: test -s app/src/normal/assets/offline/embed-unsigned.apk
     - name: Reject editor classes and resources in exported-game template
       run: python3 tools/check_embed_template.py app/src/normal/assets/offline/embed-unsigned.apk
+    - name: Validate reconstructed AAB against real Gradle templates
+      shell: bash
+      run: |
+        set -euo pipefail
+        WORK="$RUNNER_TEMP/aab-template-validation"
+        mkdir -p "$WORK/classes"
+        APK=app/src/normal/assets/offline/embed-unsigned.apk
+        AAB="$RUNNER_TEMP/embed-unsigned.aab"
+        python3 tools/prepare_aab_template.py "$APK" "$AAB" "$WORK/overlay.zip"
+        javac --release 17 -d "$WORK/classes" \
+          app/src/normal/java/org/love2d/android/OfflineAabTemplate.java \
+          app/src/testOffline/java/org/love2d/android/OfflineAabTemplateCheck.java
+        java -cp "$WORK/classes" org.love2d.android.OfflineAabTemplateCheck \
+          "$APK" "$WORK/overlay.zip" "$WORK/reconstructed.aab"
+        python3 tools/check_reconstructed_aab.py "$AAB" "$WORK/reconstructed.aab"
+        # Pin a host-side validation tool; never ship it in CodeLove or games.
+        curl --fail --location --retry 3 --silent --show-error \
+          https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+          --output "$WORK/bundletool.jar"
+        printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' \
+          "$WORK/bundletool.jar" | sha256sum --check
+        java -jar "$WORK/bundletool.jar" validate --bundle="$AAB"
+        java -jar "$WORK/bundletool.jar" validate --bundle="$WORK/reconstructed.aab"
+        du -h "$APK" "$AAB" "$WORK/overlay.zip" "$WORK/reconstructed.aab"
     - name: Validate real bundled binary manifest
       run: |
         java -cp "$RUNNER_TEMP/offline-manifest-classes" \
