@@ -55,6 +55,6 @@
     <string name="cl_export_error_sign">Error al firmar o verificar la firma del APK. Comprueba la clave y el espacio disponible.</string>
     <string name="cl_export_error_save">No se pudo guardar o verificar el APK. Comprueba el destino, el acceso y el espacio disponible.</string>
     <string name="cl_export_icon_default">Icono predeterminado de Android</string>
-    <string name="cl_export_icon_optional">La imagen personalizada es opcional. Puedes usar el icono genérico predeterminado.</string>
+    <string name="cl_export_icon_optional">La imagen personalizada es opcional. Android proporciona su icono predeterminado si no seleccionas una imagen.</string>
     <string name="cl_export_icon_reset">Usar icono predeterminado</string>
 </resources>

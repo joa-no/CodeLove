@@ -131,7 +131,7 @@ class ExportArchiveTest(unittest.TestCase):
             root = Path(temp)
             icon = root / "icon.png"
             Image.new("RGBA", (512, 512), "purple").save(icon)
-            existing = root / "res/drawable-mdpi/game_icon_image.png"
+            existing = root / "res/drawable-mdpi/love.png"
             existing.parent.mkdir(parents=True)
             existing.write_bytes(b"KEEP")
             with self.assertRaises(ValueError):

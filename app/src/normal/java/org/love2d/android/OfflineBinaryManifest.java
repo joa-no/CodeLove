@@ -237,6 +237,83 @@ final class OfflineBinaryManifest {
         return found;
     }
 
+    /** Locate the single top-level application element in a balanced manifest. */
+    private static int applicationStart(byte[] xml, String[] pool) throws IOException {
+        chunkTypes(xml);
+        java.util.ArrayDeque<String> stack = new java.util.ArrayDeque<>();
+        int found = -1;
+        for (int at = 8; at < xml.length; at += (int) u32(xml, at + 4)) {
+            int type = u16(xml, at);
+            if (type == 0x0102) {
+                String element = elementName(xml, at, pool);
+                if (stack.size() == 1 && "manifest".equals(stack.peek())
+                        && "application".equals(element)) {
+                    if (found >= 0) throw new IOException("Duplicate application element");
+                    found = at;
+                }
+                stack.push(element);
+            } else if (type == 0x0103) {
+                if (stack.isEmpty() || !elementName(xml, at, pool).equals(stack.pop()))
+                    throw new IOException("Unbalanced XML elements");
+            }
+        }
+        if (!stack.isEmpty() || found < 0) throw new IOException("Missing application element");
+        return found;
+    }
+
+    /** Number of explicitly declared Android application icon attributes. */
+    static int applicationIconCount(byte[] xml) throws IOException {
+        String[] pool = readStrings(xml);
+        int at = applicationStart(xml, pool);
+        return (androidAttribute(xml, at, pool, "icon") >= 0 ? 1 : 0)
+                + (androidAttribute(xml, at, pool, "roundIcon") >= 0 ? 1 : 0);
+    }
+
+    /** Let Android choose its native default icon; leave all resource IDs intact. */
+    static byte[] withoutApplicationIcons(byte[] xml) throws IOException {
+        String[] pool = readStrings(xml);
+        int at = applicationStart(xml, pool);
+        int icon = androidAttribute(xml, at, pool, "icon");
+        int round = androidAttribute(xml, at, pool, "roundIcon");
+        if (icon < 0 && round < 0) return xml;
+        int start = at + 16 + u16(xml, at + 24);
+        int stride = u16(xml, at + 26);
+        int count = u16(xml, at + 28);
+        int removed = (icon >= 0 ? 1 : 0) + (round >= 0 ? 1 : 0);
+        int size = (int) u32(xml, at + 4);
+        byte[] result = new byte[xml.length - removed * stride];
+        System.arraycopy(xml, 0, result, 0, start);
+        int dest = start;
+        int[] newIndices = new int[count + 1];
+        int kept = 0;
+        for (int i = 0; i < count; i++) {
+            int pos = start + i * stride;
+            if (pos == icon || pos == round) continue;
+            System.arraycopy(xml, pos, result, dest, stride);
+            dest += stride;
+            newIndices[i + 1] = ++kept;
+        }
+        int tail = start + count * stride;
+        System.arraycopy(xml, tail, result, dest, xml.length - tail);
+        put32(result, 4, result.length);
+        put32(result, at + 4, size - removed * stride);
+        put16(result, at + 28, kept);
+        // AXML idIndex/classIndex/styleIndex are one-based attribute indices, or zero.
+        for (int offset : new int[]{30, 32, 34}) {
+            int index = u16(xml, at + offset);
+            if (index > count) throw new IOException("Invalid special XML attribute index");
+            put16(result, at + offset, newIndices[index]);
+        }
+        if (applicationIconCount(result) != 0)
+            throw new IOException("Could not remove application icon attributes");
+        return result;
+    }
+
+    private static void put16(byte[] bytes, int at, int value) {
+        bytes[at] = (byte) value;
+        bytes[at + 1] = (byte) (value >>> 8);
+    }
+
     private static String stringAttribute(byte[] xml, int pos, String[] pool) throws IOException {
         if (pos < 0) return null;
         long value = u32(xml, pos + 16);

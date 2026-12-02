@@ -292,8 +292,7 @@ final class GameExportDialog {
             placeholder.setVisibility(View.VISIBLE);
             iconValue.setText(value.isEmpty() ? R.string.cl_export_icon_default : R.string.cl_export_icon_selected);
             if (value.isEmpty()) {
-                showLauncherPreview(activity, iconPreview,
-                    activity.getDrawable(R.drawable.game_icon_image));
+                iconPreview.setImageDrawable(activity.getPackageManager().getDefaultActivityIcon());
                 previewBackground.setColor(Workspace.COLOR_FIELD);
                 iconPreview.setVisibility(View.VISIBLE);
                 placeholder.setVisibility(View.GONE);

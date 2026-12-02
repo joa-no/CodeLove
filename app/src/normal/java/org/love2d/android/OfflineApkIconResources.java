@@ -10,9 +10,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Read-only lookup of the compiled game launcher icon paths in resources.arsc.
+ * Read-only lookup of the compiled LÖVE launcher icon paths in resources.arsc.
  * AGP may shorten ZIP names (e.g. res/IP.png) while resource IDs and names
- * remain drawable/game_icon_image. Never guess the file paths or rewrite resources.arsc.
+ * remain drawable/love. Never guess the file paths or rewrite resources.arsc.
  */
 final class OfflineApkIconResources {
     private static final int MAX_BYTES = 8 * 1024 * 1024;
@@ -63,7 +63,7 @@ final class OfflineApkIconResources {
             cursor += size;
         }
         if (packages != 1 || icons.size() != DENSITIES.size()) {
-            throw new IOException("Incomplete game launcher icon mapping");
+            throw new IOException("Incomplete LÖVE launcher icon mapping");
         }
         return Collections.unmodifiableMap(icons);
     }
@@ -128,7 +128,7 @@ final class OfflineApkIconResources {
             }
             long key = u32(bytes, at + 4);
             if (key >= keys.length) throw new IOException("Invalid resource key");
-            if (!"game_icon_image".equals(keys[(int)key])) continue;
+            if (!"love".equals(keys[(int)key])) continue;
             if (u16(bytes, at + 2) != 0 || u16(bytes, at + 8) != 8
                     || (bytes[at + 11] & 255) != STRING) {
                 throw new IOException("Launcher icon is not a PNG file resource");

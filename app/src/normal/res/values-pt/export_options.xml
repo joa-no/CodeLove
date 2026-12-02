@@ -55,6 +55,6 @@
     <string name="cl_export_error_sign">Falha na assinatura ou na verificação da assinatura do APK. Verifique a chave e o espaço disponível.</string>
     <string name="cl_export_error_save">Não foi possível salvar ou verificar o APK. Verifique o destino, o acesso e o espaço disponível.</string>
     <string name="cl_export_icon_default">Ícone padrão Android</string>
-    <string name="cl_export_icon_optional">A imagem personalizada é opcional. Você pode usar o ícone genérico padrão.</string>
+    <string name="cl_export_icon_optional">A imagem personalizada é opcional. O Android fornece o ícone padrão quando nenhuma é selecionada.</string>
     <string name="cl_export_icon_reset">Usar ícone padrão</string>
 </resources>

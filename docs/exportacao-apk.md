@@ -4,7 +4,7 @@ CodeLove exports independently signed Android APKs for LÖVE games on the device
 
 ## Exporting a game
 
-Open a project containing `main.lua`, save your changes and select **Export APK**. Edit the identity rows (game name, application ID, version name and code), optionally choose an image with a launcher-icon preview and select the native architecture. If no custom image is selected, export uses the bundled generic Android-style application icon. Tap an existing custom icon to replace it or restore the default. The fixed primary action generates the APK; saving configuration and exporting a .love remain secondary actions. Generate or restore the game's PKCS#12 signing key, then save the APK through Android's document picker. CodeLove also exports standard `.love` archives.
+Open a project containing `main.lua`, save your changes and select **Export APK**. Edit the identity rows (game name, application ID, version name and code), optionally choose an image with a launcher-icon preview and select the native architecture. If no custom image is selected, the exported manifest omits both application icon attributes and Android supplies its native default icon. Tap an existing custom icon to replace it or restore the default. The fixed primary action generates the APK; saving configuration and exporting a .love remain secondary actions. Generate or restore the game's PKCS#12 signing key, then save the APK through Android's document picker. CodeLove also exports standard `.love` archives.
 
 ## APK architecture
 
@@ -22,7 +22,7 @@ The AndroidX dynamic receiver permission declaration and its matching use are re
 
 ## Adaptive launcher icons
 
-On Android 8 (API 26) and newer, the standalone game uses an adaptive launcher icon with the selected square image as an inset foreground and an opaque neutral dark background. The launcher selects its own mask; the editor preview uses the same adaptive layers on supported devices. Older versions use the original five PNG densities. The existing icon selection works for both formats, without an additional image or a separate resource-table rewrite. The background is fixed; separately editable layers and themed monochrome icons are not part of this release.
+When a custom image is selected, on Android 8 (API 26) and newer the standalone game uses an adaptive launcher icon with the selected square image as an inset foreground and an opaque neutral dark background. The launcher selects its own mask; the editor preview uses the same adaptive layers on supported devices. Older versions use the original five PNG densities. The existing icon selection works for both formats, without an additional image or a separate resource-table rewrite. Without a custom image the preview uses PackageManager.getDefaultActivityIcon(); the launcher may display its own variant. The existing template PNGs remain available for custom icon replacement, but are not selected by the default export. The background of custom adaptive icons is fixed; separately editable layers and themed monochrome icons are not part of this release.
 
 ## Editor notifications
 

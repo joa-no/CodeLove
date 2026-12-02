@@ -55,6 +55,6 @@
     <string name="cl_export_error_sign">Signing or APK signature verification failed. Check the signing key and available storage.</string>
     <string name="cl_export_error_save">Could not save or verify the APK. Check the destination, access and available storage.</string>
     <string name="cl_export_icon_default">Default Android icon</string>
-    <string name="cl_export_icon_optional">A custom image is optional. You can use the bundled generic Android-style icon.</string>
+    <string name="cl_export_icon_optional">A custom image is optional. Android supplies its default icon when none is selected.</string>
     <string name="cl_export_icon_reset">Use default icon</string>
 </resources>

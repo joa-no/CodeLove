@@ -141,7 +141,7 @@ final class OfflineGameApk {
         writeUnsignedAssets(templateApk, gameLove, output, identity, null);
     }
 
-    /** Supply all five Android launcher PNG densities to replace the default game icon. */
+    /** Supply all five Android launcher PNG densities to replace the template launcher PNGs. */
     static void writeUnsignedAssets(File templateApk, File gameLove,
                                     OutputStream output, OfflineApkIdentity identity,
                                     Map<String, byte[]> icons) throws IOException {
@@ -292,7 +292,7 @@ final class OfflineGameApk {
 
             // Preflight the rewritten manifest before writing any output bytes.
             byte[] rewrittenManifest = identity == null ? null
-                : rewriteManifest(template, identity, orientation, permissions);
+                : rewriteManifest(template, identity, orientation, permissions, icons != null);
             CountingStream counter = new CountingStream(output);
             try (ZipOutputStream apk = new ZipOutputStream(counter)) {
                 templates = template.entries();
@@ -356,7 +356,7 @@ final class OfflineGameApk {
     }
 
     private static byte[] rewriteManifest(ZipFile template, OfflineApkIdentity identity,
-                                          int orientation, int permissions)
+                                          int orientation, int permissions, boolean customIcon)
             throws IOException {
         ZipEntry entry = template.getEntry("AndroidManifest.xml");
         if (entry == null || entry.isDirectory() || entry.getSize() <= 0
@@ -390,6 +390,7 @@ final class OfflineGameApk {
                 || permissions != OfflineBinaryManifest.ALL_PERMISSIONS) {
             xml = OfflineBinaryManifest.withGameOptions(xml, orientation, permissions);
         }
+        if (!customIcon) xml = OfflineBinaryManifest.withoutApplicationIcons(xml);
         return xml;
     }
 

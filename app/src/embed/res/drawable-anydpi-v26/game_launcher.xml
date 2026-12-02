@@ -3,6 +3,6 @@
     <!-- Same background and inset as the CodeLove export preview. -->
     <background android:drawable="@color/game_launcher_background" />
     <foreground>
-        <inset android:drawable="@drawable/game_icon_image" android:inset="20%" />
+        <inset android:drawable="@drawable/love" android:inset="20%" />
     </foreground>
 </adaptive-icon>

@@ -172,7 +172,7 @@ def prepare_icon(source: Path, resources: Path) -> dict[str, Path]:
         ):
             # Same qualifiers as main/res, but in the higher-priority embed
             # source set. This deliberately leaves the normal CodeLove icon.
-            output = resources / f"drawable-{density}" / "game_icon_image.png"
+            output = resources / f"drawable-{density}" / "love.png"
             if output.exists():
                 raise ValueError(f"Refusing to overwrite existing icon: {output}")
             output.parent.mkdir(parents=True, exist_ok=True)
