@@ -253,9 +253,12 @@ jobs:
         from pathlib import Path
         from zipfile import ZipFile
         work = Path(os.environ["RUNNER_TEMP"]) / "aab-template-validation"
-        with ZipFile(work / "universal.apk") as apk:
+        # Android APK entry names use UTF-8, even when the ZIP EFS flag is unset.
+        with ZipFile(work / "universal.apk", metadata_encoding="utf-8") as apk:
             assert apk.read("assets/main.lua") == b"function love.load() end"
-            assert apk.read("assets/data/" + "á" * 40 + ".txt") == b"UTF-8 asset"
+            unicode_asset = "assets/data/" + "á" * 40 + ".txt"
+            assert unicode_asset in apk.namelist(), (unicode_asset, [name for name in apk.namelist() if name.startswith("assets/data/")])
+            assert apk.read(unicode_asset) == b"UTF-8 asset"
             assert apk.read("assets/runtime-licenses.txt").strip()
             for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
                 assert "lib/" + abi + "/liblove.so" in apk.namelist()
