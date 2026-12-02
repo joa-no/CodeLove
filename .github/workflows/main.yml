@@ -227,21 +227,27 @@ jobs:
         jarsigner -verify "$WORK/signed.aab" | tee "$WORK/jar-verification.txt"
         grep -F 'jar verified.' "$WORK/jar-verification.txt"
         java -jar "$WORK/bundletool.jar" validate --bundle="$WORK/signed.aab"
-        # Derive a universal APK from the SIGNED bundle using the disposable
-        # game identity, not CodeLove's release key or a debug certificate.
+        # Derive a universal APK from the signed bundle using the disposable game key.
+        echo "Generating universal APK from signed AAB"
         java -jar "$WORK/bundletool.jar" build-apks --bundle="$WORK/signed.aab" \
           --output="$WORK/signed.apks" --mode=universal \
           --ks="$WORK/test-game.p12" --ks-key-alias=game-key \
           --ks-pass=pass:offline-aab-test-only-pass --key-pass=pass:offline-aab-test-only-pass
+        echo "Extracting universal APK"
         unzip -p "$WORK/signed.apks" universal.apk > "$WORK/universal.apk"
+        test -s "$WORK/universal.apk"
+        echo "Locating Android SDK signature verifier"
         APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
         test -x "$APKSIGNER"
-        "$APKSIGNER" verify --print-certs "$WORK/universal.apk" > "$WORK/universal-cert.txt"
-        expected=$(keytool -exportcert -storetype PKCS12 -keystore "$WORK/test-game.p12" \
-          -alias game-key -storepass offline-aab-test-only-pass | sha256sum | cut -d' ' -f1)
-        actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$WORK/universal-cert.txt")
-        test -n "$actual"
-        test "$expected" = "$actual"
+        echo "Verifying generated APK: $APKSIGNER"
+        "$APKSIGNER" verify --verbose --print-certs "$WORK/universal.apk"
+        APKSIG="$(dirname "$APKSIGNER")/lib/apksigner.jar"
+        test -s "$APKSIG"
+        echo "Comparing verified APK signer certificate with game PKCS12 certificate"
+        javac --release 17 -cp "$APKSIG" -d "$WORK/classes" tools/VerifyAabDerivedApk.java
+        java -cp "$WORK/classes:$APKSIG" org.love2d.android.VerifyAabDerivedApk \
+          "$WORK/universal.apk" "$WORK/test-game.p12"
+        echo "Checking derived APK assets and native libraries"
         python3 - <<'PY'
         import os
         from pathlib import Path
