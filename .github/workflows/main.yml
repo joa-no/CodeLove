@@ -254,6 +254,8 @@ jobs:
                 assert game.read("assets/main.lua") == b"function love.load() end"
         print("Runtime notices and source revision preserved by the production Java exporter")
         PY
+    - name: Package verified AAB overlay in editor
+      run: cp "$RUNNER_TEMP/aab-template-validation/overlay.zip" app/src/normal/assets/offline/embed-aab-overlay.zip
     - name: Build Normal Flavor
       env:
         CODELOVE_RELEASE_STORE_FILE: ${{ runner.temp }}/codelove-release.jks
@@ -283,6 +285,13 @@ jobs:
         runtime_jvm = Path("app/src/embed/assets/jvm-dependency-notices.txt").read_bytes()
         assert editor_jvm.strip() and runtime_jvm.strip() and editor_jvm != runtime_jvm
         with ZipFile(apk) as normal:
+            overlay = Path("app/src/normal/assets/offline/embed-aab-overlay.zip")
+            assert normal.read("assets/offline/embed-aab-overlay.zip") == overlay.read_bytes(), "AAB overlay missing or altered"
+            with ZipFile(BytesIO(normal.read("assets/offline/embed-aab-overlay.zip"))) as bundle_overlay:
+                assert "CODELOVE_NATIVE_LIBRARIES.tsv" in bundle_overlay.namelist()
+                assert bundle_overlay.read("base/root/META-INF/CODELOVE-SOURCE.txt") == revision
+                assert not any(n.startswith("base/lib/") for n in bundle_overlay.namelist())
+                assert bundle_overlay.read("base/assets/runtime-licenses.txt") == runtime
             assert normal.read("META-INF/CODELOVE-SOURCE.txt") == revision, "Editor source revision missing"
             assert normal.read("assets/codelove-licenses.txt") == editor, "Editor license asset differs from source"
             assert normal.read("assets/native-license-notices.txt") == native, "Native notices missing or changed in editor"

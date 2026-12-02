@@ -22,11 +22,16 @@ from zipfile import ZipFile
 with ZipFile("app/src/embed/assets/game.love", "w") as game:
     game.writestr("main.lua", "error('CodeLove template placeholder')")
 PY
-bash ./gradlew assembleEmbedNoRecordRelease \
+bash ./gradlew assembleEmbedNoRecordRelease bundleEmbedNoRecordRelease \
   '-Papp.name=CodeLove Offline Template' \
   '-Papp.application_id=com.example.codelove.offlinetemplate' \
   '-Papp.version_name=1.0.0' '-Papp.version_code=1'
 cp app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk app/src/normal/assets/offline/embed-unsigned.apk
+rm -f app/src/normal/assets/offline/embed-aab-overlay.zip
+python3 tools/prepare_aab_template.py \
+  app/src/normal/assets/offline/embed-unsigned.apk \
+  app/build/outputs/bundle/embedNoRecordRelease/app-embed-noRecord-release.aab \
+  app/src/normal/assets/offline/embed-aab-overlay.zip
 rm app/src/embed/assets/game.love
 python3 tools/check_embed_template.py app/src/normal/assets/offline/embed-unsigned.apk
 bash ./gradlew assembleNormalRecordDebug
@@ -35,6 +40,10 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 with ZipFile("app/build/outputs/apk/normalRecord/debug/app-normal-record-debug.apk") as editor:
+    assert editor.read("assets/offline/embed-aab-overlay.zip") == Path("app/src/normal/assets/offline/embed-aab-overlay.zip").read_bytes()
+    with ZipFile(BytesIO(editor.read("assets/offline/embed-aab-overlay.zip"))) as overlay:
+        assert "CODELOVE_NATIVE_LIBRARIES.tsv" in overlay.namelist()
+        assert overlay.read("base/root/META-INF/CODELOVE-SOURCE.txt") == Path("app/src/main/resources/META-INF/CODELOVE-SOURCE.txt").read_bytes()
     with ZipFile(BytesIO(editor.read("assets/offline/embed-unsigned.apk"))) as runtime:
         for archive in (editor, runtime):
             assert archive.read("META-INF/CODELOVE-SOURCE.txt") == Path("app/src/main/resources/META-INF/CODELOVE-SOURCE.txt").read_bytes()

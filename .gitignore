@@ -49,3 +49,6 @@ app/src/main/resources/META-INF/CODELOVE-SOURCE.txt
 app/src/main/assets/ndk-runtime-notice.txt
 
 app/src/main/assets/jvm-source-notices.txt
+
+# Generated AAB overlay; rebuild from the exact unsigned runtime pair.
+app/src/normal/assets/offline/embed-aab-overlay.zip

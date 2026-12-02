@@ -23,7 +23,7 @@ OpenAL Soft source is in `app/src/main/cpp/megasource/libs/openal-soft`. Its ori
 
 ## CodeLove editor / Sora Editor
 
-Sora Editor 0.24.7 is used only in the editor. Its upstream source is https://github.com/Rosemoe/sora-editor/tree/0.24.7. A local build of the compatible modified library can be used in place of the normalImplementation Maven dependency; the optional Gradle property `-Pcodelove.localSoraAar=/absolute/path/editor-release.aar` substitutes a locally built AAR. Its pinned upstream transitive dependencies are declared explicitly. The test below validates this route. Build the offline template first, then `assembleNormalRecordDebug` or an independently signed release. Do not use the official CodeLove private signing key; a different signature normally requires a separate installation or uninstalling the original. Back up projects and game signing keys before uninstalling anything.
+Sora Editor 0.24.7 is used only in the editor. Its upstream source is https://github.com/Rosemoe/sora-editor/tree/0.24.7. A local build of the compatible modified library can be used in place of the normalImplementation Maven dependency; the optional Gradle property `-Pcodelove.localSoraAar=/absolute/path/editor-release.aar` substitutes a locally built AAR. Its pinned upstream transitive dependencies are declared explicitly. The test below validates this route. Build both unsigned offline templates and generate the shared AAB overlay as shown below, then `assembleNormalRecordDebug` or an independently signed release. Do not use the official CodeLove private signing key; a different signature normally requires a separate installation or uninstalling the original. Back up projects and game signing keys before uninstalling anything.
 
 ## Source distribution
 
@@ -55,16 +55,21 @@ from zipfile import ZipFile
 with ZipFile('app/src/embed/assets/game.love', 'x') as game:
     game.writestr('main.lua', "error('CodeLove template placeholder')")
 PY
-bash ./gradlew assembleEmbedNoRecordRelease \
+bash ./gradlew assembleEmbedNoRecordRelease bundleEmbedNoRecordRelease \
   '-Papp.name=CodeLove Offline Template' \
   '-Papp.application_id=com.example.codelove.offlinetemplate' \
   '-Papp.version_name=1.0.0' '-Papp.version_code=1'
 cp app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk app/src/normal/assets/offline/embed-unsigned.apk
+rm -f app/src/normal/assets/offline/embed-aab-overlay.zip
+python3 tools/prepare_aab_template.py \
+  app/src/normal/assets/offline/embed-unsigned.apk \
+  app/build/outputs/bundle/embedNoRecordRelease/app-embed-noRecord-release.aab \
+  app/src/normal/assets/offline/embed-aab-overlay.zip
 rm app/src/embed/assets/game.love
 python3 tools/check_embed_template.py app/src/normal/assets/offline/embed-unsigned.apk
 bash ./gradlew assembleNormalRecordDebug
 ```
 
-Use a clean checkout/extraction, without release signing environment variables when building the unsigned template. The NDK notice script expects the pinned Linux NDK; install it first. Source notice generation requires access to Maven Central and curl. The template placeholder is not a real game. An extracted source candidate already contains the generated supplement; do not regenerate it for an unmodified rebuild. This is a developer/CI step only, not an Android runtime network requirement.
+Use a clean checkout/extraction, without release signing environment variables when building the unsigned template. The NDK notice script expects the pinned Linux NDK; install it first. Source notice generation requires access to Maven Central and curl. The template placeholder is not a real game. Generate the AAB overlay from the matching unsigned APK and AAB every time the runtime is rebuilt, including after modifying native libraries. Do not reuse an overlay from a different build. The generated overlay is not part of the source archive. An extracted source candidate already contains the generated supplement; do not regenerate it for an unmodified rebuild. This is a developer/CI step only, not an Android runtime network requirement.
 
 The published 1.0.0 source archive corresponds to build #563. The template version `1.0.0` in the example above is an isolated fixture identity, not the editor release version. For every release, generate and publish the matching source archive from the exact revision used to build the signed APK. See [development and validation](development.md) for the manual CI entry points.

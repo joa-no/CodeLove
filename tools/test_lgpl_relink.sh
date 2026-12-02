@@ -39,12 +39,17 @@ from zipfile import ZipFile
 with ZipFile("app/src/embed/assets/game.love", "w") as game:
     game.writestr("main.lua", "error('CodeLove relink template placeholder')")
 PY
-bash ./gradlew assembleEmbedNoRecordRelease \
+bash ./gradlew assembleEmbedNoRecordRelease bundleEmbedNoRecordRelease \
   '-Papp.name=CodeLove Offline Template' \
   '-Papp.application_id=com.example.codelove.offlinetemplate' \
   '-Papp.version_name=1.0.0' '-Papp.version_code=1' \
   "-Pcodelove.localSoraAar=$aar"
 cp app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk app/src/normal/assets/offline/embed-unsigned.apk
+rm -f app/src/normal/assets/offline/embed-aab-overlay.zip
+python3 tools/prepare_aab_template.py \
+  app/src/normal/assets/offline/embed-unsigned.apk \
+  app/build/outputs/bundle/embedNoRecordRelease/app-embed-noRecord-release.aab \
+  app/src/normal/assets/offline/embed-aab-overlay.zip
 rm app/src/embed/assets/game.love
 python3 tools/check_embed_template.py app/src/normal/assets/offline/embed-unsigned.apk
 # Separate application ID and local debug signing protect the user's normal installation.
@@ -64,6 +69,10 @@ def verify_native(archive):
 def dex_has(archive, marker):
     return any(marker in archive.read(n) for n in archive.namelist() if n.startswith("classes") and n.endswith(".dex"))
 with ZipFile(p) as editor:
+    assert editor.read("assets/offline/embed-aab-overlay.zip") == Path("app/src/normal/assets/offline/embed-aab-overlay.zip").read_bytes()
+    with ZipFile(BytesIO(editor.read("assets/offline/embed-aab-overlay.zip"))) as overlay:
+        assert "CODELOVE_NATIVE_LIBRARIES.tsv" in overlay.namelist()
+        assert not any(n.startswith("base/lib/") for n in overlay.namelist())
     assert dex_has(editor, b"CODELOVE_SORA_RELINK_AUDIT"), "Modified Sora not found in editor"
     verify_native(editor)
     with ZipFile(BytesIO(editor.read("assets/offline/embed-unsigned.apk"))) as runtime:
