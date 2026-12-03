@@ -188,14 +188,15 @@ final class GameExportDialog {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12));
+        row.setMinimumHeight(dp(activity, 80));
         int accent = Workspace.COLOR_FOLDER;
         row.setBackground(new RippleDrawable(
             ColorStateList.valueOf((accent & 0x00ffffff) | 0x22000000),
             rounded(activity, Workspace.COLOR_FIELD, Workspace.COLOR_BORDER, 12), null));
         View preview = formatPreview(activity, format);
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56));
-        previewParams.rightMargin = dp(activity, 14);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40));
+        previewParams.rightMargin = dp(activity, 12);
         row.addView(preview, previewParams);
 
         LinearLayout labels = new LinearLayout(activity);
