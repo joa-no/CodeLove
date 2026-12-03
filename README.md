@@ -56,7 +56,7 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 - Inspect live logs, FPS, average frame time and the active renderer using a movable, resizable in-game console with adjustable background opacity.
 - Select OpenGL or Vulkan for previews on supported devices.
 - Check GitHub for official updates automatically or from Settings; downloads are verified before Android requests installation.
-- Export .love archives and standalone, individually signed APKs offline.
+- Export `.love` archives, standalone signed APKs and Android App Bundles (`.aab`) offline.
 - Portrait and landscape layouts, with adjustable split panels and automatically saved panel proportions in landscape mode.
 - Slim, discreet editor scrollbars with full-size touch targets.
 - Light/dark/system themes, six selectable interface accent colors, and English, Portuguese and Spanish localization.
@@ -78,7 +78,7 @@ Android may require permission to install APKs from your browser, file manager o
 
 ## Exporting games
 
-Export standard `.love` files or standalone Android APKs directly on your device, without a build server. Keep a secure backup of each game's signing key (`.p12`) and password. For game updates, retain the application ID and signing key and increase the version code. See the [export guide](docs/exportacao-apk.md) for details.
+Export standard `.love` files, standalone Android APKs or Android App Bundles directly on your device, without a build server. APKs can be installed directly; AABs are intended for app-store distribution and cannot be installed directly. Keep a secure backup of each game's signing key (`.p12`) and password. For game updates, retain the application ID and signing identity and increase the version code. Google Play App Signing may use a different distribution certificate. See the [APK export guide](docs/exportacao-apk.md) and [AAB export guide](docs/exportacao-aab.md). Store acceptance remains subject to the store's requirements.
 
 ## Built with
 

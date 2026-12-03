@@ -12,9 +12,9 @@ The three workflows are deliberately dispatched manually. The maintainer starts 
 | export-tests | Offline APK export regression suite, including signing identity and backup/restore, assets and APK validation. |
 | export-smoke-test | Independent developer-side Gradle export and isolated signed test APK. |
 
-Both build modes compile a signed Release-variant APK and the embedded offline template once. Both verify the APK signature, manifest, editor/runtime separation, and packaged license and source notices.
+Both build modes compile a signed Release-variant APK and matching unsigned APK/AAB runtime templates. Both verify APK signatures, manifests, editor/runtime separation, the reconstructed and customized AABs, per-game signing, bundletool validation and derived APK identity/assets, and packaged license and source notices.
 
-- **development** (default): signed APK for device testing only. Does not generate publication audit reports, archive-only rebuilds, relink artifacts, AABs or native debug symbol archives.
+- **development** (default): signed APK for device testing only. Does not generate publication audit reports, archive-only rebuilds, relink artifacts, standalone release AAB artifacts or native debug symbol archives. Temporary AAB templates and validation bundles are still built and checked.
 - **release**: signed APK, corresponding source candidate, full dependency and license validation, archive-only rebuild, modified LGPL library test and native symbols. AAB output is optional in this mode.
 
 Do not publish a development artifact as a release. Publish the corresponding source and required notices from the exact validated release revision. The release mode still includes a Debug rebuild of the extracted archive; it no longer builds a redundant separate Debug job.
