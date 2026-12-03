@@ -311,13 +311,13 @@ final class GameExportDialog {
 
         sectionHeading(activity, body, activity.getString(R.string.cl_export_identity_section), "settings");
         EditText name = field(activity, body, R.string.cl_export_name,
-            prefs.getString(key + "name", projectName), false);
+            prefs.getString(key + "name", ""), projectName, false);
         EditText pack = field(activity, body, R.string.cl_export_package,
-            prefs.getString(key + "package", "com.example.mygame"), false);
+            prefs.getString(key + "package", ""), "com.example.mygame", false);
         EditText version = field(activity, body, R.string.cl_export_version,
-            prefs.getString(key + "version", "1.0.0"), false);
+            prefs.getString(key + "version", ""), "1.0.0", false);
         EditText versionCode = field(activity, body, R.string.cl_export_version_code,
-            prefs.getString(key + "version_code", "1"), true);
+            prefs.getString(key + "version_code", ""), "1", true);
 
         section(activity, body, activity.getString(R.string.cl_export_icon_section), "image");
         LinearLayout icon = secondaryAction(activity,
@@ -424,7 +424,7 @@ final class GameExportDialog {
             body.addView(signing, signingParams);
             addActionDescription(activity, signing, activity.getString(R.string.cl_export_manage_signing));
             signing.setOnClickListener(v -> {
-                String packageName = pack.getText().toString().trim();
+                String packageName = identityValue(pack);
                 if (!PACKAGE.matcher(packageName).matches()) {
                     CodeLoveNotice.error(activity, R.string.cl_export_invalid);
                     return;
@@ -640,9 +640,9 @@ final class GameExportDialog {
             String iconString = prefs.getString(key + "icon", "");
             if (onExport == null) return;
             dialog.dismiss();
-            onExport.onExport(value, pack.getText().toString().trim(),
-                version.getText().toString().trim(),
-                Integer.parseInt(versionCode.getText().toString().trim()),
+            onExport.onExport(value, identityValue(pack),
+                identityValue(version),
+                Integer.parseInt(identityValue(versionCode)),
                 iconString.isEmpty() ? null : Uri.parse(iconString), architectures[selectedArchitecture[0]],
                 orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle);
         });
@@ -804,10 +804,10 @@ final class GameExportDialog {
     private static String saveFields(Activity activity, SharedPreferences prefs,
                                      String key, EditText name, EditText pack,
                                      EditText version, EditText versionCode, boolean bundle) {
-        String n = name.getText().toString().trim();
-        String p = pack.getText().toString().trim();
-        String ver = version.getText().toString().trim();
-        String code = versionCode.getText().toString().trim();
+        String n = identityValue(name);
+        String p = identityValue(pack);
+        String ver = identityValue(version);
+        String code = identityValue(versionCode);
         int number;
         try { number = Integer.parseInt(code); }
         catch (NumberFormatException ex) { number = 0; }
@@ -818,10 +818,25 @@ final class GameExportDialog {
             CodeLoveNotice.error(activity, R.string.cl_export_invalid);
             return null;
         }
-        prefs.edit().putString(key + "name", n).putString(key + "package", p)
-            .putString(key + "version", ver).putString(key + "version_code", code)
-            .apply();
+        SharedPreferences.Editor settings = prefs.edit();
+        saveIdentityValue(settings, key + "name", name);
+        saveIdentityValue(settings, key + "package", pack);
+        saveIdentityValue(settings, key + "version", version);
+        saveIdentityValue(settings, key + "version_code", versionCode);
+        settings.apply();
         return n;
+    }
+
+    /** Resolve the same default for validation, signing-key lookup and export. */
+    private static String identityValue(EditText field) {
+        String entered = field.getText().toString().trim();
+        return entered.isEmpty() ? (String) field.getTag() : entered;
+    }
+
+    private static void saveIdentityValue(SharedPreferences.Editor settings, String key, EditText field) {
+        String entered = field.getText().toString().trim();
+        if (entered.isEmpty() || entered.equals(field.getTag())) settings.remove(key);
+        else settings.putString(key, entered);
     }
 
     private static int dp(Activity activity, int value) {
@@ -874,7 +889,7 @@ final class GameExportDialog {
     }
 
     private static EditText field(Activity activity, LinearLayout body, int title,
-                                  String value, boolean numeric) {
+                                  String saved, String defaultValue, boolean numeric) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(activity, 48));
@@ -887,7 +902,13 @@ final class GameExportDialog {
         input.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER
             : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setSingleLine(true);
-        input.setText(value);
+        // Existing preferences may contain the old prefilled defaults.
+        // Keep custom values, but display unchanged defaults as empty hints.
+        input.setTag(defaultValue);
+        input.setText(saved.equals(defaultValue) ? "" : saved);
+        input.setHint(defaultValue);
+        input.setOnFocusChangeListener((view, focused) ->
+            input.setHint(focused ? null : defaultValue));
         input.setTextSize(15);
         input.setTextColor(Workspace.COLOR_TEXT);
         input.setHintTextColor(Workspace.COLOR_MUTED);

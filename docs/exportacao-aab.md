@@ -32,6 +32,10 @@ Schema: https://android.googlesource.com/platform/frameworks/base/+/master/tools
 
     python3 -m unittest discover -s tools -p 'test_reconstruct_aab_template.py' -v
 
+## Identity defaults (development)
+
+Both Android export forms display the project name, `com.example.mygame`, `1.0.0` and `1` as muted hints rather than prefilled text when no custom value is saved. The hint disappears on focus and returns when the empty field loses focus. Saving, validation, signing-key management and generation resolve the same fallback value for empty fields; custom saved values remain editable. Values equal to the default are treated as defaults, including previously saved prefilled values. Device validation is pending.
+
 ## Remaining release gates
 
 Development run 47002819531 passed after the chooser icon adjustment. The user confirmed portrait/landscape, light/dark themes, default/custom AAB icons, wrong-password rejection, and normal APK and .love export behavior. The device-exported custom-icon AAB at revision e5d1bf9c925908cc1af30ef4e97c532baa33a845 was independently checked for all 115 ZIP entries, JAR signature, matching game certificate and runtime licenses. The signed file measured 22,827,057 bytes.
