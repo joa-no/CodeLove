@@ -302,9 +302,27 @@ final class GameExportDialog {
         headerRow.addView(symbol(activity, bundle ? "layers" : "package", Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(
             dp(activity, 20), dp(activity, 20)));
         LinearLayout.LayoutParams headerLabelParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         headerLabelParams.leftMargin = Math.round(10*density);
+        headerLabelParams.rightMargin = dp(activity, 8);
         headerRow.addView(heading, headerLabelParams);
+
+        // Match the close control in Workspace.showSettings().
+        LinearLayout close = new LinearLayout(activity);
+        close.setGravity(Gravity.CENTER);
+        GradientDrawable closeBackground = new GradientDrawable();
+        closeBackground.setColor(Workspace.COLOR_FIELD);
+        closeBackground.setCornerRadius(dp(activity, 10));
+        close.setBackground(closeBackground);
+        WorkspaceIconView closeIcon = new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, Workspace.COLOR_MUTED);
+        closeIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        close.addView(closeIcon, new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)));
+        String closeLabel = activity.getString(R.string.cl_settings_close);
+        close.setContentDescription(closeLabel);
+        if (android.os.Build.VERSION.SDK_INT >= 26) close.setTooltipText(closeLabel);
+        close.setClickable(true);
+        close.setFocusable(true);
+        headerRow.addView(close, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
         header.addView(headerRow);
 
         divider(activity, header, 12, 0);
@@ -478,6 +496,7 @@ final class GameExportDialog {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        close.setOnClickListener(v -> dialog.dismiss());
         // Load a bounded thumbnail using the actual export crop; ignore stale results.
         final int[] previewGeneration = {0};
         final boolean[] closed = {false};
@@ -1001,15 +1020,15 @@ final class GameExportDialog {
         LinearLayout button = new LinearLayout(activity);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(activity, 6), 0, dp(activity, 6), 0);
-        int accent = Workspace.COLOR_FOLDER;
+        int foreground = Workspace.COLOR_TEXT;
         button.setBackground(new RippleDrawable(
-            ColorStateList.valueOf((accent & 0x00ffffff) | 0x22000000),
-            rounded(activity, Workspace.COLOR_PANEL, accent, 10), null));
-        button.addView(symbol(activity, icon, accent),
+            ColorStateList.valueOf((foreground & 0x00ffffff) | 0x22000000),
+            rounded(activity, Workspace.COLOR_FIELD, Workspace.COLOR_BORDER, 10), null));
+        button.addView(symbol(activity, icon, foreground),
             new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16)));
         TextView text = new TextView(activity);
         text.setText(label);
-        text.setTextColor(accent);
+        text.setTextColor(foreground);
         text.setTextSize(13);
         text.setGravity(Gravity.CENTER);
         text.setTypeface(Typeface.DEFAULT_BOLD);

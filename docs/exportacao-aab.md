@@ -36,13 +36,17 @@ Schema: https://android.googlesource.com/platform/frameworks/base/+/master/tools
 
 Both Android export forms display the project name, `com.example.mygame`, `1.0.0` and `1` as muted hints rather than prefilled text when no custom value is saved. The hint disappears on focus and returns when the empty field loses focus. Saving, validation, signing-key management and generation resolve the same fallback value for empty fields; custom saved values remain editable. Values equal to the default are treated as defaults, including previously saved prefilled values. Device validation is pending.
 
+## Android export form refinement
+
+Both APK and AAB forms use the neutral secondary-button palette for Save (unchanged full width, height and icon) and a 40 dp close control matching Settings. Closing dismisses the form through its existing cleanup path without invoking Save or Generate. The primary export button is unchanged. Device validation of these changes and the identity placeholders is pending.
+
 ## Remaining release gates
 
 Development run 47002819531 passed after the chooser icon adjustment. The user confirmed portrait/landscape, light/dark themes, default/custom AAB icons, wrong-password rejection, and normal APK and .love export behavior. The device-exported custom-icon AAB at revision e5d1bf9c925908cc1af30ef4e97c532baa33a845 was independently checked for all 115 ZIP entries, JAR signature, matching game certificate and runtime licenses. The signed file measured 22,827,057 bytes.
 
 The final code review found that the AAB size estimate counted APK native-library sizes, overstating the compressed bundle. Version 2 of the internal runtime index now stores a build-time estimate of the compressed runtime (excluding the placeholder and optional debug symbols). Android reads the first overlay entry without scanning the APK libraries. Project assets are still estimated before compression, and final signature/icon/ZIP overhead may vary. Fixture coverage checks the estimate for stored native libraries, reading it from Java, and rejecting invalid estimates. This internal metadata is never copied to exported bundles.
 
-- Recheck the development workflow and AAB size estimate after the audit adjustment. Verify the format chooser cancellation and saved APK architecture preservation if not already exercised.
+- Development run 47010240014 passed after the audit adjustment. The user confirmed the AAB estimate of approximately 23 MB against a displayed file size of 21.8 (the file manager may use MiB). Recheck the development workflow after the identity and form refinements; verify the new controls, default and custom identities, cancellation and saved APK architecture preservation on Android.
 - Independently validate a bundle exported on Android with bundletool and jarsigner, inspect native libraries and licenses, and generate/install an APK set for a disposable game.
 - Google Play App Signing may use a different app signing certificate from the upload certificate. Preserve the original PKCS#12 key and password; a locally signed APK is not necessarily update-compatible with the version delivered by Google Play.
 - Complete the release-mode source archive rebuild, dependency/license audit and modified-library checks before publication of 1.3.0.
