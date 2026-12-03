@@ -284,4 +284,7 @@
     <string name="cl_accent_teal">Teal</string>
     <string name="cl_accent_orange">Orange</string>
     <string name="cl_accent_pink">Pink</string>
+    <string name="cl_settings_terms">Terms of service</string>
+    <string name="cl_settings_licenses_credits">Licenses and credits</string>
+    <string name="cl_settings_link_failed">Could not open the link.</string>
 </resources>

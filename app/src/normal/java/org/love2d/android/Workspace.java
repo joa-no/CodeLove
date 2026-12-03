@@ -836,12 +836,7 @@ public final class Workspace {
         updateDividerLp.setMargins(0, dp(10), 0, dp(10));
         content.addView(updateDivider, updateDividerLp);
 
-        content.addView(buildSettingsRow(
-            WorkspaceIconView.INFO, activity.getString(R.string.cl_about),
-            activity.getString(R.string.cl_about_desc), v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                showAbout();
-            }));
+        addSettingsFooter(content);
 
         // Uma ScrollView evita cortes em celulares no modo horizontal.
         ScrollView scroll = new ScrollView(activity);
@@ -866,6 +861,82 @@ public final class Workspace {
             int dialogWidth = Math.max(dp(220), Math.min(dp(420), availableWidth));
             dialog.getWindow().setLayout(dialogWidth,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private void addSettingsFooter(LinearLayout content) {
+        LinearLayout social = new LinearLayout(activity);
+        social.setGravity(Gravity.CENTER);
+        social.setOrientation(LinearLayout.HORIZONTAL);
+        social.addView(settingsSocialButton(R.drawable.cl_social_discord, "Discord",
+            "https://discord.gg/YGR2f76urQ"), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout.LayoutParams githubParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        githubParams.leftMargin = dp(20);
+        social.addView(settingsSocialButton(R.drawable.cl_social_github, "GitHub",
+            "https://github.com/joa-no/CodeLove"), githubParams);
+        content.addView(social, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout legal = new LinearLayout(activity);
+        legal.setGravity(Gravity.CENTER);
+        legal.setOrientation(LinearLayout.HORIZONTAL);
+        TextView terms = settingsFooterLink(R.string.cl_settings_terms, () ->
+            openSettingsLink("https://github.com/joa-no/CodeLove/blob/66ef26cecb9dfc2f6e687f830d53668931eb68b1/TERMS.md"));
+        TextView credits = settingsFooterLink(R.string.cl_settings_licenses_credits, () -> {
+            if (settingsDialog != null) settingsDialog.dismiss();
+            showAbout();
+        });
+        legal.addView(terms, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView separator = new TextView(activity);
+        separator.setText("·");
+        separator.setTextColor(COLOR_MUTED);
+        separator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        legal.addView(separator, new LinearLayout.LayoutParams(-2, -2));
+        legal.addView(credits, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams legalParams = new LinearLayout.LayoutParams(-1, -2);
+        legalParams.topMargin = dp(4);
+        content.addView(legal, legalParams);
+
+        TextView version = new TextView(activity);
+        version.setText("CodeLove " + BuildConfig.VERSION_NAME);
+        version.setTextSize(12);
+        version.setTextColor(COLOR_MUTED);
+        version.setGravity(Gravity.CENTER);
+        content.addView(version, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private View settingsSocialButton(int drawable, String name, String url) {
+        LinearLayout button = new LinearLayout(activity);
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(box(COLOR_FIELD, 12, false));
+        android.widget.ImageView image = new android.widget.ImageView(activity);
+        image.setImageResource(drawable);
+        image.setColorFilter(COLOR_FOLDER);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        button.addView(image, new LinearLayout.LayoutParams(dp(25), dp(25)));
+        setButtonHint(button, name);
+        button.setFocusable(true);
+        button.setOnClickListener(v -> openSettingsLink(url));
+        return button;
+    }
+
+    private TextView settingsFooterLink(int label, Runnable action) {
+        TextView link = new TextView(activity);
+        link.setText(label);
+        link.setTextSize(12);
+        link.setTextColor(COLOR_MUTED);
+        link.setGravity(Gravity.CENTER);
+        link.setMinHeight(dp(48));
+        link.setPadding(dp(4), dp(4), dp(4), dp(4));
+        link.setFocusable(true);
+        link.setOnClickListener(v -> action.run());
+        return link;
+    }
+
+    private void openSettingsLink(String url) {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            CodeLoveNotice.error(activity, R.string.cl_settings_link_failed);
         }
     }
 

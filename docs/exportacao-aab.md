@@ -40,6 +40,10 @@ Both Android export forms display the project name, `com.example.mygame`, `1.0.0
 
 Both APK and AAB forms use the neutral secondary-button palette for Save (unchanged full width, height and icon) and a 40 dp close control matching Settings. Closing dismisses the form through its existing cleanup path without invoking Save or Generate. The primary export button is unchanged. Development run 47020218916 passed all required development checks at revision f2f64adaaa7cf66c59c33aae46b8fc0c8f152d9f. The user reported the controls working normally and confirmed the visual checklist. The close control and both default/custom identity paths were reviewed in source. No new functional changes are introduced in the 1.3.0 preparation.
 
+## Settings footer (release candidate follow-up)
+
+The release-mode run 47066174932 passed all required checks for revision 6e90132, including the corresponding-source rebuild and modified LGPL library tests. The maintainer subsequently requested a Settings footer with Discord and GitHub icons, a Terms of service link, the existing offline licenses and credits screen, and the installed version. Links use Android's external URI handler. The terms page is pinned to its own Git revision so it is accessible before integration and remains available for this edition. No new permission, dependency, network client or runtime feature is introduced. The revised source requires a new release-mode validation and device testing before publication; previous artifacts are not the final release.
+
 ## Remaining release gates
 
 Development run 47002819531 passed after the chooser icon adjustment. The user confirmed portrait/landscape, light/dark themes, default/custom AAB icons, wrong-password rejection, and normal APK and .love export behavior. The device-exported custom-icon AAB at revision e5d1bf9c925908cc1af30ef4e97c532baa33a845 was independently checked for all 115 ZIP entries, JAR signature, matching game certificate and runtime licenses. The signed file measured 22,827,057 bytes.
