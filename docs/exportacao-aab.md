@@ -34,10 +34,11 @@ Schema: https://android.googlesource.com/platform/frameworks/base/+/master/tools
 
 ## Remaining release gates
 
-- Recheck the expanded manual development workflow after the chooser icon adjustment.
-- On Android, verify the format chooser in both orientations and light/dark palettes. Check cancellation and that all three options remain reachable.
-- Export an AAB with an existing game key, both default and custom icons, and check the saved bundle. Reject a wrong password without publishing a file; repeat with the correct password.
-- Verify an APK export and installation using a saved architecture, and direct .love export. Confirm the AAB form does not change the saved APK architecture.
+Development run 47002819531 passed after the chooser icon adjustment. The user confirmed portrait/landscape, light/dark themes, default/custom AAB icons, wrong-password rejection, and normal APK and .love export behavior. The device-exported custom-icon AAB at revision e5d1bf9c925908cc1af30ef4e97c532baa33a845 was independently checked for all 115 ZIP entries, JAR signature, matching game certificate and runtime licenses. The signed file measured 22,827,057 bytes.
+
+The final code review found that the AAB size estimate counted APK native-library sizes, overstating the compressed bundle. Version 2 of the internal runtime index now stores a build-time estimate of the compressed runtime (excluding the placeholder and optional debug symbols). Android reads the first overlay entry without scanning the APK libraries. Project assets are still estimated before compression, and final signature/icon/ZIP overhead may vary. Fixture coverage checks the estimate for stored native libraries, reading it from Java, and rejecting invalid estimates. This internal metadata is never copied to exported bundles.
+
+- Recheck the development workflow and AAB size estimate after the audit adjustment. Verify the format chooser cancellation and saved APK architecture preservation if not already exercised.
 - Independently validate a bundle exported on Android with bundletool and jarsigner, inspect native libraries and licenses, and generate/install an APK set for a disposable game.
 - Google Play App Signing may use a different app signing certificate from the upload certificate. Preserve the original PKCS#12 key and password; a locally signed APK is not necessarily update-compatible with the version delivered by Google Play.
 - Complete the release-mode source archive rebuild, dependency/license audit and modified-library checks before publication of 1.3.0.

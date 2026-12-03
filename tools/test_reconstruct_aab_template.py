@@ -52,6 +52,9 @@ class ReconstructionTest(unittest.TestCase):
                               str(self.apk), str(self.overlay), str(self.result)], capture_output=True)
         self.assertEqual(run.returncode == 0, success, run.stderr.decode())
         if success:
+            with ZipFile(self.overlay) as overlay:
+                estimate = int(overlay.read(INDEX).decode().splitlines()[0].rsplit("\t", 1)[1])
+            self.assertEqual(int(run.stdout.decode().strip()), estimate)
             with ZipFile(self.result) as archive:
                 self.assertEqual({name: archive.read(name) for name in archive.namelist()}, self.bundle_entries)
         else:
@@ -73,6 +76,14 @@ class ReconstructionTest(unittest.TestCase):
     def test_unindexed_library(self):
         self.apk_entries["lib/arm64-v8a/libextra.so"] = b"x"
         self.write(self.apk, self.apk_entries)
+        self.reconstruct(False)
+
+    def test_invalid_size_estimate(self):
+        def corrupt(entries):
+            lines = entries[INDEX].decode().splitlines()
+            lines[0] = lines[0].rsplit("\t", 1)[0] + "\t0"
+            entries[INDEX] = ("\n".join(lines) + "\n").encode()
+        self.change_overlay(corrupt)
         self.reconstruct(False)
 
     def test_duplicate_index_entry(self):

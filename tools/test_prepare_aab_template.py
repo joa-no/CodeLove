@@ -34,12 +34,26 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(prepare(self.apk, self.bundle, self.output), 3)
         with ZipFile(self.output) as overlay:
             index = overlay.read(INDEX).decode().splitlines()
-            self.assertEqual(index[0], HEADER)
+            self.assertEqual(overlay.namelist()[0], INDEX)
+            header, estimate = index[0].rsplit("\t", 1)
+            self.assertEqual(header, HEADER)
+            self.assertGreater(int(estimate), 0)
             self.assertEqual({r.split("\t")[2] for r in index[1:]}, {"base/" + n for n in self.libs})
             expected = {n for n in self.bundle_entries if not n.startswith(("base/lib/", DEBUG_PREFIX))}
             self.assertEqual(set(overlay.namelist()), expected | {INDEX})
             for name in expected:
                 self.assertEqual(overlay.read(name), self.bundle_entries[name])
+
+    def test_estimate_uses_compressed_runtime(self):
+        lib = "lib/arm64-v8a/liblove.so"
+        payload = b"x" * 100000
+        self.apk_entries[lib] = payload
+        self.bundle_entries["base/" + lib] = payload
+        self.write_inputs()  # Stored input entries, like native libraries in APKs.
+        prepare(self.apk, self.bundle, self.output)
+        with ZipFile(self.output) as overlay:
+            estimate = int(overlay.read(INDEX).decode().splitlines()[0].rsplit("\t", 1)[1])
+            self.assertLess(estimate, len(payload) // 10)
 
     def test_mismatched_library(self):
         self.bundle_entries["base/lib/arm64-v8a/liblove.so"] = b"different"

@@ -10,13 +10,33 @@ import java.util.zip.*;
 /** Reconstructs an unsigned base bundle using the shared APK runtime. */
 final class OfflineAabTemplate {
     static final String INDEX = "CODELOVE_NATIVE_LIBRARIES.tsv";
-    private static final String HEADER = "CODELOVE_NATIVE_LIBRARIES\t1";
+    private static final String HEADER = "CODELOVE_NATIVE_LIBRARIES\t2\t";
     private static final long MAX_BYTES = 256L * 1024 * 1024;
     private static final String[] REQUIRED = {"BundleConfig.pb", "base/manifest/AndroidManifest.xml",
         "base/resources.pb", "base/dex/classes.dex", "base/assets/game.love",
         "base/root/META-INF/CODELOVE-SOURCE.txt"};
     private static final Set<String> ABIS = new HashSet<>(Arrays.asList("arm64-v8a", "armeabi-v7a", "x86_64"));
     private OfflineAabTemplate() {}
+
+    /** Read the build-time compressed runtime estimate without extracting the overlay. */
+    static long estimateRuntimeBytes(InputStream input) throws IOException {
+        try (ZipInputStream zip = new ZipInputStream(input)) {
+            ZipEntry index = zip.getNextEntry();
+            if (index == null || !INDEX.equals(index.getName()) || index.getSize() <= 0
+                    || index.getSize() > 65536) throw new IOException("Missing AAB runtime index");
+            BufferedReader reader = new BufferedReader(new InputStreamReader(zip, StandardCharsets.UTF_8));
+            return parseEstimate(reader.readLine());
+        }
+    }
+
+    private static long parseEstimate(String header) throws IOException {
+        if (header == null || !header.startsWith(HEADER)) throw new IOException("Unsupported runtime index");
+        String value = header.substring(HEADER.length());
+        if (!value.matches("[0-9]{1,12}")) throw new IOException("Invalid runtime size estimate");
+        long estimate = Long.parseLong(value);
+        if (estimate <= 0 || estimate > MAX_BYTES * 2) throw new IOException("Runtime size estimate out of range");
+        return estimate;
+    }
 
     /** Output belongs to the caller; discard it on any exception. */
     static void reconstruct(File apkFile, File overlayFile, OutputStream output) throws IOException {
@@ -44,9 +64,10 @@ final class OfflineAabTemplate {
             Map<String, String> hashes = new TreeMap<>();
             Set<String> abis = new HashSet<>();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(overlay.getInputStream(index), StandardCharsets.UTF_8))) {
-                if (!HEADER.equals(reader.readLine())) throw new IOException("Unsupported runtime index");
+                String header = reader.readLine();
+                parseEstimate(header);
                 String line;
-                int chars = HEADER.length();
+                int chars = header.length() + 1;
                 while ((line = reader.readLine()) != null) {
                     chars += line.length() + 1;
                     if (chars > 65536) throw new IOException("Oversized runtime index");

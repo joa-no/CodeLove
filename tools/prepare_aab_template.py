@@ -4,10 +4,11 @@ import argparse
 import hashlib
 from pathlib import Path
 import shutil
+import zlib
 from zipfile import ZIP_DEFLATED, ZipFile
 
 INDEX = "CODELOVE_NATIVE_LIBRARIES.tsv"
-HEADER = "CODELOVE_NATIVE_LIBRARIES\t1"
+HEADER = "CODELOVE_NATIVE_LIBRARIES\t2"
 DEBUG_PREFIX = "BUNDLE-METADATA/com.android.tools.build.debugsymbols/"
 REQUIRED = {"BundleConfig.pb", "base/manifest/AndroidManifest.xml",
             "base/resources.pb", "base/dex/classes.dex", "base/assets/game.love",
@@ -35,6 +36,26 @@ def sha256(archive, name):
         for chunk in iter(lambda: source.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def estimate_runtime_size(bundle, names):
+    """Approximate the Java exporter's DEFLATED runtime, not the stored APK."""
+    total = 22  # ZIP end-of-central-directory record
+    for name in sorted(names):
+        if name == "base/assets/game.love":
+            continue
+        info = bundle.getinfo(name)
+        if info.compress_type == ZIP_DEFLATED:
+            size = info.compress_size
+        else:
+            compressor = zlib.compressobj(wbits=-15)
+            size = 0
+            with bundle.open(info) as source:
+                for chunk in iter(lambda: source.read(65536), b""):
+                    size += len(compressor.compress(chunk))
+            size += len(compressor.flush())
+        total += size + 92 + 2 * len(name.encode("utf-8"))
+    return total
 
 
 def prepare(apk_path, bundle_path, output_path):
@@ -75,13 +96,15 @@ def prepare(apk_path, bundle_path, output_path):
         # The internal overlay is NOT an AAB. Optional native debug symbols
         # are omitted; they do not belong in every installed editor copy.
         # Keep all other bundle metadata and compiled protobuf resources.
+        retained = {name for name in bundle_files if not name.startswith(DEBUG_PREFIX)}
+        estimate = estimate_runtime_size(bundle, retained)
         with ZipFile(output_path, "x", compression=ZIP_DEFLATED) as output:
-            for name in sorted(bundle_files - bundle_libs):
-                if name.startswith(DEBUG_PREFIX):
-                    continue
+            # Keep the small index first so Android can read the estimate without
+            # inflating the rest of the overlay or opening the APK template.
+            output.writestr(INDEX, HEADER + "\t" + str(estimate) + "\n" + "\n".join(records) + "\n")
+            for name in sorted(retained - bundle_libs):
                 with bundle.open(name) as source, output.open(name, "w") as target:
                     shutil.copyfileobj(source, target, 65536)
-            output.writestr(INDEX, HEADER + "\n" + "\n".join(records) + "\n")
     return len(records)
 
 

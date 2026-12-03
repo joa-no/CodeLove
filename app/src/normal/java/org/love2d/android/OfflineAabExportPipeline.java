@@ -56,27 +56,12 @@ final class OfflineAabExportPipeline {
         }
     }
 
-    /** Approximate bundle bytes from compressed overlay and shared native files. */
+    /** Build-time compressed runtime estimate, without reading native libraries. */
     static long estimateRuntimeBytes(Context context) throws IOException {
-        long size = 0;
+        if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
         try (InputStream input = context.getAssets().open(ASSET)) {
-            byte[] buffer = new byte[32768];
-            int n;
-            while ((n = input.read(buffer)) != -1) {
-                if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
-                size += n;
-                if (size > MAX_OVERLAY_BYTES) throw new IOException("Overlay exceeds size limit");
-            }
+            return OfflineAabTemplate.estimateRuntimeBytes(input);
         }
-        try (java.util.zip.ZipFile apk = new java.util.zip.ZipFile(OfflineApkTemplateStore.get(context))) {
-            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = apk.entries();
-            while (entries.hasMoreElements()) {
-                java.util.zip.ZipEntry entry = entries.nextElement();
-                if (entry.getName().startsWith("lib/") && !entry.isDirectory())
-                    size += entry.getCompressedSize();
-            }
-        }
-        return size;
     }
 
     /** Only the installed editor's internal asset is accepted; no network or SAF import. */
