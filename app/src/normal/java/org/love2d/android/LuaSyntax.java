@@ -25,12 +25,28 @@ final class LuaSyntax {
     private LuaSyntax() {
     }
 
+    interface Cancellation {
+        boolean isCancelled();
+    }
+
     /** Devolve trechos {inicio, fim, tipo} em ordem, sem sobreposicao. */
     static List<int[]> scan(String text) {
+        return scan(text, null);
+    }
+
+    /** Returns null, never partial tokens, when an obsolete analysis is cancelled. */
+    static List<int[]> scan(String text, Cancellation cancellation) {
+        if (cancellation != null && cancellation.isCancelled()) return null;
         List<int[]> out = new ArrayList<int[]>();
         int n = text.length();
         int i = 0;
+        int nextCheck = 1024;
         while (i < n) {
+            // Check periodically at token boundaries, not for every character.
+            if (cancellation != null && i >= nextCheck) {
+                if (cancellation.isCancelled()) return null;
+                nextCheck = i + 1024;
+            }
             char c = text.charAt(i);
 
             if (c == '-' && i + 1 < n && text.charAt(i + 1) == '-') {
@@ -88,6 +104,7 @@ final class LuaSyntax {
 
             i++;
         }
+        if (cancellation != null && cancellation.isCancelled()) return null;
         return out;
     }
 

@@ -157,7 +157,9 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
         @Override
         protected Styles analyze(StringBuilder content, Delegate<Void> delegate) {
             final int length = content.length();
-            final List<int[]> tokens = LuaSyntax.scan(content.toString());
+            if (delegate.isCancelled()) return null;
+            final List<int[]> tokens = LuaSyntax.scan(content.toString(), delegate::isCancelled);
+            if (tokens == null) return null;
             final MappedSpans.Builder builder = new MappedSpans.Builder();
             final int defaultColor = EditorColorScheme.TEXT_NORMAL;
             int line = 0;
