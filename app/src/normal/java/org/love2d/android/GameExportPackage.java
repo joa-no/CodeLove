@@ -90,7 +90,16 @@ final class GameExportPackage {
                 activity.runOnUiThread(() -> {
                     finish(activity, null);
                     if (!activity.isFinishing() && !activity.isDestroyed()) {
-                        CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
+                        if (e instanceof DirectSafStorage.InterruptedSaveException) {
+                            DirectSafStorage.InterruptedSaveException interrupted =
+                                    (DirectSafStorage.InterruptedSaveException) e;
+                            CodeLoveModal.message(activity,
+                                    activity.getString(R.string.cl_recovery_pending_save),
+                                    activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
+                                    activity.getString(android.R.string.ok));
+                        } else {
+                            CodeLoveNotice.error(activity, R.string.cl_export_love_failed);
+                        }
                     }
                 });
             }

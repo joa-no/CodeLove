@@ -156,7 +156,16 @@ final class GameExportApk {
             activity.runOnUiThread(() -> {
                 progress.close();
                 finish(activity, null);
-                reportError(activity, failedStage, e, bundle);
+                if (e instanceof DirectSafStorage.InterruptedSaveException) {
+                    DirectSafStorage.InterruptedSaveException interrupted =
+                            (DirectSafStorage.InterruptedSaveException) e;
+                    CodeLoveModal.message(activity,
+                            activity.getString(R.string.cl_recovery_pending_save),
+                            activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
+                            activity.getString(android.R.string.ok));
+                } else {
+                    reportError(activity, failedStage, e, bundle);
+                }
             });
         } finally {
             Arrays.fill(password, '\0');

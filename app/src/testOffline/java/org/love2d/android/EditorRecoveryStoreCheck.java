@@ -24,7 +24,15 @@ public final class EditorRecoveryStoreCheck {
             require(restarted.load(EditorRecoveryStore.DRAFT, other) == null, "Draft crossed document identity");
             byte[] before = EditorTextCodec.encode("original"), after = EditorTextCodec.encode("edited");
             restarted.write(EditorRecoveryStore.SAVE, new EditorRecoveryStore.Record(target, before, after));
-            require(Arrays.equals(new EditorRecoveryStore(directory).load(EditorRecoveryStore.SAVE, target).before, before), "Original was not durable");
+            EditorRecoveryStore.Record journal = new EditorRecoveryStore(directory).load(EditorRecoveryStore.SAVE, target);
+            require(Arrays.equals(journal.before, before), "Original was not durable");
+            require(journal.matchesSavedContents(before), "Untouched original should not block use");
+            require(journal.matchesSavedContents(after), "Completed save should not block use");
+            require(!journal.matchesSavedContents(EditorTextCodec.encode("edi")), "Partial save must block use");
+            require(!journal.matchesSavedContents(new byte[0]), "Truncated save must block use");
+            require(!journal.matchesSavedContents(EditorTextCodec.encode("external edit")), "Unrecognized bytes must require review");
+            require(new EditorRecoveryStore(directory).hasRecord(EditorRecoveryStore.SAVE, target),
+                    "Checking saved contents must not remove recovery data");
             require(restarted.pendingPaths("tree-A").size() == 1, "Recovery path not deduplicated");
             require(restarted.pendingPaths("tree-B").isEmpty(), "Recovery crossed project identity");
             require(restarted.hasRecord(EditorRecoveryStore.SAVE, target), "Save journal not listed");

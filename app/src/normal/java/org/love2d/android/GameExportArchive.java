@@ -113,6 +113,8 @@ final class GameExportArchive {
                 continue;
             }
             if (ExportArtifactPolicy.skip(entry.name, false, includeAndroidArtifacts)) continue;
+            // Never package a document with an unresolved interrupted save.
+            storage.inspectInterruptedSave(entry.file);
             reserve(path);
             if (++fileCount > MAX_ENTRIES) {
                 throw new IOException("O projeto excede o limite de 10.000 arquivos.");

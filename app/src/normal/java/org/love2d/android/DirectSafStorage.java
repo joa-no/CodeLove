@@ -187,7 +187,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         EditorRecoveryStore.Record record = recovery.load(EditorRecoveryStore.SAVE, target);
         if (record == null) return;
         byte[] current = readDocumentBytes(requireUri(file));
-        if (Arrays.equals(current, record.before) || Arrays.equals(current, record.after)) {
+        if (record.matchesSavedContents(current)) {
             if (Arrays.equals(current, record.before) && !Arrays.equals(record.before, record.after)
                     && recovery.load(EditorRecoveryStore.DRAFT, target) == null) {
                 // A durable save record may be the only surviving edited text.
@@ -550,6 +550,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Nao consegui criar " + out);
                 copyTree(entry.file, out, depth + 1, count);
             } else {
+                // Check even when the cached runtime copy would otherwise be reused.
+                checkInterruptedSave(entry.file);
                 String key = out.getAbsolutePath() + "\n" + entry.file.getAbsolutePath();
                 String version = entry.documentId + ":" + entry.size + ":" + entry.modified;
                 if (entry.modified > 0 && entry.size >= 0 && out.isFile()

@@ -43,6 +43,11 @@ final class EditorRecoveryStore {
             this.before = before;
             this.after = after;
         }
+
+        /** A completed or untouched save needs no manual repair. */
+        boolean matchesSavedContents(byte[] observed) {
+            return Arrays.equals(before, observed) || Arrays.equals(after, observed);
+        }
     }
 
     private final File directory;

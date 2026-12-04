@@ -315,4 +315,5 @@
     <string name="cl_lua_unfinished_long_string">Unclosed long string near %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Unclosed block comment near %1$s</string>
     <string name="cl_file_not_text_editable">This file format cannot be edited as text.</string>
+    <string name="cl_recovery_blocked_use">Saving %1$s was interrupted. Open the file and review the recovery options before running or exporting the game.</string>
 </resources>

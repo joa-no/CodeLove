@@ -3430,8 +3430,18 @@ public final class Workspace {
             Log.w(TAG, "Falha ao preparar o projeto para execucao", e);
             if (announceFailure) {
                 activity.runOnUiThread(() -> {
-                    if (!disposed && currentInstance == this && storage == activeSafStorage)
-                        toast(activity.getString(R.string.cl_locale_export_15));
+                    if (!disposed && currentInstance == this && storage == activeSafStorage) {
+                        if (e instanceof DirectSafStorage.InterruptedSaveException) {
+                            DirectSafStorage.InterruptedSaveException interrupted =
+                                    (DirectSafStorage.InterruptedSaveException) e;
+                            CodeLoveModal.message(activity,
+                                    activity.getString(R.string.cl_recovery_pending_save),
+                                    activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
+                                    activity.getString(android.R.string.ok));
+                        } else {
+                            toast(activity.getString(R.string.cl_locale_export_15));
+                        }
+                    }
                 });
             }
             return null;
