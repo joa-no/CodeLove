@@ -31,15 +31,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Experimental visual editor; diagrams are stored separately from Lua source. */
+/** Experimental visual editor; the selected project's SAF files own its diagrams. */
 final class NodeEditorView extends FrameLayout {
     private final Activity activity;
     private final OverlayUi ui;
     private final TextView hint, zoomReset;
-    interface ApplyCode { void apply(String source); }
+    interface SaveGraph { void save(NodeGraph graph, String previousMetadata); }
     private final Runnable dirtyChanged;
-    private final ApplyCode applyCode;
-    private final NodeGraphStore store;
+    private final SaveGraph saveAction;
+    private final LinkedHashMap<String, String> savedMetadata = new LinkedHashMap<>();
+    private DirectSafStorage graphStorage;
     private final FrameLayout add, delete, unlink, parameters, preview, save;
     private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, previewIcon, saveIcon;
     private final TextView saveStatus;
@@ -55,13 +56,12 @@ final class NodeEditorView extends FrameLayout {
     private NodeGraph.Node selected, pending;
     private boolean landscapeAvailable = true;
 
-    NodeEditorView(Activity activity, OverlayUi ui, Runnable dirtyChanged, ApplyCode applyCode) {
+    NodeEditorView(Activity activity, OverlayUi ui, Runnable dirtyChanged, SaveGraph saveAction) {
         super(activity);
         this.activity = activity;
         this.ui = ui;
         this.dirtyChanged = dirtyChanged;
-        this.applyCode = applyCode;
-        store = new NodeGraphStore(new File(activity.getNoBackupFilesDir(), "codelove-node-diagrams"));
+        this.saveAction = saveAction;
         setFocusableInTouchMode(true);
         grid = new GridCanvas();
         addView(grid, new LayoutParams(-1, -1));
@@ -157,28 +157,70 @@ final class NodeEditorView extends FrameLayout {
                 : "saf:" + target.project + "\u0000" + target.document;
     }
 
-    void setFile(File selectedFile, EditorRecoveryStore.Target target) {
+    void setFile(File selectedFile, EditorRecoveryStore.Target target,
+                 DirectSafStorage storage, String originalLua) {
         String nextKey = graphIdentity(selectedFile, target);
-        if (Objects.equals(file, selectedFile) && Objects.equals(graphKey, nextKey)) return;
+        if (Objects.equals(file, selectedFile) && Objects.equals(graphKey, nextKey)
+                && graphStorage == storage && graph != null) {
+            if (savedMetadata.get(graphKey) != null && !graph.preview().code.equals(originalLua))
+                graph.markChanged();
+            refreshContent();
+            return;
+        }
         file = selectedFile;
         graphKey = nextKey;
+        graphStorage = storage;
         selected = pending = null;
         graph = null;
         loadFailed = false;
-        if (file != null && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
+        if (file != null && storage != null && target != null
+                && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
             graph = graphs.get(graphKey);
-            if (graph == null) {
+            if (graph == null || !graph.isDirty()) {
                 try {
-                    graph = store.load(graphKey);
+                    File metadata = storage.nodeMetadata(file, false, false);
+                    String raw = metadata == null ? null : storage.readText(metadata, EditorRecoveryStore.MAX_BYTES);
+                    if (metadata != null && raw == null) throw new java.io.IOException("Unreadable diagram");
+                    if ("".equals(raw)) raw = null;
+                    graph = raw == null ? new NodeGraph() : NodeGraphStore.decode(raw);
                     graphs.put(graphKey, graph);
+                    savedMetadata.put(graphKey, raw);
                 } catch (java.io.IOException | RuntimeException error) {
-                    android.util.Log.w("CodeLove", "Cannot load Node diagram", error);
+                    android.util.Log.w("CodeLove", "Cannot load project Node diagram", error);
+                    graph = null;
                     loadFailed = true;
                 }
+            }
+            if (graph != null && savedMetadata.get(graphKey) != null
+                    && !graph.preview().code.equals(originalLua)) {
+                graph.markChanged();
+                CodeLoveNotice.show(activity, R.string.cl_node_source_differs);
             }
         }
         grid.reset();
         refreshContent();
+    }
+
+    boolean isCurrentGraph(NodeGraph expected) { return graph == expected && graphKey != null; }
+
+    void metadataWritten(NodeGraph expected, String metadata) {
+        if (isCurrentGraph(expected)) savedMetadata.put(graphKey, metadata);
+    }
+
+    void graphSaved(NodeGraph expected) {
+        if (isCurrentGraph(expected)) {
+            graph.markSaved();
+            refreshContent();
+        }
+    }
+
+    void forgetCleanGraph(File file, EditorRecoveryStore.Target target) {
+        String key = graphIdentity(file, target);
+        NodeGraph cached = graphs.get(key);
+        if (cached != null && !cached.isDirty()) {
+            graphs.remove(key);
+            savedMetadata.remove(key);
+        }
     }
 
     boolean isDirty(File file, EditorRecoveryStore.Target target) {
@@ -193,6 +235,8 @@ final class NodeEditorView extends FrameLayout {
 
     void clearSession() {
         graphs.clear();
+        savedMetadata.clear();
+        graphStorage = null;
         file = null;
         graphKey = null;
         graph = null;
@@ -205,13 +249,7 @@ final class NodeEditorView extends FrameLayout {
 
     private void saveGraph() {
         if (graph == null || !graph.isDirty() || graphKey == null) return;
-        try {
-            store.save(graphKey, graph);
-            refreshContent();
-        } catch (java.io.IOException | RuntimeException error) {
-            android.util.Log.w("CodeLove", "Cannot save Node diagram", error);
-            CodeLoveNotice.error(activity, R.string.cl_node_save_failed);
-        }
+        saveAction.save(graph, savedMetadata.get(graphKey));
     }
 
     private void updateSaveState() {
@@ -515,16 +553,12 @@ final class NodeEditorView extends FrameLayout {
             panel.addView(frame, source);
         }
         LinearLayout actions = new LinearLayout(activity);
-        TextView copy = dialogButton(R.string.cl_node_copy_code, false);
-        TextView apply = dialogButton(R.string.cl_node_apply_code, true);
+        TextView copy = dialogButton(R.string.cl_node_copy_code, true);
         TextView close = dialogButton(android.R.string.ok, false);
         LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
         copyParams.rightMargin = dp(6);
         actions.addView(copy, copyParams);
-        LinearLayout.LayoutParams applyParams = new LinearLayout.LayoutParams(0, dp(40), 1.25f);
-        applyParams.rightMargin = dp(6);
-        actions.addView(apply, applyParams);
-        actions.addView(close, new LinearLayout.LayoutParams(0, dp(40), 0.55f));
+        actions.addView(close, new LinearLayout.LayoutParams(0, dp(40), 1f));
         panel.addView(actions);
         copy.setEnabled(code != null);
         copy.setAlpha(code != null ? 1f : 0.45f);
@@ -536,16 +570,6 @@ final class NodeEditorView extends FrameLayout {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lua", result.code));
                 CodeLoveNotice.show(activity, R.string.cl_node_code_copied);
             }
-        });
-        apply.setEnabled(result.isRunnable());
-        apply.setAlpha(apply.isEnabled() ? 1f : 0.45f);
-        apply.setOnClickListener(v -> {
-            if (hasDirtyGraphs()) {
-                CodeLoveNotice.show(activity, R.string.cl_node_save_before_apply);
-                return;
-            }
-            dialog.dismiss();
-            applyCode.apply(result.code);
         });
         close.setOnClickListener(v -> dialog.dismiss());
         openNodeDialog(dialog, panel, 520, 360, () -> { if (code != null) code.release(); });

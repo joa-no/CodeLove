@@ -566,11 +566,6 @@ public final class Workspace {
             }
 
             @Override
-            public void onNodeCodeApplied() {
-                setNodeMode(false);
-            }
-
-            @Override
             public void onActiveTabChanged() {
                 applyLayout();
                 renderTree();
@@ -2256,6 +2251,7 @@ public final class Workspace {
                 List<DirectSafStorage.Entry> kids = activeSafStorage.list(dir);
                 boolean any = false;
                 for (DirectSafStorage.Entry entry : kids) {
+                    if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
                     File f = entry.file;
                     boolean isDir = entry.directory;
                     boolean nameMatch = query.isEmpty()
@@ -3274,7 +3270,8 @@ public final class Workspace {
 
         boolean ok;
         if (activeSafStorage != null && activeSafStorage.contains(target)) {
-            ok = activeSafStorage.delete(target);
+            ok = activeSafStorage.delete(target,
+                    () -> CodeLoveNotice.error(activity, R.string.cl_node_delete_metadata_failed));
         } else {
             ok = FileOps.deleteRecursive(target);
         }

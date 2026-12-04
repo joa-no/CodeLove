@@ -6,6 +6,11 @@ import java.util.Locale;
 final class ExportArtifactPolicy {
     private ExportArtifactPolicy() {}
 
+    /** The root editor metadata folder is not a game asset. */
+    static boolean editorMetadata(String name, boolean directory, int depth) {
+        return depth == 0 && directory && ".codelove".equals(name);
+    }
+
     static boolean skip(String name, boolean directory, boolean includeAndroidArtifacts) {
         if (directory || includeAndroidArtifacts) return false;
         String lower = name.toLowerCase(Locale.ROOT);

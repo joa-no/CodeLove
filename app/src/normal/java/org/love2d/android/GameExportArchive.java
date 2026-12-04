@@ -99,6 +99,7 @@ final class GameExportArchive {
             String prefix, int depth) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Projeto profundo demais.");
         for (DirectSafStorage.Entry entry : entries) {
+            if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             if (++entryCount > MAX_ENTRIES) {
                 throw new IOException("O projeto excede o limite de 10.000 entradas.");
@@ -146,6 +147,7 @@ final class GameExportArchive {
                                                int depth, int[] entries) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Project depth exceeds export limit");
         for (DirectSafStorage.Entry entry : storage.list(folder)) {
+            if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
             if (ExportArtifactPolicy.skip(entry.name, entry.directory, false)) return true;
@@ -166,6 +168,7 @@ final class GameExportArchive {
         long bytes = 0;
         for (DirectSafStorage.Entry entry : storage.list(folder)) {
             if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
+            if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
             if (ExportArtifactPolicy.skip(entry.name, entry.directory, includeAndroidArtifacts)) continue;
             long size = entry.directory ? estimateEntries(storage, entry.file, depth + 1, entries, includeAndroidArtifacts)

@@ -359,9 +359,11 @@
     <string name="cl_node_save_before_close">Salve o diagrama antes de fechar ou trocar de projeto.</string>
     <string name="cl_node_discard_warning">As alterações não salvas dos diagramas serão descartadas. Os diagramas já salvos permanecerão intactos.</string>
     <string name="cl_node_discard_exit">Descartar e sair</string>
-    <string name="cl_node_apply_code">Aplicar ao editor</string>
-    <string name="cl_node_save_before_apply">Salve todos os diagramas alterados antes de aplicar o código Lua.</string>
     <string name="cl_node_code_dirty">Salve as alterações do código Lua existente antes de aplicar o código gerado.</string>
-    <string name="cl_node_apply_warning">Substituir o texto de %1$s no editor pelo Lua gerado? O arquivo original só será alterado quando você salvá-lo manualmente.</string>
     <string name="cl_node_code_too_large">O código gerado excede o limite de tamanho do editor.</string>
+    <string name="cl_node_source_differs">O diagrama salvo e o Lua estão diferentes. Revise antes de salvar.</string>
+    <string name="cl_node_replace_source">Salvar o diagrama e substituir o Lua existente em %1$s? Isso grava diretamente no seu projeto.</string>
+    <string name="cl_node_metadata_changed">O diagrama foi alterado fora do CodeLove. Saia do modo Node e reabra o arquivo antes de salvar.</string>
+    <string name="cl_node_partial_save">O diagrama foi gravado, mas o Lua não pôde ser salvo. As alterações continuam pendentes; tente novamente após resolver o erro.</string>
+    <string name="cl_node_delete_metadata_failed">O arquivo foi excluído, mas não foi possível remover seu diagrama.</string>
 </resources>

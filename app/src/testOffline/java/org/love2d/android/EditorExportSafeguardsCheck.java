@@ -22,6 +22,11 @@ public final class EditorExportSafeguardsCheck {
                 || ExportArtifactPolicy.skip("game.apk.txt", false, false)
                 || ExportArtifactPolicy.skip("assets.love", false, false))
             throw new AssertionError("Export artifact policy");
+        if (!ExportArtifactPolicy.editorMetadata(".codelove", true, 0)
+                || ExportArtifactPolicy.editorMetadata(".codelove", false, 0)
+                || ExportArtifactPolicy.editorMetadata(".codelove", true, 1)
+                || ExportArtifactPolicy.editorMetadata("assets", true, 0))
+            throw new AssertionError("Reserved root metadata policy");
         String[] nonText = {"empty.APK", "game.aab", "packed.love", "image.PNG",
                 "sound.ogg", "movie.mp4", "font.otf", "library.so", "code.luac",
                 "backup.p12", "key.jks", "archive.tar.gz", "database.sqlite", "doc.pdf"};

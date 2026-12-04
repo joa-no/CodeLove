@@ -359,9 +359,11 @@
     <string name="cl_node_save_before_close">Save the diagram before closing or switching projects.</string>
     <string name="cl_node_discard_warning">Unsaved diagram changes will be discarded. Previously saved diagrams will remain unchanged.</string>
     <string name="cl_node_discard_exit">Discard and exit</string>
-    <string name="cl_node_apply_code">Apply to editor</string>
-    <string name="cl_node_save_before_apply">Save all modified diagrams before applying Lua code.</string>
     <string name="cl_node_code_dirty">Save the existing Lua changes before applying generated code.</string>
-    <string name="cl_node_apply_warning">Replace the text in %1$s with the generated Lua in the editor? The original file will only change when you manually save it.</string>
     <string name="cl_node_code_too_large">Generated code exceeds the editor size limit.</string>
+    <string name="cl_node_source_differs">Saved diagram and Lua source differ. Review before saving.</string>
+    <string name="cl_node_replace_source">Save the diagram and replace the existing Lua in %1$s? This writes directly to your project.</string>
+    <string name="cl_node_metadata_changed">The diagram changed outside CodeLove. Exit Node mode and reopen the file before saving.</string>
+    <string name="cl_node_partial_save">Diagram written, but Lua could not be saved. Changes remain pending; retry after resolving the error.</string>
+    <string name="cl_node_delete_metadata_failed">Source deleted, but its diagram could not be removed.</string>
 </resources>

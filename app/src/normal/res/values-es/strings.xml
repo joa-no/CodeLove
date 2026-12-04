@@ -359,9 +359,11 @@
     <string name="cl_node_save_before_close">Guarda el diagrama antes de cerrar o cambiar de proyecto.</string>
     <string name="cl_node_discard_warning">Se descartarán los cambios de diagramas sin guardar. Los diagramas guardados no cambiarán.</string>
     <string name="cl_node_discard_exit">Descartar y salir</string>
-    <string name="cl_node_apply_code">Aplicar al editor</string>
-    <string name="cl_node_save_before_apply">Guarda todos los diagramas modificados antes de aplicar Lua.</string>
     <string name="cl_node_code_dirty">Guarda los cambios de Lua existentes antes de aplicar el código generado.</string>
-    <string name="cl_node_apply_warning">¿Reemplazar el texto de %1$s en el editor por el Lua generado? El archivo original solo cambiará cuando lo guardes manualmente.</string>
     <string name="cl_node_code_too_large">El código generado supera el límite de tamaño del editor.</string>
+    <string name="cl_node_source_differs">El diagrama guardado y el Lua son distintos. Revisa antes de guardar.</string>
+    <string name="cl_node_replace_source">¿Guardar el diagrama y reemplazar el Lua existente en %1$s? Esto escribe directamente en el proyecto.</string>
+    <string name="cl_node_metadata_changed">El diagrama cambió fuera de CodeLove. Sal del modo Node y vuelve a abrir el archivo antes de guardar.</string>
+    <string name="cl_node_partial_save">Se escribió el diagrama, pero no se pudo guardar Lua. Los cambios siguen pendientes; vuelve a intentarlo tras resolver el error.</string>
+    <string name="cl_node_delete_metadata_failed">El archivo fue eliminado, pero no se pudo eliminar su diagrama.</string>
 </resources>

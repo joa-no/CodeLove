@@ -446,7 +446,61 @@ final class DirectSafStorage implements CodeEditor.Storage {
             DocumentsContract.Document.MIME_TYPE_DIR);
     }
 
+    /** Resolve a project-relative companion, never an app-private copy of it. */
+    synchronized File nodeMetadata(File source, boolean directory, boolean create) throws IOException {
+        if (!contains(source) || source.equals(syntheticRoot)) return null;
+        String path = source.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1);
+        String[] parts = path.split("/", -1);
+        if (parts.length == 0 || NodeGraphStore.DIRECTORY.equals(parts[0])) return null;
+        File folder = nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, create);
+        if (folder == null) return null;
+        for (int i = 0; i < parts.length; i++) {
+            validateName(parts[i]);
+            boolean last = i == parts.length - 1;
+            String name = last && !directory ? parts[i] + ".node" : parts[i];
+            folder = nodeChild(folder, name, !last || directory, create);
+            if (folder == null) return null;
+        }
+        return folder;
+    }
+
+    private File nodeChild(File parent, String name, boolean directory, boolean create) throws IOException {
+        Entry found = null;
+        for (Entry entry : list(parent)) {
+            if (!name.equals(entry.name)) continue;
+            if (found != null || entry.directory != directory) throw new IOException("Conflicting Node metadata: " + name);
+            found = entry;
+        }
+        if (found != null) return found.file;
+        if (!create) return null;
+        Entry made = directory ? createDirectory(parent, name) : createFile(parent, name);
+        for (Entry entry : list(parent))
+            if (name.equals(entry.name) && entry.directory == directory && made.documentId.equals(entry.documentId))
+                return entry.file;
+        throw new IOException("Provider changed Node metadata name");
+    }
+
     synchronized boolean delete(File file) {
+        return delete(file, null);
+    }
+
+    synchronized boolean delete(File file, Runnable onMetadataCleanupFailed) {
+        File metadata = null;
+        try {
+            metadata = nodeMetadata(file, isDirectory(file), false);
+        } catch (IOException | RuntimeException error) {
+            android.util.Log.w("CodeLove", "Cannot inspect Node metadata before delete", error);
+            return false;
+        }
+        if (!deleteDocument(file)) return false;
+        if (metadata != null && !deleteDocument(metadata)) {
+            android.util.Log.w("CodeLove", "Source deleted; associated diagram could not be removed: " + metadata);
+            if (onMetadataCleanupFailed != null) onMetadataCleanupFailed.run();
+        }
+        return true;
+    }
+
+    private boolean deleteDocument(File file) {
         try {
             Uri uri = requireUri(file);
             boolean ok = DocumentsContract.deleteDocument(resolver, uri);
@@ -461,6 +515,28 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized File rename(File target, String newName) throws IOException {
+        validateName(newName);
+        boolean directory = isDirectory(target);
+        File metadata = nodeMetadata(target, directory, false);
+        if (metadata == null) return renameDocument(target, newName);
+        File destination = new File(target.getParentFile(), newName);
+        if (nodeMetadata(destination, directory, false) != null)
+            throw new IOException("Destination already has Node metadata");
+        String oldName = metadata.getName();
+        File renamed = renameDocument(metadata, directory ? newName : newName + ".node");
+        try {
+            return renameDocument(target, newName);
+        } catch (IOException | RuntimeException error) {
+            try { renameDocument(renamed, oldName); }
+            catch (IOException | RuntimeException rollback) {
+                error.addSuppressed(rollback);
+                android.util.Log.e("CodeLove", "Could not restore renamed Node metadata", rollback);
+            }
+            throw error;
+        }
+    }
+
+    private File renameDocument(File target, String newName) throws IOException {
         validateName(newName);
         Uri uri = requireUri(target);
         Uri renamed = DocumentsContract.renameDocument(resolver, uri, newName);
@@ -494,6 +570,31 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized File move(File target, File destination) throws IOException {
+        boolean directory = isDirectory(target);
+        File metadata = nodeMetadata(target, directory, false);
+        if (metadata == null) return moveDocument(target, destination);
+        File targetAtDestination = new File(destination, target.getName());
+        if (nodeMetadata(targetAtDestination, directory, false) != null)
+            throw new IOException("Destination already has Node metadata");
+        File metadataParent = destination.equals(syntheticRoot)
+                ? nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, true)
+                : nodeMetadata(destination, true, true);
+        if (metadataParent == null) throw new IOException("Cannot prepare diagram destination");
+        File oldParent = metadata.getParentFile();
+        File moved = moveDocument(metadata, metadataParent);
+        try {
+            return moveDocument(target, destination);
+        } catch (IOException | RuntimeException error) {
+            try { moveDocument(moved, oldParent); }
+            catch (IOException | RuntimeException rollback) {
+                error.addSuppressed(rollback);
+                android.util.Log.e("CodeLove", "Could not restore moved Node metadata", rollback);
+            }
+            throw error;
+        }
+    }
+
+    private File moveDocument(File target, File destination) throws IOException {
         Uri sourceUri = requireUri(target);
         Uri sourceParentUri = requireUri(target.getParentFile());
         Uri destinationUri = requireUri(destination);
@@ -554,6 +655,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         List<Entry> children = list(source);
         java.util.Set<String> names = new java.util.HashSet<>();
         for (Entry entry : children) {
+            if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             names.add(entry.name);
             if (++count[0] > MAX_ENTRIES) throw new IOException("Projeto grande demais.");

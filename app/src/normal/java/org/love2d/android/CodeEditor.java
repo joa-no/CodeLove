@@ -55,7 +55,6 @@ final class CodeEditor {
         void onClosed();
         void onFilesRequested();
         void onActiveTabChanged();
-        void onNodeCodeApplied();
 
     }
 
@@ -341,7 +340,7 @@ final class CodeEditor {
         view.addView(emptyState, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        nodeEditor = new NodeEditorView(activity, ui, this::renderTabStrip, this::applyGeneratedNodeCode);
+        nodeEditor = new NodeEditorView(activity, ui, this::renderTabStrip, this::saveNodeDiagram);
         nodeEditor.setVisibility(View.GONE);
         view.addView(nodeEditor, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -478,9 +477,10 @@ final class CodeEditor {
         nodeEditor.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
         if (nodeMode) {
             TabState active = file == null ? null : openTabs.get(file.getAbsolutePath());
-            if (active == null || (active.storage instanceof DirectSafStorage && active.recoveryTarget == null))
-                nodeEditor.setFile(null, null);
-            else nodeEditor.setFile(active.file, active.recoveryTarget);
+            if (active == null || !(active.storage instanceof DirectSafStorage) || active.recoveryTarget == null)
+                nodeEditor.setFile(null, null, null, null);
+            else nodeEditor.setFile(active.file, active.recoveryTarget,
+                    (DirectSafStorage) active.storage, active.original);
         }
         if (nodeMode) title.setText(R.string.cl_node_title);
         else title.setText(noFile ? "CodeLove" : file.getName());
@@ -537,53 +537,116 @@ final class CodeEditor {
         return nodeEditor.isDirty(tab.file, tab.recoveryTarget);
     }
 
-    private void applyGeneratedNodeCode(String source) {
-        if (!nodeMode || file == null || !highlightLua || source.isEmpty()) return;
-        if (nodeEditor.hasDirtyGraphs()) {
-            CodeLoveNotice.show(activity, R.string.cl_node_save_before_apply);
-            return;
-        }
+    /** The Node Save action uses the same source tab, SAF journal and manual save path. */
+    private void saveNodeDiagram(NodeGraph graph, String previousMetadata) {
+        if (!nodeMode || file == null || !(storage instanceof DirectSafStorage)
+                || !nodeEditor.isCurrentGraph(graph)) return;
         if (dirty) {
             CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
             return;
         }
+        final File expectedFile = file;
+        final DirectSafStorage saf = (DirectSafStorage) storage;
+        final TabState tab = openTabs.get(file.getAbsolutePath());
+        if (tab == null || tab.recoveryTarget == null) return;
+        final String metadata;
+        final String current;
+        final NodeGraph.Preview preview = graph.preview();
         try {
-            if (EditorTextCodec.encode(source).length > MAX_BYTES) {
+            metadata = NodeGraphStore.encode(graph);
+            if (EditorTextCodec.encode(preview.code).length > MAX_BYTES) {
                 CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
                 return;
             }
-        } catch (EditorTextCodec.InvalidEncodingException invalid) {
-            CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
+            if (!expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget)))
+                throw new IOException("Node source identity changed");
+            current = saf.readText(expectedFile, MAX_BYTES);
+            if (current == null) throw new IOException("Unreadable Lua source");
+        } catch (DirectSafStorage.InterruptedSaveException error) {
+            offerInterruptedSave(expectedFile, saf, error, () -> {});
+            return;
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot prepare Node save", error);
+            CodeLoveNotice.error(activity, R.string.cl_node_save_failed);
             return;
         }
-        final File expectedFile = file;
-        final Storage expectedStorage = storage;
-        final TabState expectedTab = openTabs.get(file.getAbsolutePath());
-        if (expectedTab == null) return;
-        CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_apply_code),
-                activity.getString(R.string.cl_node_apply_warning, expectedFile.getName()),
-                activity.getString(R.string.cl_node_apply_code), () -> {
-                    if (!nodeMode || dirty || nodeEditor.hasDirtyGraphs()
-                            || !expectedFile.equals(file) || storage != expectedStorage
-                            || openTabs.get(expectedFile.getAbsolutePath()) != expectedTab) return;
-                    if (expectedStorage instanceof DirectSafStorage
-                            && (expectedTab.recoveryTarget == null || !expectedTab.recoveryTarget.sameDocument(
-                                    recoveryTargetFor(expectedStorage, expectedFile)))) {
-                        CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
+        Runnable commit = () -> {
+            if (!nodeMode || dirty || !expectedFile.equals(file) || storage != saf
+                    || openTabs.get(expectedFile.getAbsolutePath()) != tab
+                    || !nodeEditor.isCurrentGraph(graph)) return;
+            File sidecar = null;
+            try {
+                synchronized (saf) {
+                    // Revalidate the graph, source and sidecar after any confirmation.
+                    if (!metadata.equals(NodeGraphStore.encode(graph))
+                            || !expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget))
+                            || !current.equals(saf.readText(expectedFile, MAX_BYTES)))
+                        throw new IOException("Node source or graph changed during confirmation");
+                    sidecar = saf.nodeMetadata(expectedFile, false, false);
+                    String latest = sidecar == null ? null : saf.readText(sidecar, MAX_BYTES);
+                    if (sidecar != null && latest == null) throw new IOException("Unreadable diagram");
+                    if ("".equals(latest)) latest = null;
+                    if (!java.util.Objects.equals(previousMetadata, latest)) {
+                        CodeLoveNotice.error(activity, R.string.cl_node_metadata_changed);
                         return;
                     }
-                    if (!source.equals(soraInput.getText().toString())) {
-                        loading = true;
-                        try { soraInput.setText(source); }
-                        finally { loading = false; }
-                        dirty = true;
-                        saveFailureNotified = false;
-                        snapshotActiveTab();
-                        listener.onEdited();
+                    if (sidecar == null) sidecar = saf.nodeMetadata(expectedFile, false, true);
+                    if (sidecar == null) throw new IOException("Cannot locate project diagram");
+                    if (!metadata.equals(latest) && !saf.writeText(sidecar, metadata))
+                        throw new IOException("Diagram save failed");
+                    // If Lua saving fails, the diagram stays dirty. The persisted
+                    // metadata is remembered so retry does not mistake it for an external edit.
+                    nodeEditor.metadataWritten(graph, metadata);
+                    try { recovery.clearDraft(saf.recoveryTarget(sidecar)); }
+                    catch (IOException cleanup) { Log.w(TAG, "Cannot clear diagram recovery draft", cleanup); }
+                    if (!expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget))
+                            || !current.equals(saf.readText(expectedFile, MAX_BYTES))) {
+                        CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
+                        return;
                     }
-                    listener.onNodeCodeApplied();
+                    if (!current.equals(preview.code) && !writeTextNow(preview.code)) {
+                        CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
+                        return;
+                    }
+                    loading = true;
+                    try { soraInput.setText(preview.code); }
+                    finally { loading = false; }
+                    originalText = preview.code;
+                    tab.text = preview.code;
+                    tab.original = preview.code;
+                    tab.dirty = false;
+                    dirty = false;
+                    nodeEditor.graphSaved(graph);
                     renderTabStrip();
-                }, () -> {});
+                }
+            } catch (DirectSafStorage.InterruptedSaveException error) {
+                try {
+                    File interrupted = saf.resolveRecoveryTarget(error.record.target);
+                    offerInterruptedSave(interrupted, saf, error, () -> {});
+                } catch (IOException unavailable) {
+                    CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
+                }
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Cannot synchronize project Node diagram", error);
+                CodeLoveNotice.error(activity, R.string.cl_node_save_failed);
+            }
+        };
+        String warning = null;
+        boolean previouslyGenerated = false;
+        if (previousMetadata != null) {
+            try { previouslyGenerated = NodeGraphStore.decode(previousMetadata).preview().code.equals(current); }
+            catch (IOException invalid) { Log.w(TAG, "Cannot verify previous graph", invalid); }
+        }
+        if (!current.isEmpty() && !current.equals(preview.code) && !previouslyGenerated)
+            warning = activity.getString(R.string.cl_node_replace_source, expectedFile.getName());
+        if (preview.disconnectedActions > 0) {
+            String detached = activity.getString(R.string.cl_node_unconnected, preview.disconnectedActions);
+            warning = warning == null ? detached : warning + "\n\n" + detached;
+        }
+        if (warning != null) {
+            CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_save),
+                    warning, activity.getString(R.string.cl_node_save), commit, () -> {});
+        } else commit.run();
     }
 
     NodeGraph.Preview nodePlaybackPreview(EditorRecoveryStore.Target target) {
@@ -1058,6 +1121,7 @@ final class CodeEditor {
             return false;
         }
         boolean activeRemoved = file != null && file.getAbsolutePath().equals(key);
+        nodeEditor.forgetCleanGraph(target.file, target.recoveryTarget);
         openTabs.remove(key);
         if (activeRemoved) {
             if (openTabs.isEmpty()) emptyEditor();
@@ -1094,6 +1158,7 @@ final class CodeEditor {
             notifyUnsavedChanges();
             return false;
         }
+        nodeEditor.clearSession();
         openTabs.clear();
         emptyEditor();
         return true;
@@ -1121,7 +1186,10 @@ final class CodeEditor {
         }
         if (affected.isEmpty()) return true;
         boolean activeRemoved = file != null && affected.contains(file.getAbsolutePath());
-        for (String path : affected) openTabs.remove(path);
+        for (String path : affected) {
+            TabState tab = openTabs.remove(path);
+            if (tab != null) nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
+        }
         if (activeRemoved) {
             if (openTabs.isEmpty()) emptyEditor();
             else {

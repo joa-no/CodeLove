@@ -1,113 +1,88 @@
 package org.love2d.android;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.List;
 
-/** Versioned private diagram files. No project or runtime file is written here. */
+/** Portable diagram text codec. The existing SAF editor storage owns all file I/O. */
 final class NodeGraphStore {
-    private static final int MAGIC = 0x434C4E31; // CLN1
-    private static final long MAX_BYTES = 1024L * 1024L;
-    private final File directory;
-    private boolean cleanedAbandonedWrites;
+    static final String DIRECTORY = ".codelove";
+    private static final String HEADER = "CLNODE1\n";
+    private static final int MAX_BYTES = 512 * 1024;
 
-    NodeGraphStore(File directory) { this.directory = directory; }
+    private NodeGraphStore() {}
 
-    private File file(String key) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
-            StringBuilder name = new StringBuilder();
-            for (byte b : hash) {
-                name.append(Character.forDigit((b >> 4) & 15, 16));
-                name.append(Character.forDigit(b & 15, 16));
-            }
-            return new File(directory, name + ".clnode");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
+    static String encode(NodeGraph graph) throws IOException {
+        StringBuilder out = new StringBuilder(HEADER);
+        List<NodeGraph.Node> nodes = graph.nodes();
+        out.append(nodes.size()).append('\n');
+        for (NodeGraph.Node node : nodes) {
+            // Escape NUL (rejected by the text editor) and backslash. Other characters
+            // including newlines are length-prefixed and retained verbatim.
+            String value = node.text().replace("\\", "\\\\").replace("\0", "\\0");
+            out.append(node.kind.name()).append(' ').append(node.x).append(' ')
+                    .append(node.y).append(' ')
+                    .append(node.next == null ? -1 : nodes.indexOf(node.next)).append(' ')
+                    .append(value.length()).append('\n').append(value).append('\n');
         }
+        String text = out.toString();
+        if (text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)
+            throw new IOException("Diagram exceeds editor size limit");
+        return text;
     }
 
-    private void cleanAbandonedWrites() {
-        if (cleanedAbandonedWrites) return;
-        cleanedAbandonedWrites = true;
-        File[] pending = directory.listFiles();
-        if (pending == null) return;
-        for (File file : pending)
-            if (file.isFile() && file.getName().startsWith("node-") && file.getName().endsWith(".tmp"))
-                file.delete();
-    }
-
-    NodeGraph load(String key) throws IOException {
-        cleanAbandonedWrites();
-        File source = file(key);
+    static NodeGraph decode(String text) throws IOException {
+        if (text == null || !text.startsWith(HEADER)
+                || text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)
+            throw new IOException("Unknown or oversized diagram");
         NodeGraph graph = new NodeGraph();
-        if (!source.exists()) return graph;
-        if (!source.isFile() || source.length() > MAX_BYTES) throw new IOException("Invalid diagram size");
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(source)))) {
-            if (in.readInt() != MAGIC || !key.equals(in.readUTF()))
-                throw new IOException("Unknown diagram format or identity");
-            int count = in.readInt();
+        int pos = HEADER.length();
+        try {
+            int end = text.indexOf('\n', pos);
+            if (end < 0) throw new IOException("Missing node count");
+            int count = Integer.parseInt(text.substring(pos, end));
             if (count < 0 || count > NodeGraph.MAX_NODES) throw new IOException("Invalid node count");
+            pos = end + 1;
             int[] edges = new int[count];
             for (int i = 0; i < count; i++) {
-                NodeGraph.Kind kind;
-                try { kind = NodeGraph.Kind.valueOf(in.readUTF()); }
-                catch (IllegalArgumentException e) { throw new IOException("Unknown node kind", e); }
-                NodeGraph.Node node = graph.add(kind, in.readFloat(), in.readFloat());
-                String value = in.readUTF();
-                if (node == null || (kind.input ? !graph.setText(node, value) : !value.isEmpty()))
-                    throw new IOException("Invalid node");
-                edges[i] = in.readInt();
-                if (edges[i] < -1 || edges[i] >= count) throw new IOException("Invalid edge index");
+                end = text.indexOf('\n', pos);
+                if (end < 0) throw new IOException("Missing node header");
+                String[] parts = text.substring(pos, end).split(" ", -1);
+                if (parts.length != 5) throw new IOException("Invalid node header");
+                NodeGraph.Kind kind = NodeGraph.Kind.valueOf(parts[0]);
+                NodeGraph.Node node = graph.add(kind, Float.parseFloat(parts[1]), Float.parseFloat(parts[2]));
+                edges[i] = Integer.parseInt(parts[3]);
+                int length = Integer.parseInt(parts[4]);
+                pos = end + 1;
+                if (node == null || edges[i] < -1 || edges[i] >= count
+                        || length < 0 || length > NodeGraph.MAX_TEXT_LENGTH * 2
+                        || length >= text.length() - pos || text.charAt(pos + length) != '\n')
+                    throw new IOException("Invalid diagram record");
+                StringBuilder value = new StringBuilder();
+                for (int j = pos; j < pos + length; j++) {
+                    char ch = text.charAt(j);
+                    if (ch == '\\') {
+                        if (++j >= pos + length) throw new IOException("Incomplete escape");
+                        char escaped = text.charAt(j);
+                        if (escaped == '0') ch = 0;
+                        else if (escaped == '\\') ch = '\\';
+                        else throw new IOException("Invalid escape");
+                    }
+                    value.append(ch);
+                }
+                if (kind.input ? !graph.setText(node, value.toString()) : value.length() != 0)
+                    throw new IOException("Invalid parameter");
+                pos += length + 1;
             }
+            if (pos != text.length()) throw new IOException("Trailing diagram data");
             List<NodeGraph.Node> nodes = graph.nodes();
-            for (int i = 0; i < count; i++) {
+            for (int i = 0; i < count; i++)
                 if (edges[i] >= 0 && !graph.connect(nodes.get(i), nodes.get(edges[i])))
                     throw new IOException("Invalid connection");
-            }
-            if (in.read() != -1) throw new IOException("Trailing diagram bytes");
             graph.markSaved();
             return graph;
-        }
-    }
-
-    void save(String key, NodeGraph graph) throws IOException {
-        // A failed/unsupported read is never silently replaced by a fresh graph.
-        load(key);
-        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create diagram directory");
-        File destination = file(key);
-        File temporary = File.createTempFile("node-", ".tmp", directory);
-        try {
-            try (FileOutputStream stream = new FileOutputStream(temporary);
-                 DataOutputStream out = new DataOutputStream(new BufferedOutputStream(stream))) {
-                out.writeInt(MAGIC);
-                out.writeUTF(key);
-                List<NodeGraph.Node> nodes = graph.nodes();
-                out.writeInt(nodes.size());
-                for (NodeGraph.Node node : nodes) {
-                    out.writeUTF(node.kind.name());
-                    out.writeFloat(node.x);
-                    out.writeFloat(node.y);
-                    out.writeUTF(node.text());
-                    out.writeInt(node.next == null ? -1 : nodes.indexOf(node.next));
-                }
-                out.flush();
-                stream.getFD().sync();
-            }
-            if (temporary.length() > MAX_BYTES || !temporary.renameTo(destination))
-                throw new IOException("Cannot publish diagram");
-            graph.markSaved();
-        } finally {
-            if (temporary.exists()) temporary.delete();
+        } catch (IllegalArgumentException | IndexOutOfBoundsException error) {
+            throw new IOException("Invalid diagram", error);
         }
     }
 }

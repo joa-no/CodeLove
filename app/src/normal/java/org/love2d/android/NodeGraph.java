@@ -28,6 +28,7 @@ final class NodeGraph {
     private boolean dirty;
     boolean isDirty() { return dirty; }
     void markSaved() { dirty = false; }
+    void markChanged() { dirty = true; }
 
     private static boolean validPosition(float value) {
         return !Float.isNaN(value) && !Float.isInfinite(value) && Math.abs(value) <= 1000000f;
