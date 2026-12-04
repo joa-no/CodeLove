@@ -542,6 +542,7 @@ final class NodeEditorView extends FrameLayout {
             code.setWordwrap(true);
             code.setScalable(false);
             code.setLineNumberEnabled(true);
+            code.setDividerWidth(0f);
             code.setHighlightCurrentLine(false);
             code.setColorScheme(CodeEditor.createSoraColorScheme());
             code.setText(result.code);
@@ -568,7 +569,10 @@ final class NodeEditorView extends FrameLayout {
                     (android.content.ClipboardManager) activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lua", result.code));
-                CodeLoveNotice.show(activity, R.string.cl_node_code_copied);
+                // Android 13+ already provides clipboard confirmation.
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    CodeLoveNotice.show(activity, R.string.cl_node_code_copied);
+                }
             }
         });
         close.setOnClickListener(v -> dialog.dismiss());
