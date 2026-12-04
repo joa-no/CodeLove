@@ -338,4 +338,12 @@
     <string name="cl_node_events">Events</string>
     <string name="cl_node_actions">Actions</string>
     <string name="cl_node_no_results">No matching nodes</string>
+    <string name="cl_node_parameters">Node parameters</string>
+    <string name="cl_node_preview">Lua preview</string>
+    <string name="cl_node_text">Text</string>
+    <string name="cl_node_apply_parameter">Apply</string>
+    <string name="cl_node_invalid_parameter">Invalid text parameter.</string>
+    <string name="cl_node_preview_notice">Preview only. The original Lua file is unchanged.</string>
+    <string name="cl_node_unconnected">Actions outside an event chain: %1$d (not generated).</string>
+    <string name="cl_node_preview_empty">Add an event to generate Lua code.</string>
 </resources>

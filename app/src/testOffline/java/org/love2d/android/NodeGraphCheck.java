@@ -25,6 +25,23 @@ public final class NodeGraphCheck {
         require(!g.connect(load, new NodeGraph().add(NodeGraph.Kind.PRINT, 0, 0)), "Foreign node");
         while (g.nodes().size() < NodeGraph.MAX_NODES) g.add(NodeGraph.Kind.PRINT, 0, 0);
         require(g.add(NodeGraph.Kind.PRINT, 0, 0) == null, "Node limit");
-        System.out.println("Node graph checks passed");
+        NodeGraph sample = new NodeGraph();
+        NodeGraph.Node update = sample.add(NodeGraph.Kind.UPDATE, 0, 0);
+        NodeGraph.Node event = sample.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node print = sample.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node orphan = sample.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(sample.connect(event, print), "Preview execution edge");
+        require(sample.setText(print, "Olá \"Lua\"\\\n\t\0" + "7"), "Literal parameter");
+        require(!sample.setText(event, "no"), "Event has no text parameter");
+        require(!sample.setText(orphan, "x".repeat(NodeGraph.MAX_TEXT_LENGTH + 1)), "Oversized parameter");
+        require(!sample.setText(print, "\uD800"), "Malformed surrogate");
+        NodeGraph.Preview preview = sample.preview();
+        require(preview.disconnectedActions == 1, "Disconnected action warning");
+        require(preview.code.equals("function love.load()\n    print(\"Olá \\\"Lua\\\"\\\\\\n\\t\\0007\")\nend\n\nfunction love.update(dt)\nend\n"),
+                "Generated Lua: " + preview.code);
+        require(new NodeGraph().preview().code.isEmpty(), "Empty preview");
+        sample.remove(event);
+        require(sample.preview().disconnectedActions == 2, "Detached action count");
+        System.out.println("Node graph and Lua preview checks passed");
     }
 }

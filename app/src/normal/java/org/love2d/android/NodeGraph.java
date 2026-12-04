@@ -18,6 +18,8 @@ final class NodeGraph {
         final Kind kind;
         float x, y;
         Node next;
+        private String text = "";
+        String text() { return text; }
         Node(Kind kind, float x, float y) { this.kind = kind; this.x = x; this.y = y; }
     }
     private final ArrayList<Node> nodes = new ArrayList<>();
@@ -41,6 +43,74 @@ final class NodeGraph {
         for (Node n = to; n != null; n = n.next) if (n == from) return false;
         from.next = to;
         return true;
+    }
+
+    static final int MAX_TEXT_LENGTH = 1024;
+
+    boolean setText(Node node, String value) {
+        if (!nodes.contains(node) || node.kind != Kind.PRINT || value == null
+                || value.length() > MAX_TEXT_LENGTH) return false;
+        // Reject malformed UTF-16 rather than producing a corrupted Lua source file.
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (Character.isHighSurrogate(ch)) {
+                if (++i == value.length() || !Character.isLowSurrogate(value.charAt(i))) return false;
+            } else if (Character.isLowSurrogate(ch)) return false;
+        }
+        node.text = value;
+        return true;
+    }
+
+    static final class Preview {
+        final String code;
+        final int disconnectedActions;
+        Preview(String code, int disconnectedActions) {
+            this.code = code;
+            this.disconnectedActions = disconnectedActions;
+        }
+    }
+
+    /** Generate deterministic Lua source from event-rooted execution chains only. */
+    Preview preview() {
+        StringBuilder code = new StringBuilder();
+        int disconnected = 0;
+        for (Node node : nodes) if (node.kind.input) disconnected++;
+        for (Kind kind : Kind.values()) {
+            if (kind.input) continue;
+            for (Node node : nodes) {
+                if (node.kind != kind) continue;
+                if (code.length() > 0) code.append('\n');
+                code.append("function ").append(kind.title)
+                        .append(kind == Kind.UPDATE ? "(dt)\n" : "()\n");
+                for (Node action = node.next; action != null; action = action.next) {
+                    code.append("    print(").append(quoteLua(action.text)).append(")\n");
+                    disconnected--;
+                }
+                code.append("end\n");
+            }
+        }
+        return new Preview(code.toString(), disconnected);
+    }
+
+    /** Lua 5.1/LuaJIT short-string literal; never interpret parameters as code. */
+    private static String quoteLua(String value) {
+        StringBuilder out = new StringBuilder("\"");
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
+                case '"': out.append("\\\""); break;
+                case '\\': out.append("\\\\"); break;
+                case '\n': out.append("\\n"); break;
+                case '\r': out.append("\\r"); break;
+                case '\t': out.append("\\t"); break;
+                default:
+                    if (ch < 32 || ch == 127) {
+                        out.append('\\').append((char) ('0' + ch / 100))
+                                .append((char) ('0' + ch / 10 % 10)).append((char) ('0' + ch % 10));
+                    } else out.append(ch);
+            }
+        }
+        return out.append('"').toString();
     }
 
     void disconnect(Node from) {

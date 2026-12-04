@@ -338,4 +338,12 @@
     <string name="cl_node_events">Eventos</string>
     <string name="cl_node_actions">Acciones</string>
     <string name="cl_node_no_results">No se encontraron nodos</string>
+    <string name="cl_node_parameters">Parámetros del nodo</string>
+    <string name="cl_node_preview">Vista previa Lua</string>
+    <string name="cl_node_text">Texto</string>
+    <string name="cl_node_apply_parameter">Aplicar</string>
+    <string name="cl_node_invalid_parameter">Parámetro de texto no válido.</string>
+    <string name="cl_node_preview_notice">Solo vista previa. El archivo Lua original no cambia.</string>
+    <string name="cl_node_unconnected">Acciones fuera de eventos: %1$d (no generadas).</string>
+    <string name="cl_node_preview_empty">Añade un evento para generar código Lua.</string>
 </resources>
