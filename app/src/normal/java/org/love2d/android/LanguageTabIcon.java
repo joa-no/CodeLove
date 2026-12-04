@@ -77,6 +77,15 @@ final class LanguageTabIcon extends View {
             case "avif":
             case "heic":
             case "heif":
+            case "jpe":
+            case "tif":
+            case "tiff":
+            case "dds":
+            case "ktx":
+            case "ktx2":
+            case "pvr":
+            case "tga":
+            case "psd":
                 drawImage(canvas);
                 break;
             case "wav":
@@ -90,9 +99,144 @@ final class LanguageTabIcon extends View {
             case "midi":
             case "aiff":
             case "aif":
+            case "oga":
+            case "wma":
                 drawAudio(canvas);
                 break;
+            case "apk":
+            case "aab":
+            case "apks":
+            case "xapk":
+                drawAndroid(canvas);
+                break;
+            case "love":
+                drawArchive(canvas, 0xFF8999E5);
+                break;
+            case "zip":
+            case "rar":
+            case "7z":
+            case "tar":
+            case "gz":
+            case "tgz":
+            case "bz2":
+            case "xz":
+            case "zst":
+            case "jar":
+            case "war":
+            case "aar":
+                drawArchive(canvas, 0xFFD9B675);
+                break;
+            case "ttf":
+            case "otf":
+            case "ttc":
+            case "woff":
+            case "woff2":
+            case "eot":
+            case "fnt":
+                drawBadge(canvas, 0xFF7855A4, "Aa", 0xFFFFFFFF);
+                break;
+            case "mp4":
+            case "m4v":
+            case "webm":
+            case "ogv":
+            case "mov":
+            case "avi":
+            case "mkv":
+            case "3gp":
+            case "mpeg":
+            case "mpg":
+            case "wmv":
+                drawVideo(canvas);
+                break;
+            case "obj":
+            case "gltf":
+            case "glb":
+            case "fbx":
+            case "dae":
+            case "stl":
+            case "ply":
+                drawModel(canvas);
+                break;
+            case "glsl":
+            case "vert":
+            case "frag":
+            case "shader":
+            case "vs":
+            case "fs":
+                drawShader(canvas);
+                break;
+            case "ini":
+            case "cfg":
+            case "conf":
+            case "toml":
+            case "yaml":
+            case "yml":
+            case "properties":
+                drawSettings(canvas);
+                break;
+            case "tmx":
+            case "world":
+                drawMap(canvas);
+                break;
+            case "p12":
+            case "pfx":
+            case "jks":
+            case "keystore":
+            case "bks":
+            case "pkcs12":
+                drawKey(canvas);
+                break;
+            case "so":
+            case "dll":
+            case "exe":
+            case "dylib":
+            case "o":
+            case "a":
+            case "class":
+            case "dex":
+            case "luac":
+            case "wasm":
+            case "bin":
+            case "elf":
+            case "lib":
+                drawBadge(canvas, 0xFF5B687D, "01", 0xFFFFFFFF);
+                break;
+            case "sqlite":
+            case "sqlite3":
+            case "db":
+                drawDatabase(canvas);
+                break;
+            case "csv":
+            case "tsv":
+                drawTable(canvas);
+                break;
+            case "sh":
+            case "bash":
+            case "bat":
+            case "cmd":
+            case "ps1":
+                drawTerminal(canvas);
+                break;
+            case "pdf":
+                drawDocument(canvas, 0xFFDC7777);
+                break;
+            case "doc":
+            case "docx":
+            case "odt":
+                drawDocument(canvas, 0xFF72A5D9);
+                break;
+            case "xls":
+            case "xlsx":
+            case "ods":
+                drawTable(canvas);
+                break;
+            case "ppt":
+            case "pptx":
+            case "odp":
+                drawDocument(canvas, 0xFFD99B70);
+                break;
             case "md":
+            case "markdown":
                 drawBadge(canvas, 0xFF6A7586, "M", 0xFFFFFFFF);
                 break;
             case "txt":
@@ -181,6 +325,127 @@ final class LanguageTabIcon extends View {
         notes.lineTo(10.1f, 17.7f);
         notes.close();
         c.drawPath(notes, paint);
+    }
+
+    /** Consistent 24-unit pictograms, shared by the file tree and editor tabs. */
+    private void stroke(int color) {
+        paint.setColor(color);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.8f);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    private void drawAndroid(Canvas c) {
+        stroke(0xFF77C593);
+        c.drawRoundRect(new RectF(5, 2, 19, 22), 3, 3, paint);
+        c.drawArc(new RectF(7.5f, 8, 16.5f, 17), 180, 180, false, paint);
+        c.drawLine(8, 8, 7, 6.5f, paint);
+        c.drawLine(16, 8, 17, 6.5f, paint);
+        c.drawLine(7.5f, 12.5f, 16.5f, 12.5f, paint);
+        c.drawLine(10.5f, 19, 13.5f, 19, paint);
+        circle(c, 0xFF77C593, 10, 10.2f, 0.7f);
+        circle(c, 0xFF77C593, 14, 10.2f, 0.7f);
+    }
+
+    private void drawArchive(Canvas c, int color) {
+        stroke(color);
+        c.drawRoundRect(new RectF(4, 2, 20, 22), 2.5f, 2.5f, paint);
+        for (int y = 4; y <= 14; y += 2) {
+            float x = y % 4 == 0 ? 10 : 12;
+            c.drawLine(x, y, x + 2, y, paint);
+        }
+        c.drawRoundRect(new RectF(10, 16, 14, 19), 1, 1, paint);
+    }
+
+    private void drawVideo(Canvas c) {
+        stroke(0xFFDD879B);
+        c.drawRoundRect(new RectF(2, 4, 22, 20), 2.5f, 2.5f, paint);
+        c.drawLine(6, 4, 6, 20, paint);
+        c.drawLine(18, 4, 18, 20, paint);
+        for (int y = 9; y < 20; y += 6) {
+            c.drawLine(2, y, 6, y, paint);
+            c.drawLine(18, y, 22, y, paint);
+        }
+        Path play = new Path();
+        play.moveTo(10, 9); play.lineTo(15, 12); play.lineTo(10, 15); play.close();
+        paint.setStyle(Paint.Style.FILL);
+        c.drawPath(play, paint);
+    }
+
+    private void drawModel(Canvas c) {
+        stroke(0xFF69B8C4);
+        Path cube = new Path();
+        cube.moveTo(12, 2); cube.lineTo(22, 7.5f); cube.lineTo(22, 17);
+        cube.lineTo(12, 22); cube.lineTo(2, 17); cube.lineTo(2, 7.5f); cube.close();
+        cube.moveTo(2, 7.5f); cube.lineTo(12, 13); cube.lineTo(22, 7.5f);
+        cube.moveTo(12, 13); cube.lineTo(12, 22);
+        c.drawPath(cube, paint);
+    }
+
+    private void drawShader(Canvas c) {
+        stroke(0xFFA78BFA);
+        Path spark = new Path();
+        spark.moveTo(11, 2); spark.lineTo(13.5f, 9); spark.lineTo(21, 12);
+        spark.lineTo(13.5f, 14.5f); spark.lineTo(11, 22);
+        spark.lineTo(8, 14.5f); spark.lineTo(1, 12); spark.lineTo(8, 9); spark.close();
+        c.drawPath(spark, paint);
+        c.drawLine(19, 2, 19, 7, paint);
+        c.drawLine(16.5f, 4.5f, 21.5f, 4.5f, paint);
+    }
+
+    private void drawSettings(Canvas c) {
+        stroke(0xFFA8B5C9);
+        for (int y = 5; y <= 19; y += 7) c.drawLine(3, y, 21, y, paint);
+        circle(c, 0xFFA8B5C9, 8, 5, 2.6f);
+        circle(c, 0xFFA8B5C9, 16, 12, 2.6f);
+        circle(c, 0xFFA8B5C9, 10, 19, 2.6f);
+    }
+
+    private void drawMap(Canvas c) {
+        stroke(0xFF8DBA80);
+        Path map = new Path();
+        map.moveTo(2, 5); map.lineTo(8.5f, 2); map.lineTo(15.5f, 5);
+        map.lineTo(22, 2); map.lineTo(22, 19); map.lineTo(15.5f, 22);
+        map.lineTo(8.5f, 19); map.lineTo(2, 22); map.close();
+        map.moveTo(8.5f, 2); map.lineTo(8.5f, 19);
+        map.moveTo(15.5f, 5); map.lineTo(15.5f, 22);
+        c.drawPath(map, paint);
+    }
+
+    private void drawKey(Canvas c) {
+        stroke(0xFFDFBA64);
+        c.drawCircle(7, 8, 4.5f, paint);
+        c.drawLine(10.3f, 11.3f, 20.5f, 21.5f, paint);
+        c.drawLine(16, 17, 19, 14, paint);
+        c.drawLine(19, 20, 22, 17, paint);
+    }
+
+    private void drawDatabase(Canvas c) {
+        stroke(0xFF6CA7D1);
+        c.drawOval(new RectF(3, 2, 21, 8), paint);
+        c.drawLine(3, 5, 3, 19, paint);
+        c.drawLine(21, 5, 21, 19, paint);
+        for (int y = 9; y <= 16; y += 7)
+            c.drawArc(new RectF(3, y, 21, y + 6), 0, 180, false, paint);
+    }
+
+    private void drawTable(Canvas c) {
+        stroke(0xFF79C5A2);
+        c.drawRoundRect(new RectF(2, 3, 22, 21), 2, 2, paint);
+        c.drawLine(2, 9, 22, 9, paint);
+        c.drawLine(2, 15, 22, 15, paint);
+        c.drawLine(9, 3, 9, 21, paint);
+        c.drawLine(15, 3, 15, 21, paint);
+    }
+
+    private void drawTerminal(Canvas c) {
+        stroke(0xFF80BC83);
+        c.drawRoundRect(new RectF(2, 4, 22, 20), 2.5f, 2.5f, paint);
+        Path prompt = new Path();
+        prompt.moveTo(6, 8); prompt.lineTo(10, 12); prompt.lineTo(6, 16);
+        c.drawPath(prompt, paint);
+        c.drawLine(13, 16, 18, 16, paint);
     }
 
     private void drawDocument(Canvas c, int color) {
