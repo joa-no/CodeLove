@@ -1,0 +1,113 @@
+name: Discord release notification
+run-name: "Discord — ${{ github.event.release.tag_name || inputs.tag }}"
+
+# Setup: create a Discord incoming webhook for the changelog channel and
+# save its URL as the repository Actions secret DISCORD_RELEASE_WEBHOOK_URL.
+# Manual dispatch sends an existing release again; use it only for testing
+# or intentional reposts. No Android build is performed.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release tag to notify (e.g. v1.3.0)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Send release notes to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+          if not re.fullmatch(r"https://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9._-]+", webhook):
+              raise SystemExit("Configure a valid DISCORD_RELEASE_WEBHOOK_URL Actions secret.")
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event_file:
+              event = json.load(event_file)
+
+          if os.environ["GITHUB_EVENT_NAME"] == "release":
+              release = event["release"]
+          else:
+              tag = event["inputs"]["tag"].strip()
+              url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{quote(tag, safe='')}"
+              request = Request(url, headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              })
+              try:
+                  with urlopen(request, timeout=20) as response:
+                      release = json.load(response)
+              except (HTTPError, URLError):
+                  raise SystemExit("Could not retrieve the requested published GitHub release.") from None
+
+          if release.get("draft") or release.get("prerelease"):
+              print("Skipping draft or prerelease.")
+              raise SystemExit(0)
+
+          tag = release["tag_name"]
+          title = release.get("name") or f"CodeLove {tag}"
+          body = (release.get("body") or "").strip()
+          # Discord embed descriptions support up to 4096 characters.
+          # Count UTF-16 units conservatively and link to the full release if needed.
+          def units(value):
+              return len(value.encode("utf-16-le")) // 2
+
+          def shorten(value, limit):
+              if units(value) <= limit:
+                  return value
+              return value.encode("utf-16-le")[:limit * 2].decode("utf-16-le", errors="ignore")
+
+          if units(body) > 4000:
+              body = shorten(body, 3900).rstrip() + "\n\n… Read the full release notes on GitHub."
+          if not body:
+              body = "A new version of CodeLove is available. See GitHub for details."
+
+          embed = {
+              "title": shorten(title, 256),
+              "url": release["html_url"],
+              "description": body,
+              "color": 0x5689CF,
+              "footer": {"text": "CodeLove • Official release"},
+          }
+          if release.get("published_at"):
+              embed["timestamp"] = release["published_at"]
+
+          payload = {
+              "username": "CodeLove",
+              "embeds": [embed],
+              "allowed_mentions": {"parse": []},
+          }
+          request = Request(
+              webhook + "?wait=true",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json", "User-Agent": "CodeLove-Release-Notifier"},
+              method="POST",
+          )
+          try:
+              with urlopen(request, timeout=25) as response:
+                  json.load(response)
+          except HTTPError as error:
+              raise SystemExit(f"Discord rejected the notification (HTTP {error.code}).") from None
+          except (URLError, TimeoutError):
+              raise SystemExit("Discord delivery could not be confirmed. Check the channel before retrying.") from None
+          print("Release notification delivered.")
+          PY
