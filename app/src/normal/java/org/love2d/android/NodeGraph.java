@@ -7,11 +7,26 @@ import java.util.List;
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
     enum Kind {
-        LOAD("love.load", false), UPDATE("love.update", false),
-        DRAW("love.draw", false), PRINT("print", true);
+        LOAD("love.load", ""), UPDATE("love.update", "dt"),
+        DRAW("love.draw", ""),
+        KEY_PRESSED("love.keypressed", "key, scancode, isrepeat"),
+        KEY_RELEASED("love.keyreleased", "key, scancode"),
+        MOUSE_PRESSED("love.mousepressed", "x, y, button, istouch, presses"),
+        MOUSE_RELEASED("love.mousereleased", "x, y, button, istouch, presses"),
+        TOUCH_PRESSED("love.touchpressed", "id, x, y, dx, dy, pressure"),
+        TOUCH_MOVED("love.touchmoved", "id, x, y, dx, dy, pressure"),
+        TOUCH_RELEASED("love.touchreleased", "id, x, y, dx, dy, pressure"),
+        FOCUS("love.focus", "focus"),
+        RESIZE("love.resize", "w, h"),
+        PRINT("print", null);
         final String title;
         final boolean input;
-        Kind(String title, boolean input) { this.title = title; this.input = input; }
+        final String callbackParameters;
+        Kind(String title, String callbackParameters) {
+            this.title = title;
+            this.callbackParameters = callbackParameters;
+            this.input = callbackParameters == null;
+        }
     }
     static final int MAX_NODES = 200;
     static final class Node {
@@ -108,7 +123,7 @@ final class NodeGraph {
                 if (node.kind != kind) continue;
                 if (code.length() > 0) code.append('\n');
                 code.append("function ").append(kind.title)
-                        .append(kind == Kind.UPDATE ? "(dt)\n" : "()\n");
+                        .append('(').append(kind.callbackParameters).append(")\n");
                 for (Node action = node.next; action != null; action = action.next) {
                     code.append("    print(").append(quoteLua(action.text)).append(")\n");
                     disconnected--;

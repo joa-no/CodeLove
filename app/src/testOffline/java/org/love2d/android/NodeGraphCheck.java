@@ -47,6 +47,44 @@ public final class NodeGraphCheck {
         orphan = sample.add(NodeGraph.Kind.PRINT, 0, 0);
         sample.remove(event);
         require(sample.preview().disconnectedActions == 2, "Detached action count");
+        // Verify exact callback signatures, ordering, unique roots and action chaining.
+        NodeGraph inputs = new NodeGraph();
+        NodeGraph.Kind[] callbacks = {
+            NodeGraph.Kind.KEY_PRESSED,
+            NodeGraph.Kind.KEY_RELEASED,
+            NodeGraph.Kind.MOUSE_PRESSED,
+            NodeGraph.Kind.MOUSE_RELEASED,
+            NodeGraph.Kind.TOUCH_PRESSED,
+            NodeGraph.Kind.TOUCH_MOVED,
+            NodeGraph.Kind.TOUCH_RELEASED,
+            NodeGraph.Kind.FOCUS,
+            NodeGraph.Kind.RESIZE,
+        };
+        String[] signatures = {
+            "love.keypressed(key, scancode, isrepeat)",
+            "love.keyreleased(key, scancode)",
+            "love.mousepressed(x, y, button, istouch, presses)",
+            "love.mousereleased(x, y, button, istouch, presses)",
+            "love.touchpressed(id, x, y, dx, dy, pressure)",
+            "love.touchmoved(id, x, y, dx, dy, pressure)",
+            "love.touchreleased(id, x, y, dx, dy, pressure)",
+            "love.focus(focus)",
+            "love.resize(w, h)",
+        };
+        StringBuilder expected = new StringBuilder();
+        for (int i = 0; i < callbacks.length; i++) {
+            NodeGraph.Node root = inputs.add(callbacks[i], i * 20, 0);
+            require(root != null && !root.kind.input, "New event root");
+            require(inputs.add(callbacks[i], 0, 0) == null, "Duplicate callback");
+            require(!inputs.setText(root, "invalid"), "Event parameter is not editable");
+            NodeGraph.Node action = inputs.add(NodeGraph.Kind.PRINT, i * 20, 100);
+            require(inputs.setText(action, "event"), "Event action parameter");
+            require(inputs.connect(root, action), "New callback connection");
+            if (i > 0) expected.append('\n');
+            expected.append("function ").append(signatures[i]).append("\n    print(\"event\")\nend\n");
+        }
+        require(inputs.preview().isRunnable(), "New callback graph can run");
+        require(inputs.preview().code.equals(expected.toString()), "New callback Lua signatures/order");
         System.out.println("Node graph and Lua preview checks passed");
     }
 }
