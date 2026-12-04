@@ -3468,7 +3468,7 @@ public final class Workspace {
         final EditorRecoveryStore.Target previewTarget;
         final String previewLua;
         if (nodeMode) {
-            if (activeSafStorage == null || editor == null
+            if (activeSafStorage == null || editor == null || editor.getFile() == null
                     || !sameFile(editor.getFile(), new File(activeProject, "main.lua"))) {
                 toast(activity.getString(R.string.cl_node_run_main));
                 return;
