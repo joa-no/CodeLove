@@ -110,7 +110,7 @@ final class LanguageTabIcon extends View {
                 drawAndroid(canvas);
                 break;
             case "love":
-                drawArchive(canvas, 0xFF8999E5);
+                drawLovePackage(canvas);
                 break;
             case "zip":
             case "rar":
@@ -133,7 +133,7 @@ final class LanguageTabIcon extends View {
             case "woff2":
             case "eot":
             case "fnt":
-                drawBadge(canvas, 0xFF7855A4, "Aa", 0xFFFFFFFF);
+                drawFont(canvas);
                 break;
             case "mp4":
             case "m4v":
@@ -199,7 +199,7 @@ final class LanguageTabIcon extends View {
             case "bin":
             case "elf":
             case "lib":
-                drawBadge(canvas, 0xFF5B687D, "01", 0xFFFFFFFF);
+                drawBinary(canvas);
                 break;
             case "sqlite":
             case "sqlite3":
@@ -339,13 +339,41 @@ final class LanguageTabIcon extends View {
     private void drawAndroid(Canvas c) {
         stroke(0xFF77C593);
         c.drawRoundRect(new RectF(5, 2, 19, 22), 3, 3, paint);
-        c.drawArc(new RectF(7.5f, 8, 16.5f, 17), 180, 180, false, paint);
-        c.drawLine(8, 8, 7, 6.5f, paint);
-        c.drawLine(16, 8, 17, 6.5f, paint);
-        c.drawLine(7.5f, 12.5f, 16.5f, 12.5f, paint);
-        c.drawLine(10.5f, 19, 13.5f, 19, paint);
-        circle(c, 0xFF77C593, 10, 10.2f, 0.7f);
-        circle(c, 0xFF77C593, 14, 10.2f, 0.7f);
+        circle(c, 0xFF77C593, 12, 17.5f, 1.1f);
+    }
+
+    private void drawLovePackage(Canvas c) {
+        stroke(0xFF8999E5);
+        Path parcel = new Path();
+        parcel.moveTo(12, 2); parcel.lineTo(21, 7); parcel.lineTo(21, 17);
+        parcel.lineTo(12, 22); parcel.lineTo(3, 17); parcel.lineTo(3, 7); parcel.close();
+        parcel.moveTo(3, 7); parcel.lineTo(12, 12); parcel.lineTo(21, 7);
+        parcel.moveTo(12, 12); parcel.lineTo(12, 22);
+        // Packing seam follows the top face, distinguishing it from a model.
+        parcel.moveTo(7.5f, 4.5f); parcel.lineTo(16.5f, 9.5f);
+        c.drawPath(parcel, paint);
+    }
+
+    private void drawFont(Canvas c) {
+        stroke(0xFFB69ADE);
+        c.drawLine(4, 4, 20, 4, paint);
+        c.drawLine(4, 4, 4, 7, paint);
+        c.drawLine(20, 4, 20, 7, paint);
+        c.drawLine(12, 4, 12, 20, paint);
+        c.drawLine(8, 20, 16, 20, paint);
+    }
+
+    private void drawBinary(Canvas c) {
+        stroke(0xFF8E9EB4);
+        // Two rows of 0/1 digits, drawn as paths at the same icon scale.
+        c.drawRoundRect(new RectF(4, 3, 10, 10), 1.8f, 1.8f, paint);
+        c.drawRoundRect(new RectF(14, 14, 20, 21), 1.8f, 1.8f, paint);
+        Path ones = new Path();
+        ones.moveTo(14.5f, 5); ones.lineTo(17, 3); ones.lineTo(17, 10);
+        ones.moveTo(14.5f, 10); ones.lineTo(19.5f, 10);
+        ones.moveTo(4.5f, 16); ones.lineTo(7, 14); ones.lineTo(7, 21);
+        ones.moveTo(4.5f, 21); ones.lineTo(9.5f, 21);
+        c.drawPath(ones, paint);
     }
 
     private void drawArchive(Canvas c, int color) {
@@ -396,10 +424,14 @@ final class LanguageTabIcon extends View {
 
     private void drawSettings(Canvas c) {
         stroke(0xFFA8B5C9);
-        for (int y = 5; y <= 19; y += 7) c.drawLine(3, y, 21, y, paint);
-        circle(c, 0xFFA8B5C9, 8, 5, 2.6f);
-        circle(c, 0xFFA8B5C9, 16, 12, 2.6f);
-        circle(c, 0xFFA8B5C9, 10, 19, 2.6f);
+        float[] knobs = {15, 8, 14};
+        for (int i = 0; i < knobs.length; i++) {
+            float y = 5 + i * 7;
+            float x = knobs[i];
+            c.drawLine(3, y, x - 2.4f, y, paint);
+            c.drawLine(x + 2.4f, y, 21, y, paint);
+            c.drawLine(x, y - 2.4f, x, y + 2.4f, paint);
+        }
     }
 
     private void drawMap(Canvas c) {
