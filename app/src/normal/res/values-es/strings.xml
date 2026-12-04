@@ -298,4 +298,7 @@
     <string name="cl_recovery_restore_draft">Recuperar borrador</string>
     <string name="cl_recovery_discard_draft">Descartar borrador</string>
     <string name="cl_recovery_failed">No se pudieron proteger o recuperar los cambios. Se conservaron los registros de recuperación existentes.</string>
+    <string name="cl_lua_syntax_error">Error de sintaxis Lua</string>
+    <string name="cl_lua_syntax_line">Línea %1$d — %2$s</string>
+    <string name="cl_lua_diagnostics_unavailable">Diagnóstico de sintaxis Lua no disponible</string>
 </resources>

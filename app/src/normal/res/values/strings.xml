@@ -298,4 +298,7 @@
     <string name="cl_recovery_restore_draft">Recover draft</string>
     <string name="cl_recovery_discard_draft">Discard draft</string>
     <string name="cl_recovery_failed">Could not protect or recover editor changes. Existing recovery records are retained.</string>
+    <string name="cl_lua_syntax_error">Lua syntax error</string>
+    <string name="cl_lua_syntax_line">Line %1$d — %2$s</string>
+    <string name="cl_lua_diagnostics_unavailable">Lua syntax diagnostics unavailable</string>
 </resources>

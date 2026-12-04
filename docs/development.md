@@ -39,6 +39,12 @@ Before a direct SAF save truncates a document, the editor stages both original a
 
 Both record types live in the app's private no-backup directory, use the existing 512 KiB editor limit and survive ordinary process termination. They do not survive clearing app data/uninstall, do not guarantee the last keystroke or power-loss durability, and need the same accessible document for in-place recovery. They are not a project backup. Validation still needs real Android tests for interrupted saves, process death, conflicts, storage failures, tab changes and successful cleanup.
 
+## Lua syntax diagnostics (1.4.0 development)
+
+The editor-only native bridge links to the same pinned LuaJIT used by LÖVE. It uses `luaL_loadbufferx` in text mode on a fresh parser state, without opening libraries or executing any chunk. Sora's diagnostic provider underlines the reported line and shows the parser message; a compact status row also covers empty EOF lines. Analysis starts after a 500 ms editing pause, runs off the UI thread with one job in flight, and ignores obsolete results after edits or tab changes. Non-Lua files are not analyzed. This is syntax analysis of the active document only, not semantic checking, linting, or runtime error detection. A parser failure or oversized file is reported as unavailable; it does not block save, play or export.
+
+The native bridge and Java UI are editor-only and must not appear in exported APKs/AABs. The range mapping is covered by an SDK-free fixture. The first manual Android build must verify native library packaging on all supported ABIs and test actual diagnostics, including valid LuaJIT syntax, malformed code, EOF, UTF-8 and tab switching.
+
 ## Local checks without an Android build
 
 From the repository root, with Python 3 and Pillow installed:

@@ -103,6 +103,7 @@ final class CodeEditor {
     private final TextView emptyHint;
     private final io.github.rosemoe.sora.widget.CodeEditor soraInput;
     private final CodeLoveParameterHints soraParameterHints;
+    private final CodeLoveLuaDiagnostics luaDiagnostics;
     private final CodeLoveLuaOutdent soraOutdent;
     private final CodeLovePairedDeletion soraPairedDeletion;
     private final CodeLoveClosingOvertype soraClosingOvertype;
@@ -282,6 +283,7 @@ final class CodeEditor {
             io.github.rosemoe.sora.widget.component.EditorAutoCompletion.class,
             new CodeLoveCompletionWindow(soraInput));
         soraParameterHints = new CodeLoveParameterHints(activity, soraInput);
+        luaDiagnostics = new CodeLoveLuaDiagnostics(activity, soraInput);
         soraOutdent = new CodeLoveLuaOutdent(soraInput);
         soraPairedDeletion = new CodeLovePairedDeletion(soraInput);
         soraClosingOvertype = new CodeLoveClosingOvertype(soraInput);
@@ -303,6 +305,8 @@ final class CodeEditor {
             });
         view.addView(soraInput, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        view.addView(luaDiagnostics.getStatusView(), new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Tela inicial do modo vertical, sem criar nenhum arquivo ficticio.
         emptyState = new LinearLayout(activity);
@@ -502,6 +506,11 @@ final class CodeEditor {
         CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
     }
 
+    void disposeEditorHelpers() {
+        soraInput.removeCallbacks(draftCheckpoint);
+        luaDiagnostics.close();
+    }
+
     void flushRecovery() {
         soraInput.removeCallbacks(draftCheckpoint);
         draftScheduled = false;
@@ -615,6 +624,7 @@ final class CodeEditor {
     }
 
     private void showTab(TabState tab) {
+        luaDiagnostics.setEnabled(false);
         soraParameterHints.setEnabled(false);
         soraOutdent.setEnabled(false);
         soraPairedDeletion.setEnabled(false);
@@ -644,6 +654,7 @@ final class CodeEditor {
         soraOutdent.setEnabled(highlightLua);
         soraPairedDeletion.setEnabled(highlightLua);
         soraClosingOvertype.setEnabled(highlightLua);
+        luaDiagnostics.setEnabled(highlightLua);
         // Preserva a rolagem de cada aba independentemente da posicao do cursor.
         // Adia o reposicionamento ate o Sora concluir o novo layout, inclusive
         // quando o tema reconstroi toda a interface do editor.
@@ -687,7 +698,7 @@ final class CodeEditor {
                 dp(18), dp(18));
             iconLp.rightMargin = dp(7);
             cell.addView(icon, iconLp);
-            cell.setOnClickListener(v -> open(tab.file));
+            cell.setOnClickListener(v -> activateTab(tab));
 
             TextView name = new TextView(activity);
             // Keep the filename and its ellipsis independent of the dirty indicator.
@@ -700,7 +711,7 @@ final class CodeEditor {
             name.setMaxWidth(dp(130));
             name.setEllipsize(TextUtils.TruncateAt.END);
             cell.addView(name);
-            name.setOnClickListener(v -> open(tab.file));
+            name.setOnClickListener(v -> activateTab(tab));
             // Reserve the same space for clean and dirty tabs.
             TextView dirtyMark = new TextView(activity);
             dirtyMark.setText("\u2022");
@@ -754,6 +765,7 @@ final class CodeEditor {
     }
 
     private void emptyEditor() {
+        luaDiagnostics.setEnabled(false);
         soraParameterHints.setEnabled(false);
         soraOutdent.setEnabled(false);
         soraPairedDeletion.setEnabled(false);
@@ -1144,6 +1156,22 @@ final class CodeEditor {
         soraColors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, COLOR_NUMBER);
         soraColors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, COLOR_STRING);
         soraColors.setColor(CodeLoveLuaLanguage.COMMENT_COLOR_ID, COLOR_COMMENT);
+        soraColors.setColor(
+            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.PROBLEM_ERROR,
+            Workspace.isLightTheme() ? 0xFFB3261E : 0xFFFF8C86);
+        soraColors.setColor(
+            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_BACKGROUND,
+            Workspace.COLOR_FIELD);
+        soraColors.setColor(
+            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_BRIEF_MSG,
+            Workspace.COLOR_TEXT);
+        soraColors.setColor(
+            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_DETAILED_MSG,
+            Workspace.COLOR_MUTED);
+        soraColors.setColor(
+            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_ACTION,
+            Workspace.COLOR_FOLDER);
+        if (luaDiagnostics != null) luaDiagnostics.applyAppearance();
         // Paleta neutra para controles utilitarios; a cor primaria fica nos destaques.
         // Cores compartilhadas entre o tema Sora e os indicadores arredondados.
         final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;

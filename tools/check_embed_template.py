@@ -45,6 +45,11 @@ def check(path: Path) -> None:
                     f"Editor dependency leaked into embed APK: {symbol.decode()}"
                 )
 
+        if any(name.endswith("/libcodelove_diagnostics.so") for name in entries):
+            raise SystemExit("Editor-only Lua diagnostics leaked into exported game")
+        if b"Lorg/love2d/android/CodeLoveLuaDiagnostics;" in dex:
+            raise SystemExit("Editor-only Lua diagnostics class leaked into exported game")
+
         if "assets/runtime-licenses.txt" not in entries or not apk.read("assets/runtime-licenses.txt").strip():
             raise SystemExit("Runtime license notices missing")
         if "assets/codelove-licenses.txt" in entries:

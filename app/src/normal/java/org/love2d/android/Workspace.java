@@ -354,6 +354,7 @@ public final class Workspace {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity) {
             workspace.disposed = true;
+            workspace.editor.disposeEditorHelpers();
             if (workspace.root.getViewTreeObserver().isAlive()) {
                 workspace.root.getViewTreeObserver().removeOnGlobalLayoutListener(workspace.imeLayoutListener);
             }

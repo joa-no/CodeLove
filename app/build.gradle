@@ -135,7 +135,8 @@ android {
             dimension 'mode'
             externalNativeBuild {
                 cmake {
-                    arguments "-DCODELOVE_PREVIEW_METRICS=ON"
+                    arguments "-DCODELOVE_PREVIEW_METRICS=ON", "-DCODELOVE_EDITOR_DIAGNOSTICS=ON"
+                    targets "love_android", "OpenAL", "love", "codelove_diagnostics"
                 }
             }
         }

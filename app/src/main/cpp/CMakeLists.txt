@@ -62,6 +62,13 @@ endif()
 
 add_dependencies(love_android love OpenAL)
 
+# Editor-only syntax analysis against the same imported LuaJIT as the runtime.
+if(CODELOVE_EDITOR_DIAGNOSTICS)
+    add_library(codelove_diagnostics SHARED codelove/LuaDiagnostics.cpp)
+    target_link_libraries(codelove_diagnostics PRIVATE luajit)
+    add_dependencies(love_android codelove_diagnostics)
+endif()
+
 find_package(Python 3.9 COMPONENTS Interpreter)
 if(NOT Python_Interpreter_FOUND)
 	message(WARNING "No Python detected, Android.mk won't be converted to CMakeLists.txt!")

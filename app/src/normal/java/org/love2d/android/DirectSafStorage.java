@@ -160,6 +160,11 @@ final class DirectSafStorage implements CodeEditor.Storage {
         if (record == null) return;
         byte[] current = readDocumentBytes(requireUri(file));
         if (Arrays.equals(current, record.before) || Arrays.equals(current, record.after)) {
+            if (Arrays.equals(current, record.before) && !Arrays.equals(record.before, record.after)
+                    && recovery.load(EditorRecoveryStore.DRAFT, target) == null) {
+                // A durable save record may be the only surviving edited text.
+                recovery.write(EditorRecoveryStore.DRAFT, record);
+            }
             recovery.delete(EditorRecoveryStore.SAVE, target);
             return;
         }
@@ -180,6 +185,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
             writeDocumentBytes(uri, record.before);
             if (!Arrays.equals(record.before, readDocumentBytes(uri)))
                 throw new IOException("SAF did not confirm restored contents");
+        }
+        if (!Arrays.equals(record.before, record.after)
+                && recovery.load(EditorRecoveryStore.DRAFT, target) == null) {
+            recovery.write(EditorRecoveryStore.DRAFT, record);
         }
         recovery.delete(EditorRecoveryStore.SAVE, target);
         snapshotVersions.clear();
