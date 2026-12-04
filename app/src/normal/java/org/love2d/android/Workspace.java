@@ -550,6 +550,11 @@ public final class Workspace {
             }
 
             @Override
+            public void onNodeMetadataChanged() {
+                renderTree();
+            }
+
+            @Override
             public void onClosed() {
                 cancelDrawerAnimation();
                 fileDrawerOpen = false;
@@ -2171,12 +2176,18 @@ public final class Workspace {
         final int depth;
         final boolean dir;
         final boolean expanded;
+        final boolean hasNodeDiagram;
 
         Row(File file, int depth, boolean dir, boolean expanded) {
+            this(file, depth, dir, expanded, false);
+        }
+
+        Row(File file, int depth, boolean dir, boolean expanded, boolean hasNodeDiagram) {
             this.file = file;
             this.depth = depth;
             this.dir = dir;
             this.expanded = expanded;
+            this.hasNodeDiagram = hasNodeDiagram;
         }
     }
 
@@ -2249,6 +2260,7 @@ public final class Workspace {
         if (activeSafStorage != null && activeSafStorage.contains(dir)) {
             try {
                 List<DirectSafStorage.Entry> kids = activeSafStorage.list(dir);
+                java.util.Set<String> diagrams = null;
                 boolean any = false;
                 for (DirectSafStorage.Entry entry : kids) {
                     if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
@@ -2271,7 +2283,12 @@ public final class Workspace {
                             else while (out.size() > mark) out.remove(out.size() - 1);
                         }
                     } else if (nameMatch) {
-                        out.add(new Row(f, depth, false, false));
+                        boolean hasDiagram = false;
+                        if (entry.name.toLowerCase(Locale.ROOT).endsWith(".lua")) {
+                            if (diagrams == null) diagrams = activeSafStorage.nodeDiagramNames(dir);
+                            hasDiagram = diagrams.contains(entry.name);
+                        }
+                        out.add(new Row(f, depth, false, false, hasDiagram));
                         any = true;
                     }
                 }
@@ -2365,8 +2382,27 @@ public final class Workspace {
         label.setTextSize(14);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
-        line.addView(label, new LinearLayout.LayoutParams(0,
-            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (row.hasNodeDiagram) {
+            // Keep the marker adjacent to the filename; long names may shrink.
+            LinearLayout nameGroup = new LinearLayout(activity);
+            nameGroup.setOrientation(LinearLayout.HORIZONTAL);
+            nameGroup.setGravity(Gravity.CENTER_VERTICAL);
+            nameGroup.addView(label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            WorkspaceIconView marker = new WorkspaceIconView(activity,
+                    WorkspaceIconView.NODE, COLOR_FOLDER);
+            marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams markerLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+            markerLp.leftMargin = dp(6);
+            nameGroup.addView(marker, markerLp);
+            label.setContentDescription(row.file.getName() + ". "
+                    + activity.getString(R.string.cl_node_file_indicator));
+            line.addView(nameGroup, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            line.addView(label, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
 
         line.setOnClickListener(v -> onRowClicked(row));
         line.setOnLongClickListener(v -> {

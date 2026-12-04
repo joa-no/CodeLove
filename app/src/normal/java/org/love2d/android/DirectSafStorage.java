@@ -464,6 +464,26 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return folder;
     }
 
+    /** Read-only, per-directory indicator lookup. Never creates or decodes diagrams. */
+    synchronized java.util.Set<String> nodeDiagramNames(File sourceDirectory) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        if (!contains(sourceDirectory)) return names;
+        try {
+            File folder = sourceDirectory.equals(syntheticRoot)
+                    ? nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, false)
+                    : nodeMetadata(sourceDirectory, true, false);
+            if (folder == null) return names;
+            for (Entry entry : list(folder)) {
+                if (entry.directory || entry.size == 0 || !entry.name.endsWith(".node")) continue;
+                String sourceName = entry.name.substring(0, entry.name.length() - ".node".length());
+                if (sourceName.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) names.add(sourceName);
+            }
+        } catch (IOException | RuntimeException error) {
+            android.util.Log.w("CodeLove", "Cannot inspect Node diagram indicators", error);
+        }
+        return names;
+    }
+
     private File nodeChild(File parent, String name, boolean directory, boolean create) throws IOException {
         Entry found = null;
         for (Entry entry : list(parent)) {

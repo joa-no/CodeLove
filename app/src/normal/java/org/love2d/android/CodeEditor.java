@@ -50,6 +50,7 @@ final class CodeEditor {
 
         /** Chamado depois que o arquivo foi gravado no disco. */
         void onSaved(File file);
+        void onNodeMetadataChanged();
 
         /** Chamado quando o editor foi fechado. */
         void onClosed();
@@ -121,6 +122,7 @@ final class CodeEditor {
         String text;
         String original;
         boolean dirty;
+        boolean hasNodeDiagram;
         int selection;
         int scrollY;
         TabState(File file, Storage storage, String text) {
@@ -129,6 +131,10 @@ final class CodeEditor {
             this.recoveryTarget = recoveryTargetFor(storage, file);
             this.text = text;
             this.original = text;
+            if (storage instanceof DirectSafStorage && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
+                hasNodeDiagram = ((DirectSafStorage) storage).nodeDiagramNames(file.getParentFile())
+                        .contains(file.getName());
+            }
         }
     }
 
@@ -597,6 +603,11 @@ final class CodeEditor {
                     // If Lua saving fails, the diagram stays dirty. The persisted
                     // metadata is remembered so retry does not mistake it for an external edit.
                     nodeEditor.metadataWritten(graph, metadata);
+                    if (!tab.hasNodeDiagram) {
+                        tab.hasNodeDiagram = true;
+                        renderTabStrip();
+                        listener.onNodeMetadataChanged();
+                    }
                     try { recovery.clearDraft(saf.recoveryTarget(sidecar)); }
                     catch (IOException cleanup) { Log.w(TAG, "Cannot clear diagram recovery draft", cleanup); }
                     if (!expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget))
@@ -968,7 +979,8 @@ final class CodeEditor {
             TextView name = new TextView(activity);
             // Keep the filename and its ellipsis independent of the dirty indicator.
             name.setText(tab.file.getName());
-            name.setContentDescription(tab.file.getName() + (unsaved
+            name.setContentDescription(tab.file.getName() + (tab.hasNodeDiagram
+                ? ". " + activity.getString(R.string.cl_node_file_indicator) : "") + (unsaved
                 ? ". " + activity.getString(R.string.cl_unsaved_mark) : ""));
             name.setTextSize(12);
             name.setTextColor(active ? Workspace.COLOR_TEXT : Workspace.COLOR_MUTED);
@@ -977,6 +989,14 @@ final class CodeEditor {
             name.setEllipsize(TextUtils.TruncateAt.END);
             cell.addView(name);
             name.setOnClickListener(v -> activateTab(tab));
+            if (tab.hasNodeDiagram) {
+                WorkspaceIconView marker = new WorkspaceIconView(activity,
+                        WorkspaceIconView.NODE, Workspace.COLOR_FOLDER);
+                marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams markerLp = new LinearLayout.LayoutParams(dp(13), dp(13));
+                markerLp.leftMargin = dp(5);
+                cell.addView(marker, markerLp);
+            }
             // Reserve the same space for clean and dirty tabs.
             TextView dirtyMark = new TextView(activity);
             dirtyMark.setText("\u2022");
@@ -1052,6 +1072,9 @@ final class CodeEditor {
         String active = file == null ? null : file.getAbsolutePath();
         boolean changed = false;
         boolean conflict = false;
+        boolean indicatorsChanged = false;
+        // Each directory is queried at most once during this reconciliation.
+        Map<DirectSafStorage, Map<File, java.util.Set<String>>> nodeNames = new java.util.HashMap<>();
         for (String key : new ArrayList<>(openTabs.keySet())) {
             TabState tab = openTabs.get(key);
             if (!(tab.storage instanceof DirectSafStorage)) continue;
@@ -1067,6 +1090,15 @@ final class CodeEditor {
                     if (tab.dirty || graphIsDirty(tab)) conflict = true;
                     else { openTabs.remove(key); changed = true; }
                     continue;
+                }
+                if (resolved.equals(tab.file) && tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
+                    java.util.Set<String> names = nodeNames.computeIfAbsent(saf, ignored -> new java.util.HashMap<>())
+                            .computeIfAbsent(tab.file.getParentFile(), saf::nodeDiagramNames);
+                    boolean hasDiagram = names.contains(tab.file.getName());
+                    if (tab.hasNodeDiagram != hasDiagram) {
+                        tab.hasNodeDiagram = hasDiagram;
+                        indicatorsChanged = true;
+                    }
                 }
                 String current = saf.readText(resolved, MAX_BYTES);
                 if (current == null) continue;
@@ -1100,7 +1132,7 @@ final class CodeEditor {
             }
             if (selected == null) emptyEditor();
             else showTab(selected);
-        }
+        } else if (indicatorsChanged) renderTabStrip();
         if (conflict) {
             ui.message(activity.getString(R.string.cl_file_changed_title),
                 activity.getString(R.string.cl_file_changed_message), null,
