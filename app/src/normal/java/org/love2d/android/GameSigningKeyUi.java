@@ -75,7 +75,9 @@ final class GameSigningKeyUi {
             LinearLayout option = new LinearLayout(activity);
             option.setOrientation(LinearLayout.HORIZONTAL);
             option.setGravity(Gravity.CENTER_VERTICAL);
-            option.setPadding((int)(14*density), 0, (int)(14*density), 0);
+            option.setPadding((int)(14*density), (int)(8*density),
+                (int)(14*density), (int)(8*density));
+            option.setMinimumHeight(Math.round(66 * density));
             GradientDrawable optionBackground = new GradientDrawable();
             optionBackground.setColor(Workspace.COLOR_PANEL);
             optionBackground.setStroke(Math.max(1, (int)density), Workspace.COLOR_BORDER);
@@ -152,7 +154,7 @@ final class GameSigningKeyUi {
             TextView chevron = text(activity, "›", 25, Workspace.COLOR_MUTED);
             option.addView(chevron);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (int)(66*density));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             params.bottomMargin = (int)(9*density);
             panel.addView(option, params);
             option.setOnClickListener(v -> {
@@ -170,7 +172,12 @@ final class GameSigningKeyUi {
         panel.addView(cancel);
         cancel.setOnClickListener(v -> dialog.dismiss());
 
-        showRoundedDialog(activity, dialog, panel, density, false);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setBackground(background);
+        scroll.setClipToOutline(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(panel);
+        showRoundedDialog(activity, dialog, scroll, density, false);
     }
 
     private static void showRoundedDialog(Activity activity, Dialog dialog,
@@ -188,7 +195,10 @@ final class GameSigningKeyUi {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-            window.setLayout(metrics.widthPixels - (int)(30*density),
+            int width = Math.max(1, Math.min(Math.round(440 * density),
+                    metrics.widthPixels - Math.round(32 * density)));
+            window.setGravity(Gravity.CENTER);
+            window.setLayout(width,
                 longForm ? (int)(metrics.heightPixels * 0.84f) :
                     android.view.WindowManager.LayoutParams.WRAP_CONTENT);
         }

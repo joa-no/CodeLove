@@ -314,4 +314,5 @@
     <string name="cl_lua_unfinished_string">Cadena sin cerrar cerca de %1$s</string>
     <string name="cl_lua_unfinished_long_string">Cadena larga sin cerrar cerca de %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Comentario de bloque sin cerrar cerca de %1$s</string>
+    <string name="cl_file_not_text_editable">Este formato de archivo no se puede editar como texto.</string>
 </resources>

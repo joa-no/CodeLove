@@ -599,6 +599,8 @@ final class CodeEditor {
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target))
             return reviewPendingSave(saf, target);
         File resolved = saf.resolveRecoveryTarget(target);
+        if (EditorTextCodec.isNonTextFilename(resolved.getName()))
+            throw new IOException("Recovery document is not text-editable");
         String current;
         try {
             current = saf.readText(resolved, MAX_BYTES);
@@ -816,7 +818,7 @@ final class CodeEditor {
 
     /** Selecionar uma aba preserva texto nao salvo nas demais. */
     boolean open(File target) throws EditorTextCodec.InvalidEncodingException {
-        if (target == null) return false;
+        if (target == null || EditorTextCodec.isNonTextFilename(target.getName())) return false;
         String key = target.getAbsolutePath();
         if (file != null && file.getAbsolutePath().equals(key)) return true;
         TabState next = openTabs.get(key);
@@ -872,6 +874,11 @@ final class CodeEditor {
             try {
                 File resolved = saf.resolveOpenDocument(tab.file);
                 if (resolved == null || !saf.isFile(resolved)) {
+                    if (tab.dirty) conflict = true;
+                    else { openTabs.remove(key); changed = true; }
+                    continue;
+                }
+                if (EditorTextCodec.isNonTextFilename(resolved.getName())) {
                     if (tab.dirty) conflict = true;
                     else { openTabs.remove(key); changed = true; }
                     continue;
@@ -1010,6 +1017,11 @@ final class CodeEditor {
             return true;
         }
 
+        if (EditorTextCodec.isNonTextFilename(file.getName())) {
+            CodeLoveNotice.show(activity, R.string.cl_file_not_text_editable);
+            return false;
+        }
+
         final String text = soraInput.getText().toString();
         final String current;
         try {
@@ -1063,6 +1075,10 @@ final class CodeEditor {
 
     private boolean writeTextNow(String text) {
         if (file == null) return false;
+        if (EditorTextCodec.isNonTextFilename(file.getName())) {
+            CodeLoveNotice.show(activity, R.string.cl_file_not_text_editable);
+            return false;
+        }
 
         final byte[] encoded;
         try {

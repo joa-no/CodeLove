@@ -314,4 +314,5 @@
     <string name="cl_lua_unfinished_string">Unclosed string near %1$s</string>
     <string name="cl_lua_unfinished_long_string">Unclosed long string near %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Unclosed block comment near %1$s</string>
+    <string name="cl_file_not_text_editable">This file format cannot be edited as text.</string>
 </resources>

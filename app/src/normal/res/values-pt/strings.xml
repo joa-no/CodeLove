@@ -314,4 +314,5 @@
     <string name="cl_lua_unfinished_string">Texto não fechado perto de %1$s</string>
     <string name="cl_lua_unfinished_long_string">Texto longo não fechado perto de %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Comentário de bloco não fechado perto de %1$s</string>
+    <string name="cl_file_not_text_editable">Este formato de arquivo não pode ser editado como texto.</string>
 </resources>

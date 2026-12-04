@@ -3228,6 +3228,11 @@ public final class Workspace {
             openExternalMedia(file, mime);
             return;
         }
+        if (EditorTextCodec.isNonTextFilename(file.getName())
+                || (mime != null && (mime.startsWith("video/") || mime.startsWith("font/")))) {
+            CodeLoveNotice.show(activity, R.string.cl_file_not_text_editable);
+            return;
+        }
         editor.setStorage(activeSafStorage != null && activeSafStorage.contains(file)
             ? activeSafStorage : null);
         try {

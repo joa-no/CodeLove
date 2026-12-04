@@ -22,6 +22,19 @@ public final class EditorExportSafeguardsCheck {
                 || ExportArtifactPolicy.skip("game.apk.txt", false, false)
                 || ExportArtifactPolicy.skip("assets.love", false, false))
             throw new AssertionError("Export artifact policy");
+        String[] nonText = {"empty.APK", "game.aab", "packed.love", "image.PNG",
+                "sound.ogg", "movie.mp4", "font.otf", "library.so", "code.luac",
+                "backup.p12", "key.jks", "archive.tar.gz", "database.sqlite", "doc.pdf"};
+        for (String name : nonText) {
+            if (!EditorTextCodec.isNonTextFilename(name))
+                throw new AssertionError("Non-text format accepted: " + name);
+        }
+        String[] possibleText = {"main.lua", "shader.glsl", "data.json", "mesh.obj",
+                "readme.md", "config", ".gitignore", "file.apk.txt", "custom.asset"};
+        for (String name : possibleText) {
+            if (EditorTextCodec.isNonTextFilename(name))
+                throw new AssertionError("Text candidate rejected: " + name);
+        }
         System.out.println("Editor text and export safeguards passed");
     }
 }
