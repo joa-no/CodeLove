@@ -199,6 +199,8 @@ public final class Workspace {
     private long swipeDownTime;
     private LinearLayout panel;
     private View movePanelButton;
+    private View projectExportButton;
+    private View projectSettingsButton;
     private Dialog settingsDialog;
     private LinearLayout placeholder;
     private boolean nodeMode;
@@ -364,7 +366,8 @@ public final class Workspace {
         Workspace workspace = currentInstance;
         if (workspace == null || workspace.activity != activity || workspace.disposed
                 || !workspace.nodeMode) return false;
-        if (workspace.fileDrawerOpen) workspace.setDrawerOpen(false);
+        if (workspace.ui != null && workspace.ui.isShowing()) workspace.ui.dismiss();
+        else if (workspace.fileDrawerOpen) workspace.setDrawerOpen(false);
         else workspace.setNodeMode(false);
         return true;
     }
@@ -660,6 +663,7 @@ public final class Workspace {
         // Single 40dp row: project title, Export and Settings.
         // Keep the sidebar's original header height and search position.
         LinearLayout exportButton = new LinearLayout(activity);
+        projectExportButton = exportButton;
         exportButton.setGravity(Gravity.CENTER);
         exportButton.setPadding(dp(6), 0, dp(6), 0);
         // Subtle neutral style matching the Settings control.
@@ -686,6 +690,7 @@ public final class Workspace {
 
         // Configuracoes permanece ao lado do botao Exportar.
         LinearLayout settingsButton = new LinearLayout(activity);
+        projectSettingsButton = settingsButton;
         settingsButton.setGravity(Gravity.CENTER);
         bindAppearance(() -> settingsButton.setBackground(box(COLOR_FIELD, 10, false)));
         settingsButton.addView(appearanceIcon(WorkspaceIconView.SETTINGS, () -> COLOR_TEXT),
@@ -704,7 +709,7 @@ public final class Workspace {
 
     /** Configuracoes nativas com a identidade visual do CodeLove. */
     private void showSettings() {
-        if (activity.isFinishing()) return;
+        if (nodeMode || activity.isFinishing()) return;
         if (settingsDialog != null && settingsDialog.isShowing()) return;
 
         LinearLayout content = new LinearLayout(activity);
@@ -1975,7 +1980,18 @@ public final class Workspace {
             activity.setRequestedOrientation(orientationBeforeNode);
         }
         updateNodeModeButton();
+        updateProjectActionsForMode();
         applyLayout();
+    }
+
+    private void updateProjectActionsForMode() {
+        for (View action : new View[]{projectExportButton, projectSettingsButton}) {
+            if (action == null) continue;
+            action.setEnabled(!nodeMode);
+            action.setClickable(!nodeMode);
+            action.setFocusable(!nodeMode);
+            action.setAlpha(nodeMode ? 0.4f : 1f);
+        }
     }
 
     private boolean isVerticalEditor() {
@@ -2012,6 +2028,7 @@ public final class Workspace {
         int sideInset = onLeft ? insetLeft : insetRight;
         if (ui != null) {
             ui.topInset = insetTop;
+            ui.updateTextViewportInsets(insetLeft, insetTop, insetRight, insetBottomIme);
         }
 
         float baseW = root.getWidth() - insetLeft - insetRight;
@@ -2544,7 +2561,7 @@ public final class Workspace {
     private void showExportDialog() {
             final File project = activeProject;
             final DirectSafStorage storage = activeSafStorage;
-            if (disposed || checkingExportProject) return;
+            if (nodeMode || disposed || checkingExportProject) return;
             if (project == null || storage == null) {
                 toast(activity.getString(R.string.cl_export_project_required));
                 return;
@@ -2570,7 +2587,7 @@ public final class Workspace {
                 final int result = error;
                 activity.runOnUiThread(() -> {
                     checkingExportProject = false;
-                    if (disposed || currentInstance != this || activity.isFinishing()
+                    if (nodeMode || disposed || currentInstance != this || activity.isFinishing()
                             || activity.isDestroyed()) return;
                     if (activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) return;
@@ -2584,9 +2601,10 @@ public final class Workspace {
     }
 
     private void openVerifiedExportDialog(File project, DirectSafStorage storage) {
+            if (nodeMode) return;
             GameExportDialog.show(activity, project.getAbsolutePath(),
                 projectDisplayName(project), storage, (name, includeAndroidArtifacts) -> {
-                    if (disposed || activeSafStorage != storage || activeProject == null
+                    if (nodeMode || disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
                         return;
@@ -2597,7 +2615,7 @@ public final class Workspace {
                     }
                     GameExportPackage.prepare(activity, storage, name, includeAndroidArtifacts);
                 }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle, includeAndroidArtifacts) -> {
-                    if (disposed || activeSafStorage != storage || activeProject == null
+                    if (nodeMode || disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
                         return;
@@ -3041,7 +3059,7 @@ public final class Workspace {
 
     private void newFile(final File folder) {
         ui.askText(activity.getString(R.string.cl_add_file_in, folder.getName()),
-            "", activity.getString(R.string.cl_create),
+            "", activity.getString(R.string.cl_create), nodeMode,
             text -> {
                 String name = FileOps.withDefaultExtension(text);
                 if (activeSafStorage != null && activeSafStorage.contains(folder)) {
@@ -3076,7 +3094,7 @@ public final class Workspace {
 
     private void newFolder(final File parent) {
         ui.askText(activity.getString(R.string.cl_add_folder_in, parent.getName()),
-            "", activity.getString(R.string.cl_create),
+            "", activity.getString(R.string.cl_create), nodeMode,
             text -> {
                 if (activeSafStorage != null && activeSafStorage.contains(parent)) {
                     return isSafeName(text) ? null : activity.getString(R.string.cl_invalid_folder_name);

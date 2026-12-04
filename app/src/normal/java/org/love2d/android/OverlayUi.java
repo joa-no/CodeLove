@@ -45,6 +45,8 @@ final class OverlayUi {
     private final RelativeLayout root;
     private FrameLayout current;
     private EditText currentField;
+    private boolean fitTextToViewport;
+    private int viewportLeft, viewportTop, viewportRight, viewportBottom;
 
     /** Altura da barra de status; o Workspace atualiza. */
     int topInset;
@@ -56,6 +58,23 @@ final class OverlayUi {
 
     boolean isShowing() {
         return current != null;
+    }
+
+    /** Only opted-in text prompts follow the workspace's existing IME-safe viewport. */
+    void updateTextViewportInsets(int left, int top, int right, int bottom) {
+        viewportLeft = Math.max(0, left);
+        viewportTop = Math.max(0, top);
+        viewportRight = Math.max(0, right);
+        viewportBottom = Math.max(0, bottom);
+        applyTextViewportInsets();
+    }
+
+    private void applyTextViewportInsets() {
+        if (!fitTextToViewport || current == null) return;
+        if (current.getPaddingLeft() != viewportLeft || current.getPaddingTop() != viewportTop
+                || current.getPaddingRight() != viewportRight || current.getPaddingBottom() != viewportBottom) {
+            current.setPadding(viewportLeft, viewportTop, viewportRight, viewportBottom);
+        }
     }
 
     void dismiss() {
@@ -72,6 +91,7 @@ final class OverlayUi {
         }
         root.removeView(current);
         current = null;
+        fitTextToViewport = false;
     }
 
     // ------------------------------------------------------------------
@@ -202,12 +222,20 @@ final class OverlayUi {
 
     void askText(String title, String initial, String confirmLabel,
                  final Validator validator, final TextDone done) {
+        askText(title, initial, confirmLabel, false, validator, done);
+    }
+
+    void askText(String title, String initial, String confirmLabel, boolean fitToViewport,
+                 final Validator validator, final TextDone done) {
         FrameLayout scrim = openScrim(0x99000000);
+        fitTextToViewport = fitToViewport;
+        applyTextViewportInsets();
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(box(Workspace.COLOR_PANEL, 16, true));
-        card.setPadding(dp(18), dp(16), dp(18), dp(14));
+        card.setPadding(dp(18), dp(fitToViewport ? 10 : 16),
+                dp(18), dp(fitToViewport ? 10 : 14));
         card.setClickable(true);
 
         TextView titleView = new TextView(activity);
@@ -228,7 +256,7 @@ final class OverlayUi {
         field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
         LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fieldLp.setMargins(0, dp(12), 0, 0);
+        fieldLp.setMargins(0, dp(fitToViewport ? 6 : 12), 0, 0);
         card.addView(field, fieldLp);
 
         final TextView error = new TextView(activity);
@@ -257,13 +285,32 @@ final class OverlayUi {
             return true;
         });
 
+        LinearLayout.LayoutParams actions = buttonsParams();
+        if (fitToViewport) actions.topMargin = dp(6);
         card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_FOLDER, Workspace.COLOR_ACCENT_TEXT,
-            confirm), buttonsParams());
+            confirm), actions);
 
         int width = Math.min(dp(360), root.getWidth() - dp(32));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-            width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        scrim.addView(card, lp);
+        if (fitToViewport) {
+            // Let FrameLayout constrain the scroll viewport on every inset/layout change.
+            // Keep the original card inside it so every field and action remains reachable.
+            ScrollView scroll = new ScrollView(activity);
+            scroll.setFillViewport(false);
+            scroll.setBackground(box(Workspace.COLOR_PANEL, 16, true));
+            scroll.setClipToOutline(true);
+            scroll.addView(card, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            int safeWidth = Math.min(dp(360), Math.max(dp(1),
+                    root.getWidth() - viewportLeft - viewportRight - dp(16)));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    safeWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            lp.setMargins(dp(8), dp(4), dp(8), dp(4));
+            scrim.addView(scroll, lp);
+        } else {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            scrim.addView(card, lp);
+        }
 
         currentField = field;
         field.requestFocus();
