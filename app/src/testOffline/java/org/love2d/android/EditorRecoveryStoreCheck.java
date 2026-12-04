@@ -1,0 +1,49 @@
+package org.love2d.android;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Arrays;
+
+public final class EditorRecoveryStoreCheck {
+    private static void require(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        File directory = Files.createTempDirectory("codelove-recovery-test").toFile();
+        try {
+            EditorRecoveryStore store = new EditorRecoveryStore(directory);
+            EditorRecoveryStore.Target target = new EditorRecoveryStore.Target("tree-A", "doc-1", "main.lua");
+            EditorRecoveryStore.Target moved = new EditorRecoveryStore.Target("tree-A", "doc-1", "src/main.lua");
+            EditorRecoveryStore.Target other = new EditorRecoveryStore.Target("tree-A", "doc-2", "main.lua");
+            store.checkpointDraft(target, "original", "rascunho ç");
+            EditorRecoveryStore restarted = new EditorRecoveryStore(directory);
+            EditorRecoveryStore.Record draft = restarted.load(EditorRecoveryStore.DRAFT, moved);
+            require(draft != null && Arrays.equals(draft.after, EditorTextCodec.encode("rascunho ç")), "Draft did not survive restart");
+            require(restarted.load(EditorRecoveryStore.DRAFT, other) == null, "Draft crossed document identity");
+            byte[] before = EditorTextCodec.encode("original"), after = EditorTextCodec.encode("edited");
+            restarted.write(EditorRecoveryStore.SAVE, new EditorRecoveryStore.Record(target, before, after));
+            require(Arrays.equals(new EditorRecoveryStore(directory).load(EditorRecoveryStore.SAVE, target).before, before), "Original was not durable");
+            require(restarted.pendingPaths("tree-A").size() == 1, "Recovery path not deduplicated");
+            require(restarted.pendingPaths("tree-B").isEmpty(), "Recovery crossed project identity");
+            restarted.checkpointDraft(target, "original", "new draft");
+            require(Arrays.equals(restarted.load(EditorRecoveryStore.DRAFT, target).after, EditorTextCodec.encode("new draft")), "Checkpoint replacement failed");
+            try {
+                restarted.write(EditorRecoveryStore.SAVE,
+                        new EditorRecoveryStore.Record(target, before, new byte[EditorRecoveryStore.MAX_BYTES + 1]));
+                throw new AssertionError("Oversized record accepted");
+            } catch (IOException expected) {}
+            require(Arrays.equals(restarted.load(EditorRecoveryStore.SAVE, target).after, after), "Failed write replaced protected data");
+            restarted.delete(EditorRecoveryStore.SAVE, target);
+            require(restarted.load(EditorRecoveryStore.DRAFT, target) != null, "Journal cleanup deleted draft");
+            restarted.clearDraft(target);
+            require(restarted.pendingPaths("tree-A").isEmpty(), "Recovery cleanup failed");
+        } finally {
+            File[] entries = directory.listFiles();
+            if (entries != null) for (File f : entries) f.delete();
+            directory.delete();
+        }
+        System.out.println("Persistent recovery record checks passed");
+    }
+}

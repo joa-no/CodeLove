@@ -77,6 +77,13 @@ final class CodeEditor {
     private final Activity activity;
     private final OverlayUi ui;
     private final Listener listener;
+    private final EditorRecoveryStore recovery;
+    private boolean recoveryFailureNotified;
+    private boolean draftScheduled;
+    private final Runnable draftCheckpoint = () -> {
+        draftScheduled = false;
+        snapshotActiveTab();
+    };
     private Storage storage;
     private final LinearLayout view;
     private final LinearLayout header;
@@ -106,6 +113,8 @@ final class CodeEditor {
     private static final class TabState {
         final File file;
         final Storage storage;
+        final EditorRecoveryStore.Target recoveryTarget;
+        String lastCheckpoint;
         String text;
         String original;
         boolean dirty;
@@ -114,6 +123,7 @@ final class CodeEditor {
         TabState(File file, Storage storage, String text) {
             this.file = file;
             this.storage = storage;
+            this.recoveryTarget = recoveryTargetFor(storage, file);
             this.text = text;
             this.original = text;
         }
@@ -154,6 +164,7 @@ final class CodeEditor {
         this.activity = activity;
         this.ui = ui;
         this.listener = listener;
+        this.recovery = new EditorRecoveryStore(new File(activity.getNoBackupFilesDir(), EditorRecoveryStore.DIRECTORY));
 
         view = new LinearLayout(activity);
         view.setOrientation(LinearLayout.VERTICAL);
@@ -285,6 +296,10 @@ final class CodeEditor {
                 saveFailureNotified = false;
                 if (firstDirty) renderTabStrip();
                 listener.onEdited();
+                if (!draftScheduled) {
+                    draftScheduled = true;
+                    soraInput.postDelayed(draftCheckpoint, 1000L);
+                }
             });
         view.addView(soraInput, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -462,6 +477,141 @@ final class CodeEditor {
         tab.dirty = dirty;
         tab.selection = Math.max(0, soraInput.getCursor().getLeft());
         tab.scrollY = soraInput.getOffsetY();
+        if (tab.dirty && tab.recoveryTarget != null && !java.util.Objects.equals(tab.lastCheckpoint, tab.text)) {
+            tab.lastCheckpoint = tab.text;
+            recovery.queueDraft(tab.recoveryTarget, tab.original, tab.text,
+                    () -> activity.runOnUiThread(this::notifyRecoveryFailure));
+        }
+    }
+
+    private static EditorRecoveryStore.Target recoveryTargetFor(Storage storage, File file) {
+        if (storage instanceof DirectSafStorage) {
+            try {
+                return ((DirectSafStorage) storage).recoveryTarget(file);
+            } catch (IOException error) {
+                Log.w(TAG, "Cannot identify recovery document", error);
+                return null;
+            }
+        }
+        return new EditorRecoveryStore.Target("local", file.getAbsolutePath(), file.getAbsolutePath());
+    }
+
+    private void notifyRecoveryFailure() {
+        if (activity.isFinishing() || activity.isDestroyed() || recoveryFailureNotified) return;
+        recoveryFailureNotified = true;
+        CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
+    }
+
+    void flushRecovery() {
+        soraInput.removeCallbacks(draftCheckpoint);
+        draftScheduled = false;
+        snapshotActiveTab();
+        for (TabState tab : openTabs.values()) {
+            if (!tab.dirty || tab.recoveryTarget == null) continue;
+            try {
+                recovery.checkpointDraft(tab.recoveryTarget, tab.original, tab.text);
+                tab.lastCheckpoint = tab.text;
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Cannot checkpoint editor draft", error);
+                notifyRecoveryFailure();
+            }
+        }
+    }
+
+    void showRecoveryNotice(DirectSafStorage saf) {
+        if (saf == null || activity.isFinishing() || activity.isDestroyed()) return;
+        try {
+            java.util.List<String> paths = recovery.pendingPaths(saf.recoveryProject());
+            if (paths.isEmpty()) return;
+            StringBuilder detail = new StringBuilder();
+            for (int i = 0; i < Math.min(paths.size(), 6); i++) {
+                if (i > 0) detail.append('\n');
+                detail.append(paths.get(i));
+            }
+            if (paths.size() > 6) detail.append("\n…");
+            CodeLoveModal.message(activity, activity.getString(R.string.cl_recovery_title),
+                    activity.getString(R.string.cl_recovery_notice, detail.toString()),
+                    activity.getString(android.R.string.ok));
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot list recovery records", error);
+            notifyRecoveryFailure();
+        }
+    }
+
+    private void activateTab(TabState tab) {
+        snapshotActiveTab();
+        openTabs.put(tab.file.getAbsolutePath(), tab);
+        showTab(tab);
+    }
+
+    private void retryRecoveryOpen(File target, Storage requestedStorage) {
+        try {
+            storage = requestedStorage;
+            if (!open(target)) CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
+        } catch (EditorTextCodec.InvalidEncodingException error) {
+            CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
+        }
+    }
+
+    private void offerInterruptedSave(File target, DirectSafStorage saf,
+                                      DirectSafStorage.InterruptedSaveException error,
+                                      Runnable afterDecision) {
+        CodeLoveModal.choose(activity, activity.getString(R.string.cl_recovery_title),
+                activity.getString(R.string.cl_recovery_save_detail, target.getName()),
+                activity.getString(R.string.cl_recovery_restore_original),
+                () -> resolveInterruptedSave(target, saf, error, true, afterDecision),
+                activity.getString(R.string.cl_recovery_keep_current),
+                () -> resolveInterruptedSave(target, saf, error, false, afterDecision));
+    }
+
+    private void resolveInterruptedSave(File target, DirectSafStorage saf,
+                                        DirectSafStorage.InterruptedSaveException error,
+                                        boolean restore, Runnable afterDecision) {
+        try {
+            saf.resolveInterruptedSave(target, error, restore);
+            afterDecision.run();
+        } catch (IOException | RuntimeException failure) {
+            Log.w(TAG, "Interrupted save recovery failed", failure);
+            CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
+        }
+    }
+
+    private boolean offerDraft(TabState tab) {
+        if (tab.recoveryTarget == null) return false;
+        try {
+            EditorRecoveryStore.Record draft = recovery.load(EditorRecoveryStore.DRAFT, tab.recoveryTarget);
+            if (draft == null) return false;
+            String text = EditorTextCodec.decode(draft.after, draft.after.length);
+            if (text.equals(tab.text)) {
+                recovery.clearDraft(tab.recoveryTarget);
+                return false;
+            }
+            String original = EditorTextCodec.decode(draft.before, draft.before.length);
+            CodeLoveModal.choose(activity, activity.getString(R.string.cl_recovery_title),
+                    activity.getString(R.string.cl_recovery_draft_detail, tab.file.getName()),
+                    activity.getString(R.string.cl_recovery_restore_draft), () -> {
+                        tab.original = original;
+                        tab.text = text;
+                        tab.dirty = true;
+                        tab.lastCheckpoint = text;
+                        activateTab(tab);
+                        listener.onEdited();
+                    },
+                    activity.getString(R.string.cl_recovery_discard_draft), () -> {
+                        try {
+                            recovery.clearDraft(tab.recoveryTarget);
+                            retryRecoveryOpen(tab.file, tab.storage);
+                        } catch (IOException error) {
+                            Log.w(TAG, "Cannot discard draft", error);
+                            notifyRecoveryFailure();
+                        }
+                    });
+            return true;
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot read editor draft", error);
+            notifyRecoveryFailure();
+            return true; // Do not overwrite an unreadable recovery record.
+        }
     }
 
     private void showTab(TabState tab) {
@@ -585,6 +735,10 @@ final class CodeEditor {
             String text;
             try {
                 text = storage != null ? storage.readText(target, MAX_BYTES) : readText(target);
+            } catch (DirectSafStorage.InterruptedSaveException error) {
+                DirectSafStorage saf = (DirectSafStorage) storage;
+                offerInterruptedSave(target, saf, error, () -> retryRecoveryOpen(target, saf));
+                return true;
             } catch (EditorTextCodec.InvalidEncodingException error) {
                 throw error;
             } catch (IOException error) {
@@ -593,10 +747,9 @@ final class CodeEditor {
             }
             if (text == null) return false;
             next = new TabState(target, storage, text);
+            if (offerDraft(next)) return true;
         }
-        snapshotActiveTab();
-        openTabs.put(key, next);
-        showTab(next);
+        activateTab(next);
         return true;
     }
 
@@ -771,6 +924,12 @@ final class CodeEditor {
         final String current;
         try {
             current = storage != null ? storage.readText(file, MAX_BYTES) : readText(file);
+        } catch (DirectSafStorage.InterruptedSaveException error) {
+            offerInterruptedSave(file, (DirectSafStorage) storage, error, () -> {});
+            return false;
+        } catch (EditorTextCodec.InvalidEncodingException error) {
+            CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
+            return false;
         } catch (IOException e) {
             Log.w(TAG, "Nao foi possivel verificar o arquivo antes de salvar: " + file, e);
             notifySaveFailure();
@@ -826,6 +985,15 @@ final class CodeEditor {
             notifySaveFailure();
             return false;
         }
+        TabState savingTab = openTabs.get(file.getAbsolutePath());
+        if (savingTab != null && savingTab.recoveryTarget != null) {
+            try {
+                recovery.checkpointDraft(savingTab.recoveryTarget, originalText, text);
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Cannot checkpoint text before manual save", error);
+                notifyRecoveryFailure();
+            }
+        }
         if (storage != null) {
             if (!storage.writeText(file, text)) {
                 notifySaveFailure();
@@ -833,7 +1001,7 @@ final class CodeEditor {
             }
         } else {
             File parent = file.getParentFile();
-            File temp = new File(parent, file.getName() + ".tmp");
+            File temp = null;
             byte[] data = encoded;
 
             try {
@@ -841,6 +1009,7 @@ final class CodeEditor {
                     throw new IOException("A pasta do arquivo nao esta disponivel.");
                 }
 
+                temp = File.createTempFile("codelove-save-", ".tmp", parent);
                 try (FileOutputStream out = new FileOutputStream(temp)) {
                     out.write(data);
                     out.flush();
@@ -852,7 +1021,7 @@ final class CodeEditor {
                 }
             } catch (IOException e) {
                 Log.w(TAG, "Falha ao salvar " + file, e);
-                temp.delete();
+                if (temp != null) temp.delete();
                 notifySaveFailure();
                 return false;
             }
@@ -866,6 +1035,15 @@ final class CodeEditor {
             tab.text = text;
             tab.original = text;
             tab.dirty = false;
+            tab.lastCheckpoint = null;
+            if (tab.recoveryTarget != null) {
+                try {
+                    recovery.clearDraft(tab.recoveryTarget);
+                } catch (IOException error) {
+                    Log.w(TAG, "Cannot clear saved draft", error);
+                    notifyRecoveryFailure();
+                }
+            }
         }
         renderTabStrip();
         listener.onSaved(file);

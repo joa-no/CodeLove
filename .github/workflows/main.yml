@@ -45,6 +45,14 @@ jobs:
           app/src/normal/java/org/love2d/android/ExportArtifactPolicy.java \
           app/src/testOffline/java/org/love2d/android/EditorExportSafeguardsCheck.java
         java -cp "$RUNNER_TEMP/editor-safeguards" org.love2d.android.EditorExportSafeguardsCheck
+    - name: Check persistent editor recovery records
+      run: |
+        mkdir -p "$RUNNER_TEMP/editor-recovery"
+        javac --release 17 -d "$RUNNER_TEMP/editor-recovery" \
+          app/src/normal/java/org/love2d/android/EditorTextCodec.java \
+          app/src/normal/java/org/love2d/android/EditorRecoveryStore.java \
+          app/src/testOffline/java/org/love2d/android/EditorRecoveryStoreCheck.java
+        java -cp "$RUNNER_TEMP/editor-recovery" org.love2d.android.EditorRecoveryStoreCheck
     - name: Check offline APK identity validation
       run: |
         mkdir -p "$RUNNER_TEMP/offline-identity-classes"

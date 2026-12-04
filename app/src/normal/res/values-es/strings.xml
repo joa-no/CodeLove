@@ -289,4 +289,13 @@
     <string name="cl_settings_link_failed">No se pudo abrir el enlace.</string>
     <string name="cl_export_include_android_artifacts">Incluir archivos APK/AAB existentes (desactivado por defecto)</string>
     <string name="cl_invalid_utf8">Texto UTF-8 no válido. El archivo original no se ha modificado.</string>
+    <string name="cl_recovery_title">Recuperar cambios del editor</string>
+    <string name="cl_recovery_notice">Hay datos privados de recuperación para:\n%1$s\nAbre estos archivos para revisarlos. Los originales no se modifican automáticamente.</string>
+    <string name="cl_recovery_save_detail">Es posible que se haya interrumpido el guardado anterior de %1$s. El archivo actual difiere del contenido anterior y del previsto. Restaura el contenido anterior o conserva el archivo actual.</string>
+    <string name="cl_recovery_restore_original">Restaurar archivo anterior</string>
+    <string name="cl_recovery_keep_current">Conservar archivo actual</string>
+    <string name="cl_recovery_draft_detail">Existe un borrador privado sin guardar de %1$s. Recupéralo como una pestaña sin guardar o descártalo. Al guardar se siguen comprobando los cambios externos.</string>
+    <string name="cl_recovery_restore_draft">Recuperar borrador</string>
+    <string name="cl_recovery_discard_draft">Descartar borrador</string>
+    <string name="cl_recovery_failed">No se pudieron proteger o recuperar los cambios. Se conservaron los registros de recuperación existentes.</string>
 </resources>

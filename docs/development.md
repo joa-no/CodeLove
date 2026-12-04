@@ -31,6 +31,14 @@ This is a source change pending a maintainer-dispatched build and device validat
 
 The export chooser defaults to excluding existing APK and AAB files, at any project depth, from all three export formats. Select the explicit inclusion checkbox when those files are intentional game assets. The estimate follows the same policy; the project files are never deleted or changed by the exporter. The editor rejects malformed UTF-8 rather than silently replacing bytes, and keeps the existing manual-save model. These changes need device validation.
 
+## Editor recovery (1.4.0 development)
+
+Manual save remains authoritative. Dirty tabs checkpoint a private draft approximately once per second while editing, on tab switches and when the editor is paused; periodic writes run off the UI thread. A draft is tied to its SAF tree/document identity and is removed after successful manual save. Reopening an accessible document offers recovery as an unsaved tab or explicit discard; external changes are still checked before saving. The workspace lists pending recovery paths when a project is reopened.
+
+Before a direct SAF save truncates a document, the editor stages both original and intended bytes in a private, synced recovery record. A later read removes a resolved record only if the bytes match the previous or intended content. If they match neither, the user must explicitly choose to restore the previous bytes or keep the current file; the decision rechecks the document and the observed bytes before acting. No automatic write to the original occurs after process death. A failed restore retains the record.
+
+Both record types live in the app's private no-backup directory, use the existing 512 KiB editor limit and survive ordinary process termination. They do not survive clearing app data/uninstall, do not guarantee the last keystroke or power-loss durability, and need the same accessible document for in-place recovery. They are not a project backup. Validation still needs real Android tests for interrupted saves, process death, conflicts, storage failures, tab changes and successful cleanup.
+
 ## Local checks without an Android build
 
 From the repository root, with Python 3 and Pillow installed:

@@ -52,11 +52,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     private static final int MAX_DEPTH = 32;
     private static final int MAX_ENTRIES = 10000;
-    // Mesmo limite do CodeEditor. A copia anterior existe SOMENTE na RAM
-    // enquanto o usuario aperta Salvar; nenhum arquivo extra e criado.
-    private static final long MAX_EDITOR_TEXT_BYTES = 512L * 1024L;
+    private static final long MAX_EDITOR_TEXT_BYTES = EditorRecoveryStore.MAX_BYTES;
 
     private final Context context;
+    private final EditorRecoveryStore recovery;
     private final ContentResolver resolver;
     private final Uri treeUri;
     private final String rootDocumentId;
@@ -70,6 +69,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     DirectSafStorage(Context context, Uri treeUri, String rootDocumentId, String displayName) {
         this.context = context.getApplicationContext();
         this.resolver = this.context.getContentResolver();
+        this.recovery = new EditorRecoveryStore(new File(this.context.getNoBackupFilesDir(), EditorRecoveryStore.DIRECTORY));
         this.treeUri = treeUri;
         this.rootDocumentId = rootDocumentId;
         this.displayName = displayName == null || displayName.trim().isEmpty()
@@ -134,7 +134,59 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return value != null && !value;
     }
 
+    String recoveryProject() {
+        return treeUri.toString() + "#" + rootDocumentId;
+    }
+
+    synchronized EditorRecoveryStore.Target recoveryTarget(File file) throws IOException {
+        if (!contains(file) || file.equals(syntheticRoot)) throw new IOException("Invalid recovery document");
+        return new EditorRecoveryStore.Target(recoveryProject(), requireDocumentId(file),
+                file.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1));
+    }
+
+    static final class InterruptedSaveException extends IOException {
+        final EditorRecoveryStore.Record record;
+        final byte[] observed;
+        InterruptedSaveException(EditorRecoveryStore.Record record, byte[] observed) {
+            super("Interrupted SAF save requires a recovery decision");
+            this.record = record;
+            this.observed = observed;
+        }
+    }
+
+    private void checkInterruptedSave(File file) throws IOException {
+        EditorRecoveryStore.Target target = recoveryTarget(file);
+        EditorRecoveryStore.Record record = recovery.load(EditorRecoveryStore.SAVE, target);
+        if (record == null) return;
+        byte[] current = readDocumentBytes(requireUri(file));
+        if (Arrays.equals(current, record.before) || Arrays.equals(current, record.after)) {
+            recovery.delete(EditorRecoveryStore.SAVE, target);
+            return;
+        }
+        throw new InterruptedSaveException(record, current);
+    }
+
+    synchronized void resolveInterruptedSave(File file, InterruptedSaveException expected,
+                                            boolean restore) throws IOException {
+        EditorRecoveryStore.Target target = recoveryTarget(file);
+        EditorRecoveryStore.Record record = recovery.load(EditorRecoveryStore.SAVE, target);
+        Uri uri = requireUri(file);
+        if (record == null || !target.sameDocument(expected.record.target)
+                || !Arrays.equals(record.before, expected.record.before)
+                || !Arrays.equals(record.after, expected.record.after)
+                || !Arrays.equals(readDocumentBytes(uri), expected.observed))
+            throw new IOException("Recovery document changed; reopen before deciding");
+        if (restore) {
+            writeDocumentBytes(uri, record.before);
+            if (!Arrays.equals(record.before, readDocumentBytes(uri)))
+                throw new IOException("SAF did not confirm restored contents");
+        }
+        recovery.delete(EditorRecoveryStore.SAVE, target);
+        snapshotVersions.clear();
+    }
+
     public synchronized String readText(File file, long maxBytes) throws IOException {
+        checkInterruptedSave(file);
         Uri uri = requireUri(file);
         Cursor cursor = resolver.query(uri,
             new String[]{DocumentsContract.Document.COLUMN_SIZE}, null, null, null);
@@ -164,12 +216,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     /**
-     * Grava DIRETAMENTE no documento SAF original, sem arquivos auxiliares.
-     *
-     * Uma copia dos bytes anteriores e mantida somente em RAM durante o Save,
-     * para tentar recuperacao se o DocumentsProvider falhar ou confirmar dados
-     * diferentes dos enviados. O SAF nao garante operacao atomica em todos os
-     * provedores e esta protecao nao cobre a morte abrupta do processo.
+     * Grava DIRETAMENTE no documento SAF original. Antes de truncar, publica
+     * um registro privado com os bytes anteriores e os pretendidos. Se o
+     * processo morrer, o proximo acesso compara os bytes e pede uma decisao
+     * explicita quando o resultado nao corresponde a nenhum dos dois.
      */
     public synchronized boolean writeText(File file, String text) {
         if (file == null || text == null) return false;
@@ -190,11 +240,15 @@ final class DirectSafStorage implements CodeEditor.Storage {
         }
         final Uri uri;
         final byte[] original;
+        final EditorRecoveryStore.Target target;
         try {
+            checkInterruptedSave(file);
             uri = requireUri(file);
-            // Nunca abrir o documento para truncamento sem antes conseguir
-            // ler integralmente o conteudo atual.
+            target = recoveryTarget(file);
+            // Never truncate unless the previous content is durably staged.
             original = readDocumentBytes(uri);
+            recovery.write(EditorRecoveryStore.SAVE,
+                    new EditorRecoveryStore.Record(target, original, replacement));
         } catch (Exception e) {
             android.util.Log.w("CodeLove", "Falha ao proteger arquivo SAF antes do Save: "
                 + file, e);
@@ -205,6 +259,12 @@ final class DirectSafStorage implements CodeEditor.Storage {
             writeDocumentBytes(uri, replacement);
             if (!Arrays.equals(replacement, readDocumentBytes(uri))) {
                 throw new IOException("O provedor SAF nao confirmou o conteudo salvo.");
+            }
+            try {
+                recovery.delete(EditorRecoveryStore.SAVE, target);
+            } catch (IOException cleanupError) {
+                // Verified saved bytes take precedence; the next read will reconcile.
+                android.util.Log.w("CodeLove", "Could not clear verified save record", cleanupError);
             }
             return true;
         } catch (Exception writeError) {
@@ -219,6 +279,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
                         throw new IOException("O provedor SAF nao confirmou a restauracao.");
                     }
                 }
+                recovery.delete(EditorRecoveryStore.SAVE, target);
             } catch (Exception recoveryError) {
                 android.util.Log.e("CodeLove",
                     "ATENCAO: falha ao recuperar arquivo SAF apos erro de Save: " + file,

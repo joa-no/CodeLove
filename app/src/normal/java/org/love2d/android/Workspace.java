@@ -262,6 +262,10 @@ public final class Workspace {
         workspace.importPreviouslyRegisteredProjects();
         workspace.restoreThemeSession();
         workspace.showInitialOrientationChooser();
+        workspace.root.post(() -> {
+            if (!workspace.disposed && currentInstance == workspace)
+                workspace.editor.showRecoveryNotice(workspace.activeSafStorage);
+        });
     }
 
     private void importPreviouslyRegisteredProjects() {
@@ -338,6 +342,12 @@ public final class Workspace {
             workspace.renderTree();
             workspace.saveState();
         }
+    }
+
+    public static void onHostPause(Activity activity) {
+        Workspace workspace = currentInstance;
+        if (workspace != null && workspace.activity == activity && !workspace.disposed)
+            workspace.editor.flushRecovery();
     }
 
     public static void onHostDestroy(Activity activity) {
@@ -3290,6 +3300,10 @@ public final class Workspace {
 
     private void selectDirectProject(DirectSafStorage storage) {
         selectProjectInternal(storage.getRoot(), storage);
+        root.post(() -> {
+            if (!disposed && currentInstance == this && activeSafStorage == storage)
+                editor.showRecoveryNotice(storage);
+        });
     }
 
     private void selectProject(File project) {

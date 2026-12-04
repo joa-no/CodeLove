@@ -85,6 +85,12 @@ public final class EditorActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        Workspace.onHostPause(this);
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
         CodeLoveNotice.clear(this);
         super.onStop();

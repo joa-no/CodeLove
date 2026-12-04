@@ -289,4 +289,13 @@
     <string name="cl_settings_link_failed">Could not open the link.</string>
     <string name="cl_export_include_android_artifacts">Include existing APK/AAB files (off by default)</string>
     <string name="cl_invalid_utf8">Invalid UTF-8 text. The original file was not changed.</string>
+    <string name="cl_recovery_title">Recover editor changes</string>
+    <string name="cl_recovery_notice">Private recovery data is available for:\n%1$s\nOpen these files to review it. Original files are not changed automatically.</string>
+    <string name="cl_recovery_save_detail">A previous save of %1$s may have been interrupted. The current file differs from both the previous and intended contents. Restore the previous contents or keep the current file.</string>
+    <string name="cl_recovery_restore_original">Restore previous file</string>
+    <string name="cl_recovery_keep_current">Keep current file</string>
+    <string name="cl_recovery_draft_detail">A private unsaved draft exists for %1$s. Recover it as an unsaved editor tab, or discard the draft. Saving still checks for external changes.</string>
+    <string name="cl_recovery_restore_draft">Recover draft</string>
+    <string name="cl_recovery_discard_draft">Discard draft</string>
+    <string name="cl_recovery_failed">Could not protect or recover editor changes. Existing recovery records are retained.</string>
 </resources>
