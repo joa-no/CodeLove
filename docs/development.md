@@ -21,6 +21,12 @@ Do not publish a development artifact as a release. Publish the corresponding so
 
 The workflows use Ubuntu's packaged CMake and Ninja rather than executing a downloaded installation script. The Gradle distribution has its official SHA-256 pinned. The source-notice collector retries the official Maven Central mirror on transport failure and still verifies the downloaded archive checksum. A failure of both mirrors or a checksum mismatch remains a build failure.
 
+## Android target API (1.4.0 development)
+
+The standalone `embed` flavor targets Android 16 (API 36); the editor retains API 35 and both retain minSdk 23. The shared Gradle runtime builds supply both offline APK and AAB templates. Export manifest rewriting must preserve those SDK values. The manual workflows now check the actual exported APKs, decoded AAB manifests and an APK derived from a signed AAB for targetSdk 36 and minSdk 23.
+
+This is a source change pending a maintainer-dispatched build and device validation. Before release, test game orientation (including tablets), fullscreen/system bars, touch, audio, networking, export and installation on Android 16, and retain compatibility checks on older Android versions. Meeting the target API requirement alone does not establish Play Console acceptance.
+
 ## Local checks without an Android build
 
 From the repository root, with Python 3 and Pillow installed:

@@ -169,6 +169,8 @@ jobs:
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/export-badging.txt"
           grep -F "name='com.example.codelove.exporttest'" "$RUNNER_TEMP/export-badging.txt"
           grep -F "application-label:'CodeLove Export Test'" "$RUNNER_TEMP/export-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/export-badging.txt"
+          grep -Fx "sdkVersion:'23'" "$RUNNER_TEMP/export-badging.txt"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"

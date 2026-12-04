@@ -255,6 +255,10 @@ jobs:
             "$RUNNER_TEMP/offline-personalized-badging.txt"
           grep -F "application-label:'Fixture Test'" \
             "$RUNNER_TEMP/offline-personalized-badging.txt"
+          for badging in "$RUNNER_TEMP/offline-badging.txt" "$RUNNER_TEMP/offline-personalized-badging.txt"; do
+            grep -Fx "targetSdkVersion:'36'" "$badging"
+            grep -Fx "sdkVersion:'23'" "$badging"
+          done
           echo "Manifest rewrite, ZIP alignment and test signature verified"
       # CI check for the new unobtrusive attribution in each signed and unsigned export.
       - name: Verify CodeLove stamp survives APK signing

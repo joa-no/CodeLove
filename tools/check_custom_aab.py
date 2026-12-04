@@ -14,6 +14,10 @@ def check(original, game, manifest, package, icon):
     assert root.attrib["package"] == package
     assert root.attrib[NS + "versionName"] == "2.3.4"
     assert root.attrib[NS + "versionCode"] == "123"
+    sdk = root.find("uses-sdk")
+    assert sdk is not None
+    assert sdk.attrib[NS + "targetSdkVersion"] == "36"
+    assert sdk.attrib[NS + "minSdkVersion"] == "23"
     app = root.find("application")
     assert app.attrib[NS + "label"] == "Bundle Test Café"
     assert (NS + "icon" in app.attrib) == icon

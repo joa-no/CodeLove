@@ -236,6 +236,11 @@ jobs:
         echo "Extracting universal APK"
         unzip -p "$WORK/signed.apks" universal.apk > "$WORK/universal.apk"
         test -s "$WORK/universal.apk"
+        AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+        test -x "$AAPT"
+        "$AAPT" dump badging "$WORK/universal.apk" > "$WORK/universal-badging.txt"
+        grep -Fx "targetSdkVersion:'36'" "$WORK/universal-badging.txt"
+        grep -Fx "sdkVersion:'23'" "$WORK/universal-badging.txt"
         echo "Locating Android SDK signature verifier"
         APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
         test -x "$APKSIGNER"
@@ -295,6 +300,15 @@ jobs:
           app/src/normal/assets/offline/embed-unsigned.apk \
           "$RUNNER_TEMP/notice-export-test/sample.love" \
           "$RUNNER_TEMP/notice-export-test/default-icon.apk" org.example.defaulticon 1.0.0 1
+        AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+        test -x "$AAPT"
+        for game_apk in app/src/normal/assets/offline/embed-unsigned.apk \
+          "$RUNNER_TEMP/notice-export-test/sample.apk" \
+          "$RUNNER_TEMP/notice-export-test/default-icon.apk"; do
+          "$AAPT" dump badging "$game_apk" > "$RUNNER_TEMP/notice-export-test/badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/notice-export-test/badging.txt"
+          grep -Fx "sdkVersion:'23'" "$RUNNER_TEMP/notice-export-test/badging.txt"
+        done
         rm "$RUNNER_TEMP/notice-export-test/default-icon.apk"
         python3 - <<'PY'
         import os
