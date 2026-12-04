@@ -53,6 +53,14 @@ jobs:
           app/src/normal/java/org/love2d/android/EditorRecoveryStore.java \
           app/src/testOffline/java/org/love2d/android/EditorRecoveryStoreCheck.java
         java -cp "$RUNNER_TEMP/editor-recovery" org.love2d.android.EditorRecoveryStoreCheck
+    - name: Check experimental Node graph
+      run: |
+        mkdir -p "$RUNNER_TEMP/node-graph-check"
+        javac --release 17 -d "$RUNNER_TEMP/node-graph-check" \
+          app/src/normal/java/org/love2d/android/NodeGraph.java \
+          app/src/testOffline/java/org/love2d/android/NodeGraphCheck.java
+        java -cp "$RUNNER_TEMP/node-graph-check" org.love2d.android.NodeGraphCheck
+
     - name: Check Lua diagnostic range mapping
       run: |
         mkdir -p "$RUNNER_TEMP/lua-diagnostic-check"

@@ -319,11 +319,18 @@
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_enter">Entrar en modo Node</string>
     <string name="cl_node_exit">Volver al código</string>
-    <string name="cl_node_experimental">Experimental</string>
-    <string name="cl_node_no_file">Ningún archivo Lua seleccionado</string>
     <string name="cl_node_choose_lua">Selecciona un archivo Lua en el explorador.</string>
     <string name="cl_node_landscape_required">El modo Node requiere orientación horizontal.</string>
     <string name="cl_node_orientation_locked">Sal del modo Node para cambiar la orientación de pantalla.</string>
     <string name="cl_node_reset_zoom">Restablecer zoom del lienzo</string>
     <string name="cl_node_canvas">Área de nodos. Arrastra para mover, pellizca para ampliar.</string>
+    <string name="cl_node_session">Experimental · temporal</string>
+    <string name="cl_node_add">+ Añadir</string>
+    <string name="cl_node_delete">Eliminar</string>
+    <string name="cl_node_disconnect">Desconectar</string>
+    <string name="cl_node_empty">Pulsa + Añadir para crear el primer nodo. Los diagramas son temporales.</string>
+    <string name="cl_node_event">Evento</string>
+    <string name="cl_node_action">Acción</string>
+    <string name="cl_node_add_unavailable">El evento ya existe o se alcanzó el límite de nodos.</string>
+    <string name="cl_node_invalid_connection">Puertos ocupados o conexión no válida.</string>
 </resources>

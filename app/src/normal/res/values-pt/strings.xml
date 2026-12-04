@@ -319,11 +319,18 @@
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_enter">Entrar no modo Node</string>
     <string name="cl_node_exit">Voltar ao código</string>
-    <string name="cl_node_experimental">Experimental</string>
-    <string name="cl_node_no_file">Nenhum arquivo Lua selecionado</string>
     <string name="cl_node_choose_lua">Selecione um arquivo Lua no explorador.</string>
     <string name="cl_node_landscape_required">O modo Node precisa da orientação horizontal.</string>
     <string name="cl_node_orientation_locked">Saia do modo Node para alterar a orientação da tela.</string>
     <string name="cl_node_reset_zoom">Redefinir zoom da área de trabalho</string>
     <string name="cl_node_canvas">Área de nós. Arraste para mover, use dois dedos para ampliar.</string>
+    <string name="cl_node_session">Experimental · temporário</string>
+    <string name="cl_node_add">+ Adicionar</string>
+    <string name="cl_node_delete">Excluir</string>
+    <string name="cl_node_disconnect">Desconectar</string>
+    <string name="cl_node_empty">Toque em + Adicionar para criar o primeiro nó. Os diagramas são temporários.</string>
+    <string name="cl_node_event">Evento</string>
+    <string name="cl_node_action">Ação</string>
+    <string name="cl_node_add_unavailable">O evento já existe ou o limite de nós foi atingido.</string>
+    <string name="cl_node_invalid_connection">Portas ocupadas ou conexão inválida.</string>
 </resources>

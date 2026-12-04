@@ -3,77 +3,109 @@ package org.love2d.android;
 import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
-/** Experimental visual workspace. This stage never reads or writes project files. */
-final class NodeEditorView extends LinearLayout {
+/** Temporary visual prototype; project files remain untouched. */
+final class NodeEditorView extends FrameLayout {
     private final Activity activity;
-    private final TextView document;
-    private final TextView experimental;
-    private final TextView hint;
-    private final TextView zoomReset;
+    private final TextView experimental, hint, add, delete, unlink, zoomReset;
+    private final LinearLayout toolbar;
     private final GridCanvas grid;
+    private final LinkedHashMap<String, NodeGraph> graphs = new LinkedHashMap<>();
     private File file;
+    private NodeGraph graph;
+    private NodeGraph.Node selected, pending;
     private boolean landscapeAvailable = true;
 
     NodeEditorView(Activity activity) {
         super(activity);
         this.activity = activity;
-        setOrientation(VERTICAL);
         setFocusableInTouchMode(true);
-
-        LinearLayout info = new LinearLayout(activity);
-        info.setGravity(Gravity.CENTER_VERTICAL);
-        document = new TextView(activity);
-        document.setTextSize(13);
-        document.setTypeface(Typeface.DEFAULT_BOLD);
-        document.setSingleLine(true);
-        document.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        info.addView(document, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        experimental = new TextView(activity);
-        experimental.setTextSize(11);
-        experimental.setPadding(dp(8), dp(4), dp(8), dp(4));
-        info.addView(experimental);
-        addView(info, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-
         grid = new GridCanvas();
-        LayoutParams gridParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
-        gridParams.topMargin = dp(8);
-        addView(grid, gridParams);
+        addView(grid, new LayoutParams(-1, -1));
         hint = new TextView(activity);
         hint.setGravity(Gravity.CENTER);
-        hint.setPadding(dp(12), dp(8), dp(12), dp(8));
-        addView(hint, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+        hint.setPadding(dp(12), dp(52), dp(12), dp(52));
+        addView(hint, new LayoutParams(-1, -1));
 
-        LinearLayout toolbar = new LinearLayout(activity);
-        toolbar.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        zoomReset = new TextView(activity);
-        zoomReset.setTextSize(13);
-        zoomReset.setGravity(Gravity.CENTER);
-        zoomReset.setFocusable(true);
+        toolbar = new LinearLayout(activity);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        add = control();
+        delete = control();
+        unlink = control();
+        for (TextView v : new TextView[]{add, delete, unlink}) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(44));
+            p.rightMargin = dp(6);
+            toolbar.addView(v, p);
+        }
+        LayoutParams tools = new LayoutParams(-2, dp(44), Gravity.TOP | Gravity.START);
+        tools.setMargins(dp(8), dp(8), dp(8), 0);
+        addView(toolbar, tools);
+        add.setOnClickListener(v -> showCatalog());
+        delete.setOnClickListener(v -> {
+            if (graph != null && selected != null) {
+                graph.remove(selected);
+                selected = pending = null;
+                refreshContent();
+            }
+        });
+        unlink.setOnClickListener(v -> {
+            if (graph != null && selected != null) {
+                graph.disconnect(selected);
+                pending = null;
+                refreshContent();
+            }
+        });
+
+        experimental = new TextView(activity);
+        experimental.setTextSize(11);
+        experimental.setPadding(dp(8), dp(5), dp(8), dp(5));
+        LayoutParams badge = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        badge.setMargins(dp(8), 0, 0, dp(8));
+        addView(experimental, badge);
+
+        zoomReset = control();
         zoomReset.setOnClickListener(v -> grid.reset());
-        toolbar.addView(zoomReset, new LayoutParams(dp(70), dp(44)));
-        LayoutParams toolbarParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        toolbarParams.topMargin = dp(8);
-        addView(toolbar, toolbarParams);
+        LayoutParams zoom = new LayoutParams(dp(70), dp(44), Gravity.BOTTOM | Gravity.END);
+        zoom.setMargins(0, 0, dp(8), dp(8));
+        addView(zoomReset, zoom);
         applyLanguage();
         applyAppearance();
         updateZoom();
     }
 
-    void setFile(File selected) {
-        if (java.util.Objects.equals(file, selected)) return;
-        file = selected;
+    private TextView control() {
+        TextView v = new TextView(activity);
+        v.setGravity(Gravity.CENTER);
+        v.setTextSize(12);
+        v.setPadding(dp(10), 0, dp(10), 0);
+        v.setFocusable(true);
+        return v;
+    }
+
+    void setFile(File selectedFile) {
+        if (Objects.equals(file, selectedFile)) return;
+        file = selectedFile;
+        selected = pending = null;
+        graph = file != null && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")
+                ? graphs.computeIfAbsent(file.getAbsolutePath(), key -> new NodeGraph()) : null;
         grid.reset();
         refreshContent();
     }
@@ -85,29 +117,71 @@ final class NodeEditorView extends LinearLayout {
     }
 
     void applyLanguage() {
-        experimental.setText(R.string.cl_node_experimental);
+        experimental.setText(R.string.cl_node_session);
+        add.setText(R.string.cl_node_add);
+        delete.setText(R.string.cl_node_delete);
+        unlink.setText(R.string.cl_node_disconnect);
         zoomReset.setContentDescription(activity.getString(R.string.cl_node_reset_zoom));
         grid.setContentDescription(activity.getString(R.string.cl_node_canvas));
         refreshContent();
     }
 
     private void refreshContent() {
-        boolean lua = file != null && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua");
-        document.setText(lua ? file.getName() : activity.getString(R.string.cl_node_no_file));
-        grid.setVisibility(landscapeAvailable && lua ? VISIBLE : GONE);
-        hint.setVisibility(landscapeAvailable && lua ? GONE : VISIBLE);
-        hint.setText(landscapeAvailable ? R.string.cl_node_choose_lua : R.string.cl_node_landscape_required);
-        zoomReset.setEnabled(landscapeAvailable && lua);
-        zoomReset.setAlpha(zoomReset.isEnabled() ? 1f : 0.5f);
+        boolean active = landscapeAvailable && graph != null;
+        grid.setVisibility(active ? VISIBLE : GONE);
+        toolbar.setVisibility(active ? VISIBLE : GONE);
+        zoomReset.setVisibility(active ? VISIBLE : GONE);
+        hint.setVisibility(!active || graph.nodes().isEmpty() ? VISIBLE : GONE);
+        hint.setText(!landscapeAvailable ? R.string.cl_node_landscape_required
+                : graph == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
+        delete.setEnabled(active && selected != null);
+        unlink.setEnabled(active && selected != null && selected.next != null);
+        delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
+        unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
+        grid.invalidate();
+    }
+
+    private void showCatalog() {
+        if (!landscapeAvailable || graph == null) return;
+        final NodeGraph current = graph;
+        PopupMenu menu = new PopupMenu(activity, add);
+        NodeGraph.Kind[] kinds = NodeGraph.Kind.values();
+        for (int i = 0; i < kinds.length; i++) menu.getMenu().add(0, i, i, kinds[i].title);
+        menu.setOnMenuItemClickListener(item -> {
+            if (graph != current || !landscapeAvailable) return false;
+            float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
+            float y = grid.worldY(grid.getHeight() * 0.5f) - GridCanvas.H / 2f;
+            for (int pass = 0; pass < graph.nodes().size(); pass++) {
+                boolean overlap = false;
+                for (NodeGraph.Node n : graph.nodes()) {
+                    if (Math.abs(n.x - x) < GridCanvas.W && Math.abs(n.y - y) < GridCanvas.H) {
+                        overlap = true; break;
+                    }
+                }
+                if (!overlap) break;
+                x += 34; y += 28;
+            }
+            NodeGraph.Node n = graph.add(kinds[item.getItemId()], x, y);
+            if (n == null) CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);
+            else {
+                selected = n;
+                pending = null;
+                grid.center(n);
+            }
+            refreshContent();
+            return true;
+        });
+        menu.show();
     }
 
     void applyAppearance() {
-        document.setTextColor(Workspace.COLOR_TEXT);
         experimental.setTextColor(Workspace.COLOR_FOLDER);
         experimental.setBackground(surface(Workspace.COLOR_FIELD, 8));
         hint.setTextColor(Workspace.COLOR_MUTED);
-        zoomReset.setTextColor(Workspace.COLOR_TEXT);
-        zoomReset.setBackground(surface(Workspace.COLOR_FIELD, 10));
+        for (TextView v : new TextView[]{add, delete, unlink, zoomReset}) {
+            v.setTextColor(v == add ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+            v.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        }
         grid.setBackground(surface(Workspace.COLOR_OUTER, 10));
         grid.setClipToOutline(true);
         grid.invalidate();
@@ -130,11 +204,14 @@ final class NodeEditorView extends LinearLayout {
     }
 
     private final class GridCanvas extends View {
+        static final float W = 142f, H = 68f, PORT_Y = 47f;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path line = new Path();
+        private final RectF rect = new RectF();
         private final ScaleGestureDetector pinch;
-        private float zoom = 1f, offsetX, offsetY;
-        private float lastX, lastY;
-        private boolean dragging;
+        private float zoom = 1f, offsetX, offsetY, lastX, lastY, startX, startY;
+        private boolean panning, connecting, moved, multiTouch;
+        private NodeGraph.Node drag;
 
         GridCanvas() {
             super(activity);
@@ -152,63 +229,187 @@ final class NodeEditorView extends LinearLayout {
                 }
             });
             pinch.setQuickScaleEnabled(false);
-            setContentDescription(activity.getString(R.string.cl_node_canvas));
+        }
+
+        private float scale() { return getResources().getDisplayMetrics().density * zoom; }
+        float worldX(float px) { return (px - offsetX) / scale(); }
+        float worldY(float py) { return (py - offsetY) / scale(); }
+
+        void center(NodeGraph.Node n) {
+            offsetX = getWidth() / 2f - (n.x + W / 2f) * scale();
+            offsetY = getHeight() / 2f - (n.y + H / 2f) * scale();
+            invalidate();
         }
 
         void reset() {
             zoom = 1f;
             offsetX = offsetY = 0f;
+            drag = null;
+            panning = connecting = moved = multiTouch = false;
             updateZoom();
             invalidate();
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float step = dp(22) * zoom;
-            float startX = offsetX % step, startY = offsetY % step;
-            if (startX < 0) startX += step;
-            if (startY < 0) startY += step;
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float step = 22f * scale();
+            float sx = (offsetX % step + step) % step;
+            float sy = (offsetY % step + step) % step;
             paint.setColor(Workspace.COLOR_BORDER);
             paint.setStyle(Paint.Style.FILL);
-            float radius = Math.max(1f, dp(1) * 0.8f);
-            for (float y = startY; y < getHeight(); y += step)
-                for (float x = startX; x < getWidth(); x += step)
-                    canvas.drawCircle(x, y, radius, paint);
+            for (float y = sy; y < getHeight(); y += step)
+                for (float x = sx; x < getWidth(); x += step)
+                    c.drawCircle(x, y, Math.max(1f, dp(1) * 0.8f), paint);
+            if (graph == null) return;
+            c.save();
+            c.translate(offsetX, offsetY);
+            c.scale(scale(), scale());
+            for (NodeGraph.Node n : graph.nodes()) if (n.next != null)
+                edge(c, n.x + W, n.y + PORT_Y, n.next.x, n.next.y + PORT_Y, Workspace.COLOR_MUTED);
+            if (pending != null && connecting)
+                edge(c, pending.x + W, pending.y + PORT_Y, worldX(lastX), worldY(lastY), Workspace.COLOR_FOLDER);
+            for (NodeGraph.Node n : graph.nodes()) drawNode(c, n);
+            c.restore();
         }
 
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            pinch.onTouchEvent(event);
-            switch (event.getActionMasked()) {
+        private void edge(Canvas c, float x1, float y1, float x2, float y2, int color) {
+            float bend = Math.max(32, Math.abs(x2 - x1) * 0.45f);
+            line.reset();
+            line.moveTo(x1, y1);
+            line.cubicTo(x1 + bend, y1, x2 - bend, y2, x2, y2);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.7f);
+            c.drawPath(line, paint);
+        }
+
+        private void drawNode(Canvas c, NodeGraph.Node n) {
+            float x = n.x, y = n.y;
+            int accent = n.kind.input
+                    ? (Workspace.isLightTheme() ? 0xFF247958 : 0xFF79C5A2)
+                    : (Workspace.isLightTheme() ? 0xFF3565A6 : 0xFF8CB6F4);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Workspace.COLOR_PANEL);
+            rect.set(x, y, x + W, y + H);
+            c.drawRoundRect(rect, 7, 7, paint);
+            paint.setColor(Workspace.COLOR_FIELD);
+            rect.set(x + 1, y + 1, x + W - 1, y + 26);
+            c.drawRoundRect(rect, 6, 6, paint);
+            paint.setColor(n == selected ? Workspace.COLOR_FOLDER : accent);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(n == selected ? 2.2f : 1.2f);
+            rect.set(x, y, x + W, y + H);
+            c.drawRoundRect(rect, 7, 7, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(13);
+            paint.setColor(accent);
+            c.drawText(n.kind.title, x + 10, y + 18, paint);
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setColor(Workspace.COLOR_MUTED);
+            paint.setTextSize(11);
+            c.drawText(activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event),
+                    x + 10, y + 42, paint);
+            if (n.kind.input) port(c, x, y + PORT_Y, false);
+            port(c, x + W, y + PORT_Y, n == pending);
+        }
+
+        private void port(Canvas c, float x, float y, boolean active) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_OUTER);
+            c.drawCircle(x, y, 5, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.6f);
+            paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+            c.drawCircle(x, y, 5, paint);
+        }
+
+        private NodeGraph.Node hitPort(float x, float y, boolean input) {
+            if (graph == null) return null;
+            List<NodeGraph.Node> nodes = graph.nodes();
+            float radius = Math.max(10, dp(16) / scale());
+            for (int i = nodes.size() - 1; i >= 0; i--) {
+                NodeGraph.Node n = nodes.get(i);
+                if (input && !n.kind.input) continue;
+                if (Math.hypot(x - (n.x + (input ? 0 : W)), y - n.y - PORT_Y) <= radius) return n;
+            }
+            return null;
+        }
+
+        private NodeGraph.Node hitNode(float x, float y) {
+            List<NodeGraph.Node> nodes = graph.nodes();
+            for (int i = nodes.size() - 1; i >= 0; i--) {
+                NodeGraph.Node n = nodes.get(i);
+                if (x >= n.x && x <= n.x + W && y >= n.y && y <= n.y + H) return n;
+            }
+            return null;
+        }
+
+        private void finishConnection(NodeGraph.Node target) {
+            if (pending != null && target != null && !graph.connect(pending, target))
+                CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
+            pending = null;
+            connecting = false;
+            refreshContent();
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (graph == null || !landscapeAvailable) return false;
+            pinch.onTouchEvent(e);
+            float x = e.getX(), y = e.getY();
+            switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    dragging = true;
-                    lastX = event.getX();
-                    lastY = event.getY();
                     getParent().requestDisallowInterceptTouchEvent(true);
+                    startX = lastX = x; startY = lastY = y;
+                    panning = connecting = moved = multiTouch = false;
+                    drag = null;
+                    NodeGraph.Node input = hitPort(worldX(x), worldY(y), true);
+                    NodeGraph.Node output = hitPort(worldX(x), worldY(y), false);
+                    if (pending != null && input != null) finishConnection(input);
+                    else if (output != null) {
+                        selected = pending = output;
+                        connecting = true;
+                    } else {
+                        pending = null;
+                        selected = drag = hitNode(worldX(x), worldY(y));
+                        panning = drag == null;
+                    }
+                    refreshContent();
                     break;
                 case MotionEvent.ACTION_POINTER_DOWN:
-                case MotionEvent.ACTION_POINTER_UP:
-                    dragging = false;
+                    multiTouch = true;
+                    drag = pending = null;
+                    connecting = panning = false;
+                    refreshContent();
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (event.getPointerCount() == 1 && !pinch.isInProgress()) {
-                        float x = event.getX(), y = event.getY();
-                        if (dragging) {
-                            offsetX += x - lastX;
-                            offsetY += y - lastY;
-                            invalidate();
-                        }
-                        lastX = x;
-                        lastY = y;
-                        dragging = true;
+                    if (!multiTouch && e.getPointerCount() == 1 && !pinch.isInProgress()) {
+                        float dx = x - lastX, dy = y - lastY;
+                        if (Math.abs(x - startX) + Math.abs(y - startY) > dp(4)) moved = true;
+                        if (!connecting && drag != null) { drag.x += dx / scale(); drag.y += dy / scale(); }
+                        else if (panning) { offsetX += dx; offsetY += dy; }
+                        lastX = x; lastY = y;
+                        invalidate();
                     }
                     break;
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    dragging = false;
+                    if (connecting) {
+                        NodeGraph.Node target = hitPort(worldX(x), worldY(y), true);
+                        if (target != null) finishConnection(target);
+                        else if (moved) pending = null;
+                    }
+                    drag = null;
+                    panning = connecting = multiTouch = false;
                     getParent().requestDisallowInterceptTouchEvent(false);
+                    refreshContent();
                     break;
-                default:
+                case MotionEvent.ACTION_CANCEL:
+                    drag = pending = null;
+                    panning = connecting = multiTouch = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    refreshContent();
                     break;
+                default: break;
             }
             return true;
         }

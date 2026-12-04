@@ -319,11 +319,18 @@
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_enter">Enter Node mode</string>
     <string name="cl_node_exit">Return to code</string>
-    <string name="cl_node_experimental">Experimental</string>
-    <string name="cl_node_no_file">No Lua file selected</string>
     <string name="cl_node_choose_lua">Select a Lua file in the file explorer.</string>
     <string name="cl_node_landscape_required">Node mode requires landscape orientation.</string>
     <string name="cl_node_orientation_locked">Exit Node mode to change the screen orientation.</string>
     <string name="cl_node_reset_zoom">Reset canvas zoom</string>
     <string name="cl_node_canvas">Node workspace. Drag to pan, pinch to zoom.</string>
+    <string name="cl_node_session">Experimental · session only</string>
+    <string name="cl_node_add">+ Add</string>
+    <string name="cl_node_delete">Delete</string>
+    <string name="cl_node_disconnect">Disconnect</string>
+    <string name="cl_node_empty">Tap + Add to create your first node. Diagrams are temporary.</string>
+    <string name="cl_node_event">Event</string>
+    <string name="cl_node_action">Action</string>
+    <string name="cl_node_add_unavailable">Event already exists or node limit reached.</string>
+    <string name="cl_node_invalid_connection">Ports are occupied or the connection is invalid.</string>
 </resources>
