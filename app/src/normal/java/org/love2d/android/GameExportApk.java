@@ -37,7 +37,7 @@ final class GameExportApk {
     static void prepare(Activity activity, DirectSafStorage storage,
                         String name, String packageName, String versionName,
                         int versionCode, Uri iconUri, String architecture,
-                        int orientation, int permissions, boolean bundle) {
+                        int orientation, int permissions, boolean bundle, boolean includeAndroidArtifacts) {
         if (activity == null || storage == null || activity.isFinishing()) return;
         final OfflineApkIdentity identity;
         final File signingKey;
@@ -85,7 +85,7 @@ final class GameExportApk {
                     CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
                         activity, R.string.cl_export_stage_archive, false, bundle);
                     new Thread(() -> build(activity, storage, identity, iconUri,
-                            signingKey, password, architecture, orientation, permissions, progress, bundle),
+                            signingKey, password, architecture, orientation, permissions, progress, bundle, includeAndroidArtifacts),
                             "CodeLove-ApkExport").start();
                 });
     }
@@ -94,7 +94,7 @@ final class GameExportApk {
                               OfflineApkIdentity identity, Uri iconUri,
                               File signingKey, char[] password, String architecture,
                               int orientation, int permissions,
-                              CodeLoveModal.ExportProgress progress, boolean bundle) {
+                              CodeLoveModal.ExportProgress progress, boolean bundle, boolean includeAndroidArtifacts) {
         File love = null;
         File apk = null;
         try {
@@ -111,7 +111,7 @@ final class GameExportApk {
             }
             love = File.createTempFile("game-", ".love", folder);
             try (FileOutputStream output = new FileOutputStream(love)) {
-                GameExportArchive.write(activity, storage, output);
+                GameExportArchive.write(activity, storage, output, includeAndroidArtifacts);
                 output.getFD().sync();
             }
             apk = new File(folder, "game-" + UUID.randomUUID() + (bundle ? ".aab" : ".apk"));

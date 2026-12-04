@@ -37,6 +37,14 @@ jobs:
         distribution: zulu
         java-version: 17
         cache: gradle
+    - name: Check editor text and export safeguards
+      run: |
+        mkdir -p "$RUNNER_TEMP/editor-safeguards"
+        javac --release 17 -d "$RUNNER_TEMP/editor-safeguards" \
+          app/src/normal/java/org/love2d/android/EditorTextCodec.java \
+          app/src/normal/java/org/love2d/android/ExportArtifactPolicy.java \
+          app/src/testOffline/java/org/love2d/android/EditorExportSafeguardsCheck.java
+        java -cp "$RUNNER_TEMP/editor-safeguards" org.love2d.android.EditorExportSafeguardsCheck
     - name: Check offline APK identity validation
       run: |
         mkdir -p "$RUNNER_TEMP/offline-identity-classes"

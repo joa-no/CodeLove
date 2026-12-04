@@ -2501,7 +2501,7 @@ public final class Workspace {
 
     private void openVerifiedExportDialog(File project, DirectSafStorage storage) {
             GameExportDialog.show(activity, project.getAbsolutePath(),
-                projectDisplayName(project), storage, name -> {
+                projectDisplayName(project), storage, (name, includeAndroidArtifacts) -> {
                     if (disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -2511,8 +2511,8 @@ public final class Workspace {
                         toast(activity.getString(R.string.cl_export_love_save_first));
                         return;
                     }
-                    GameExportPackage.prepare(activity, storage, name);
-                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle) -> {
+                    GameExportPackage.prepare(activity, storage, name, includeAndroidArtifacts);
+                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle, includeAndroidArtifacts) -> {
                     if (disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -2528,10 +2528,10 @@ public final class Workspace {
                         java.lang.reflect.Method method = type.getDeclaredMethod(
                             "prepare", Activity.class, DirectSafStorage.class,
                             String.class, String.class, String.class, int.class, Uri.class, String.class,
-                            int.class, int.class, boolean.class);
+                            int.class, int.class, boolean.class, boolean.class);
                         method.setAccessible(true);
                         method.invoke(null, activity, storage, name, packageName,
-                            version, code, iconUri, architecture, orientation, permissions, bundle);
+                            version, code, iconUri, architecture, orientation, permissions, bundle, includeAndroidArtifacts);
                     } catch (ReflectiveOperationException e) {
                         Log.e(TAG, "Offline Android export handler unavailable", e);
                         CodeLoveNotice.error(activity, R.string.cl_locale_export_13);
@@ -3219,14 +3219,18 @@ public final class Workspace {
         }
         editor.setStorage(activeSafStorage != null && activeSafStorage.contains(file)
             ? activeSafStorage : null);
-        if (editor.open(file)) {
-            setDrawerOpen(false);
-            if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.SAVE);
-            applyLayout();
-            renderTree();
-            saveState();
-        } else if (!editor.hasUnsavedChanges()) {
-            CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
+        try {
+            if (editor.open(file)) {
+                setDrawerOpen(false);
+                if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.SAVE);
+                applyLayout();
+                renderTree();
+                saveState();
+            } else if (!editor.hasUnsavedChanges()) {
+                CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
+            }
+        } catch (EditorTextCodec.InvalidEncodingException error) {
+            CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
         }
     }
 

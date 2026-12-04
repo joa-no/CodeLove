@@ -39,23 +39,26 @@ final class GameExportArchive {
 
     private final DirectSafStorage storage;
     private final ContentResolver resolver;
+    private final boolean includeAndroidArtifacts;
     private final Set<String> names = new HashSet<>();
     private int fileCount;
     private int entryCount;
     private long totalBytes;
     private boolean hasMainLua;
 
-    private GameExportArchive(Context context, DirectSafStorage storage) {
+    private GameExportArchive(Context context, DirectSafStorage storage, boolean includeAndroidArtifacts) {
         this.storage = storage;
         this.resolver = context.getContentResolver();
+        this.includeAndroidArtifacts = includeAndroidArtifacts;
     }
 
-    static Summary write(Context context, DirectSafStorage storage, OutputStream target)
+    static Summary write(Context context, DirectSafStorage storage, OutputStream target,
+                         boolean includeAndroidArtifacts)
             throws IOException {
         if (context == null || storage == null || target == null) {
             throw new IllegalArgumentException("Missing archive input.");
         }
-        GameExportArchive writer = new GameExportArchive(context, storage);
+        GameExportArchive writer = new GameExportArchive(context, storage, includeAndroidArtifacts);
         // Validate the root before writing any bytes. Do not trust the synthetic
         // File as a real filesystem directory; read exclusively through SAF.
         List<DirectSafStorage.Entry> root = storage.list(storage.getRoot());
@@ -109,6 +112,7 @@ final class GameExportArchive {
                 copyEntries(zip, storage.list(entry.file), directory, depth + 1);
                 continue;
             }
+            if (ExportArtifactPolicy.skip(entry.name, false, includeAndroidArtifacts)) continue;
             reserve(path);
             if (++fileCount > MAX_ENTRIES) {
                 throw new IOException("O projeto excede o limite de 10.000 arquivos.");
@@ -132,18 +136,19 @@ final class GameExportArchive {
     }
 
     /** Metadata-only estimate: no file content reads or temporary archive. */
-    static long estimateProjectBytes(DirectSafStorage storage) throws IOException {
-        return estimateEntries(storage, storage.getRoot(), 0, new int[1]);
+    static long estimateProjectBytes(DirectSafStorage storage, boolean includeAndroidArtifacts) throws IOException {
+        return estimateEntries(storage, storage.getRoot(), 0, new int[1], includeAndroidArtifacts);
     }
 
     private static long estimateEntries(DirectSafStorage storage, File folder, int depth,
-                                        int[] entries) throws IOException {
+                                        int[] entries, boolean includeAndroidArtifacts) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Project depth exceeds export limit");
         long bytes = 0;
         for (DirectSafStorage.Entry entry : storage.list(folder)) {
             if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
-            long size = entry.directory ? estimateEntries(storage, entry.file, depth + 1, entries)
+            if (ExportArtifactPolicy.skip(entry.name, entry.directory, includeAndroidArtifacts)) continue;
+            long size = entry.directory ? estimateEntries(storage, entry.file, depth + 1, entries, includeAndroidArtifacts)
                                         : entry.size;
             if (size < 0 || size > MAX_BYTES || bytes > MAX_BYTES - size)
                 throw new IOException("Project size unavailable or exceeds export limit");

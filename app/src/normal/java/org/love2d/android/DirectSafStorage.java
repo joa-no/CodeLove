@@ -157,7 +157,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
             for (byte b : data) {
                 if (b == 0) return null;
             }
-            return new String(data, StandardCharsets.UTF_8);
+            return EditorTextCodec.decode(data, data.length);
         } finally {
             in.close();
         }
@@ -173,7 +173,13 @@ final class DirectSafStorage implements CodeEditor.Storage {
      */
     public synchronized boolean writeText(File file, String text) {
         if (file == null || text == null) return false;
-        final byte[] replacement = text.getBytes(StandardCharsets.UTF_8);
+        final byte[] replacement;
+        try {
+            replacement = EditorTextCodec.encode(text);
+        } catch (EditorTextCodec.InvalidEncodingException error) {
+            android.util.Log.w("CodeLove", "Invalid UTF-8 text", error);
+            return false;
+        }
         if (replacement.length > MAX_EDITOR_TEXT_BYTES) {
             android.util.Log.w("CodeLove", "Arquivo editado excede o limite SAF: " + file);
             return false;

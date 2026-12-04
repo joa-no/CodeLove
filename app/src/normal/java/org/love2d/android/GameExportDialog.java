@@ -45,12 +45,13 @@ import java.util.regex.Pattern;
  */
 final class GameExportDialog {
     interface PrepareListener {
-        void onPrepare(String name);
+        void onPrepare(String name, boolean includeAndroidArtifacts);
     }
 
     interface ExportAndroidListener {
         void onExport(String name, String packageName, String versionName,
-                      int versionCode, Uri icon, String architecture, int orientation, int permissions, boolean bundle);
+                      int versionCode, Uri icon, String architecture, int orientation, int permissions, boolean bundle,
+                      boolean includeAndroidArtifacts);
     }
 
     static final int REQUEST_ICON = 4103;
@@ -125,21 +126,28 @@ final class GameExportDialog {
         LinearLayout options = new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
         options.setPadding(dp(activity, 20), dp(activity, 4), dp(activity, 20), dp(activity, 4));
+        CheckBox includeArtifacts = new CheckBox(activity);
+        includeArtifacts.setText(R.string.cl_export_include_android_artifacts);
+        includeArtifacts.setTextColor(Workspace.COLOR_TEXT);
+        includeArtifacts.setTextSize(13);
+        includeArtifacts.setButtonTintList(ColorStateList.valueOf(Workspace.COLOR_FOLDER));
+        includeArtifacts.setChecked(false);
+        options.addView(includeArtifacts, new LinearLayout.LayoutParams(-1, -2));
         Dialog chooser = new CodeLoveNotice.HostDialog(activity);
         addFormat(activity, options, R.string.cl_export_format_love, R.string.cl_export_format_love_detail,
             "love", () -> {
                 chooser.dismiss();
-                if (onPrepareLove != null) onPrepareLove.onPrepare(projectName);
+                if (onPrepareLove != null) onPrepareLove.onPrepare(projectName, includeArtifacts.isChecked());
             });
         addFormat(activity, options, R.string.cl_export_format_apk, R.string.cl_export_format_apk_detail,
             "apk", () -> {
                 chooser.dismiss();
-                showAndroid(activity, projectId, projectName, storage, false, onExport);
+                showAndroid(activity, projectId, projectName, storage, false, includeArtifacts.isChecked(), onExport);
             });
         addFormat(activity, options, R.string.cl_export_format_aab, R.string.cl_export_format_aab_detail,
             "aab", () -> {
                 chooser.dismiss();
-                showAndroid(activity, projectId, projectName, storage, true, onExport);
+                showAndroid(activity, projectId, projectName, storage, true, includeArtifacts.isChecked(), onExport);
             });
 
         ScrollView scroll = new ScrollView(activity);
@@ -276,7 +284,8 @@ final class GameExportDialog {
     }
 
     private static void showAndroid(Activity activity, String projectId, String projectName,
-                                    DirectSafStorage storage, boolean bundle, ExportAndroidListener onExport) {
+                                    DirectSafStorage storage, boolean bundle, boolean includeAndroidArtifacts,
+                                    ExportAndroidListener onExport) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         final SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         final String key = Integer.toHexString(projectId.hashCode()) + "_";
@@ -551,7 +560,7 @@ final class GameExportDialog {
         refreshIcon.run();
         Thread estimateWorker = new Thread(() -> {
             try {
-                long projectBytes = GameExportArchive.estimateProjectBytes(storage);
+                long projectBytes = GameExportArchive.estimateProjectBytes(storage, includeAndroidArtifacts);
                 if (Thread.currentThread().isInterrupted()) return;
                 long[] sizes = bundle
                     ? new long[]{OfflineAabExportPipeline.estimateRuntimeBytes(activity.getApplicationContext())}
@@ -663,7 +672,7 @@ final class GameExportDialog {
                 identityValue(version),
                 Integer.parseInt(identityValue(versionCode)),
                 iconString.isEmpty() ? null : Uri.parse(iconString), architectures[selectedArchitecture[0]],
-                orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle);
+                orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle, includeAndroidArtifacts);
         });
     }
 

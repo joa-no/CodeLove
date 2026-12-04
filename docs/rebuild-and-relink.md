@@ -1,6 +1,6 @@
 # Rebuilding and relinking CodeLove and the game runtime
 
-For the current public [CodeLove 1.2.0 release](https://github.com/joa-no/CodeLove/releases/tag/v1.2.0), download and verify the corresponding source archive, inventory and checksums from that specific release. Do not substitute a previous release's archive or GitHub's automatic source ZIP.
+For the current public [CodeLove 1.3.0 release](https://github.com/joa-no/CodeLove/releases/tag/v1.3.0), download and verify the corresponding source archive, inventory and checksums from that specific release. Do not substitute a previous release's archive or GitHub's automatic source ZIP.
 
 The following historical validation is retained for provenance. The [CodeLove 1.0.0 release](https://github.com/joa-no/CodeLove/releases/tag/v1.0.0) includes the matching source archive, inventory and checksums from build #563. The unmodified archive rebuild and modified-library tests passed in CI; the separately identified modified-library test APK was also tested on Android.
 

@@ -33,7 +33,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.Map;
@@ -577,7 +576,7 @@ final class CodeEditor {
     }
 
     /** Selecionar uma aba preserva texto nao salvo nas demais. */
-    boolean open(File target) {
+    boolean open(File target) throws EditorTextCodec.InvalidEncodingException {
         if (target == null) return false;
         String key = target.getAbsolutePath();
         if (file != null && file.getAbsolutePath().equals(key)) return true;
@@ -586,6 +585,8 @@ final class CodeEditor {
             String text;
             try {
                 text = storage != null ? storage.readText(target, MAX_BYTES) : readText(target);
+            } catch (EditorTextCodec.InvalidEncodingException error) {
+                throw error;
             } catch (IOException error) {
                 Log.w(TAG, "Falha ao ler " + target, error);
                 return false;
@@ -814,6 +815,17 @@ final class CodeEditor {
     private boolean writeTextNow(String text) {
         if (file == null) return false;
 
+        final byte[] encoded;
+        try {
+            encoded = EditorTextCodec.encode(text);
+        } catch (EditorTextCodec.InvalidEncodingException error) {
+            CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
+            return false;
+        }
+        if (encoded.length > MAX_BYTES) {
+            notifySaveFailure();
+            return false;
+        }
         if (storage != null) {
             if (!storage.writeText(file, text)) {
                 notifySaveFailure();
@@ -822,7 +834,7 @@ final class CodeEditor {
         } else {
             File parent = file.getParentFile();
             File temp = new File(parent, file.getName() + ".tmp");
-            byte[] data = text.getBytes(StandardCharsets.UTF_8);
+            byte[] data = encoded;
 
             try {
                 if (parent == null || !parent.isDirectory()) {
@@ -873,7 +885,7 @@ final class CodeEditor {
     }
 
     /** Le um arquivo de texto. Devolve nulo se for grande demais ou binario. */
-    private static String readText(File target) {
+    private static String readText(File target) throws EditorTextCodec.InvalidEncodingException {
         if (!target.isFile() || target.length() > MAX_BYTES) {
             return null;
         }
@@ -892,7 +904,9 @@ final class CodeEditor {
                     return null; // tem byte nulo: e binario
                 }
             }
-            return new String(data, 0, total, StandardCharsets.UTF_8);
+            return EditorTextCodec.decode(data, total);
+        } catch (EditorTextCodec.InvalidEncodingException e) {
+            throw e;
         } catch (IOException e) {
             return null;
         }

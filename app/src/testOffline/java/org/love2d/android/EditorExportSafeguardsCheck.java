@@ -1,0 +1,27 @@
+package org.love2d.android;
+
+public final class EditorExportSafeguardsCheck {
+    public static void main(String[] args) throws Exception {
+        String unicode = "Lua: ação, café, 日本語, \uD83D\uDE00\r\n";
+        byte[] encoded = EditorTextCodec.encode(unicode);
+        if (!unicode.equals(EditorTextCodec.decode(encoded, encoded.length)))
+            throw new AssertionError("UTF-8 round trip");
+        byte[] invalid = {(byte) 0xC3, (byte) 0x28};
+        try {
+            EditorTextCodec.decode(invalid, invalid.length);
+            throw new AssertionError("Malformed UTF-8 was accepted");
+        } catch (EditorTextCodec.InvalidEncodingException expected) {}
+        try {
+            EditorTextCodec.encode("\uD800");
+            throw new AssertionError("Unpaired surrogate was accepted");
+        } catch (EditorTextCodec.InvalidEncodingException expected) {}
+        if (!ExportArtifactPolicy.skip("game.APK", false, false)
+                || !ExportArtifactPolicy.skip("game.aab", false, false)
+                || ExportArtifactPolicy.skip("game.apk", false, true)
+                || ExportArtifactPolicy.skip("game.apk", true, false)
+                || ExportArtifactPolicy.skip("game.apk.txt", false, false)
+                || ExportArtifactPolicy.skip("assets.love", false, false))
+            throw new AssertionError("Export artifact policy");
+        System.out.println("Editor text and export safeguards passed");
+    }
+}

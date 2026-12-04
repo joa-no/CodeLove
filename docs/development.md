@@ -27,6 +27,10 @@ The standalone `embed` flavor targets Android 16 (API 36); the editor retains AP
 
 This is a source change pending a maintainer-dispatched build and device validation. Before release, test game orientation (including tablets), fullscreen/system bars, touch, audio, networking, export and installation on Android 16, and retain compatibility checks on older Android versions. Meeting the target API requirement alone does not establish Play Console acceptance.
 
+## File and export safeguards (1.4.0 development)
+
+The export chooser defaults to excluding existing APK and AAB files, at any project depth, from all three export formats. Select the explicit inclusion checkbox when those files are intentional game assets. The estimate follows the same policy; the project files are never deleted or changed by the exporter. The editor rejects malformed UTF-8 rather than silently replacing bytes, and keeps the existing manual-save model. These changes need device validation.
+
 ## Local checks without an Android build
 
 From the repository root, with Python 3 and Pillow installed:

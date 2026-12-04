@@ -287,4 +287,6 @@
     <string name="cl_settings_terms">Termos de serviço</string>
     <string name="cl_settings_licenses_credits">Licenças e créditos</string>
     <string name="cl_settings_link_failed">Não foi possível abrir o link.</string>
+    <string name="cl_export_include_android_artifacts">Incluir arquivos APK/AAB existentes (desativado por padrão)</string>
+    <string name="cl_invalid_utf8">Texto UTF-8 inválido. O arquivo original não foi alterado.</string>
 </resources>
