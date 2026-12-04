@@ -1,10 +1,13 @@
 name: Discord release notification
-run-name: "Discord — ${{ github.event.release.tag_name || inputs.tag }}"
+run-name: "Discord — ${{ github.event.release.tag_name || inputs.tag || inputs.target }}"
 
 # Setup: create a Discord incoming webhook for the changelog channel and
 # save its URL as the repository Actions secret DISCORD_RELEASE_WEBHOOK_URL.
-# Manual dispatch sends an existing release again; use it only for testing
-# or intentional reposts. No Android build is performed.
+# Downloads setup: create a separate webhook in link-downloads, store its URL
+# in DISCORD_DOWNLOAD_WEBHOOK_URL, then run setup-downloads once. Save the
+# returned message ID as the repository variable DISCORD_DOWNLOAD_MESSAGE_ID.
+# Manual changelog dispatch reposts the chosen tag; downloads always uses
+# GitHub's latest stable release. No Android build is performed.
 on:
   release:
     types: [published]
@@ -13,13 +16,19 @@ on:
       tag:
         description: 'Published release tag to notify (e.g. v1.3.0)'
         type: string
-        required: true
+        required: false
+      target:
+        description: 'Notification destination (downloads always uses latest release)'
+        type: choice
+        options: [changelog, downloads, setup-downloads]
+        default: changelog
 
 permissions:
   contents: read
 
 jobs:
   notify:
+    if: github.event_name == 'release' || inputs.target == 'changelog'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -46,7 +55,9 @@ jobs:
           if os.environ["GITHUB_EVENT_NAME"] == "release":
               release = event["release"]
           else:
-              tag = event["inputs"]["tag"].strip()
+              tag = event["inputs"].get("tag", "").strip()
+              if not tag:
+                  raise SystemExit("Enter a published release tag for the changelog.")
               url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{quote(tag, safe='')}"
               request = Request(url, headers={
                   "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
@@ -110,4 +121,104 @@ jobs:
           except (URLError, TimeoutError):
               raise SystemExit("Discord delivery could not be confirmed. Check the channel before retrying.") from None
           print("Release notification delivered.")
+          PY
+
+  downloads:
+    if: (github.event_name == 'release' && !github.event.release.prerelease) || inputs.target == 'downloads' || inputs.target == 'setup-downloads'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    concurrency:
+      group: discord-downloads
+      cancel-in-progress: false
+    steps:
+      - name: Create or update the official download card
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_DOWNLOAD_WEBHOOK_URL }}
+          MESSAGE_ID: ${{ vars.DISCORD_DOWNLOAD_MESSAGE_ID }}
+          SETUP: ${{ inputs.target == 'setup-downloads' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, urlopen
+
+          webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+          message_id = os.environ.get("MESSAGE_ID", "").strip()
+          setup = os.environ.get("SETUP") == "true"
+          if not re.fullmatch(r"https://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9._-]+", webhook):
+              raise SystemExit("Configure a valid DISCORD_DOWNLOAD_WEBHOOK_URL Actions secret.")
+          if message_id and not re.fullmatch(r"[0-9]{17,20}", message_id):
+              raise SystemExit("DISCORD_DOWNLOAD_MESSAGE_ID must be a Discord message ID.")
+          if setup and message_id:
+              raise SystemExit("Download message already configured; use downloads to update it.")
+          if not setup and not message_id:
+              raise SystemExit("Run setup-downloads once and save the returned message ID as DISCORD_DOWNLOAD_MESSAGE_ID.")
+
+          def fetch_json(request, service):
+              try:
+                  with urlopen(request, timeout=25) as response:
+                      return json.load(response)
+              except HTTPError as error:
+                  raise SystemExit(f"{service} request failed (HTTP {error.code}).") from None
+              except (URLError, TimeoutError):
+                  raise SystemExit(f"{service} request could not be confirmed. Check the channel before retrying.") from None
+
+          release = fetch_json(Request(
+              f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/releases/latest",
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              },
+          ), "GitHub")
+          if release.get("draft") or release.get("prerelease"):
+              raise SystemExit("No stable release available.")
+
+          description = (
+              "**Official Downloads**\n\n"
+              "🇺🇸 Download the latest official version.\n"
+              "🇧🇷 Baixe a versão oficial mais recente.\n"
+              "🇪🇸 Descarga la última versión oficial.\n\n"
+          )
+          apk = next((asset for asset in release.get("assets", [])
+                      if asset.get("name") == "app-release.apk" and asset.get("state") == "uploaded"), None)
+          if apk:
+              description += f"[Download APK / Baixar / Descargar]({apk['browser_download_url']})\n"
+          description += f"[GitHub Releases]({release['html_url']})"
+          embed = {
+              "title": f"CodeLove {release['tag_name']}",
+              "url": release["html_url"],
+              "description": description,
+              "color": 0x5689CF,
+              "footer": {"text": "CodeLove • Official downloads"},
+          }
+          if release.get("published_at"):
+              embed["timestamp"] = release["published_at"]
+          payload = {
+              "embeds": [embed],
+              "allowed_mentions": {"parse": []},
+          }
+          if setup:
+              payload["username"] = "CodeLove"
+              url, method = webhook + "?wait=true", "POST"
+          else:
+              url, method = webhook + "/messages/" + message_id, "PATCH"
+
+          message = fetch_json(Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json", "User-Agent": "CodeLove-Release-Notifier"},
+              method=method,
+          ), "Discord")
+          if setup:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("### Download card created\n\n"
+                                "Save this repository Actions variable before running again:\n\n"
+                                f"`DISCORD_DOWNLOAD_MESSAGE_ID` = `{message['id']}`\n")
+              print("Download card created. Save the message ID from the run summary.")
+          else:
+              print("Official download card updated.")
           PY
