@@ -316,4 +316,14 @@
     <string name="cl_lua_unfinished_long_comment">Unclosed block comment near %1$s</string>
     <string name="cl_file_not_text_editable">This file format cannot be edited as text.</string>
     <string name="cl_recovery_blocked_use">Saving %1$s was interrupted. Open the file and review the recovery options before running or exporting the game.</string>
+    <string name="cl_node_title">Node Editor</string>
+    <string name="cl_node_enter">Enter Node mode</string>
+    <string name="cl_node_exit">Return to code</string>
+    <string name="cl_node_experimental">Experimental</string>
+    <string name="cl_node_no_file">No Lua file selected</string>
+    <string name="cl_node_choose_lua">Select a Lua file in the file explorer.</string>
+    <string name="cl_node_landscape_required">Node mode requires landscape orientation.</string>
+    <string name="cl_node_orientation_locked">Exit Node mode to change the screen orientation.</string>
+    <string name="cl_node_reset_zoom">Reset canvas zoom</string>
+    <string name="cl_node_canvas">Node workspace. Drag to pan, pinch to zoom.</string>
 </resources>

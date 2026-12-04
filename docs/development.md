@@ -45,6 +45,14 @@ The editor-only native bridge links to the same pinned LuaJIT used by LÖVE. It 
 
 The native bridge and Java UI are editor-only and must not appear in exported APKs/AABs. The range mapping is covered by an SDK-free fixture. Development build #631 passed the diagnostic mapping and editor/runtime packaging checks. Device testing remains necessary for actual diagnostics across supported ABIs, including valid LuaJIT syntax, malformed code, EOF, UTF-8 and tab switching.
 
+## Experimental Node Editor — first UI stage (1.4.0)
+
+The separate `feature/node-editor` branch starts with a reversible visual mode beside Play. It keeps the existing file explorer, tabs and Sora document instance. Entering requests landscape without changing the saved workspace orientation; leaving via the same control or Android Back restores the previous request. The orientation setting is unavailable during Node mode. If the system cannot provide landscape (for example, a constrained window), the canvas stays hidden. Resuming the activity preserves the temporary mode; a newly created activity starts in normal code mode.
+
+The first stage shows an experimental, pannable and zoomable empty canvas for the active Lua file. Zoom resets with the percentage control, and the viewport resets when switching files. Non-Lua files remain selectable but have no diagram canvas. No graph data, node creation, Lua generation or project changes are implemented yet. The ordinary Play action continues to run the saved project; manual code changes are not silently saved or overwritten. Theme and language changes reuse existing controls.
+
+Manual validation on phone and tablet: enter from both saved orientations; verify the landscape lock through pause/resume, settings and playback; return via the button and Back; verify unsaved tabs, cursor, scroll and ordinary saving; switch Lua/non-Lua files and projects; check explorer resize and both themes; pan and pinch, then reset zoom. The exact viewport and orientation behavior must be checked on Android, including constrained windows.
+
 ## Local checks without an Android build
 
 From the repository root, with Python 3 and Pillow installed:

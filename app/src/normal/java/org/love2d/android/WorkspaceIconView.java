@@ -31,6 +31,8 @@ final class WorkspaceIconView extends View {
     static final int LANGUAGE = 20;
     static final int ANDROID = 21;
     static final int RENDERER = 22;
+    static final int NODE = 23;
+    static final int CODE = 24;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -58,6 +60,24 @@ final class WorkspaceIconView extends View {
 
         // Desenho em uma grade de 24 x 24.
         switch (kind) {
+            case NODE:
+                path.addRoundRect(2f, 3f, 9f, 10f, 1.5f, 1.5f, Path.Direction.CW);
+                path.addRoundRect(15f, 14f, 22f, 21f, 1.5f, 1.5f, Path.Direction.CW);
+                path.moveTo(9f, 6.5f);
+                path.lineTo(17.5f, 6.5f);
+                path.quadTo(18.5f, 6.5f, 18.5f, 8f);
+                path.lineTo(18.5f, 14f);
+                break;
+            case CODE:
+                path.moveTo(8f, 6f);
+                path.lineTo(2f, 12f);
+                path.lineTo(8f, 18f);
+                path.moveTo(16f, 6f);
+                path.lineTo(22f, 12f);
+                path.lineTo(16f, 18f);
+                path.moveTo(14f, 4f);
+                path.lineTo(10f, 20f);
+                break;
             case RENDERER:
                 path.addRoundRect(3f, 4f, 21f, 17f, 2f, 2f, Path.Direction.CW);
                 path.moveTo(12f, 17f);

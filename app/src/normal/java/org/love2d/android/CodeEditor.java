@@ -87,7 +87,6 @@ final class CodeEditor {
     private Storage storage;
     private final LinearLayout view;
     private final LinearLayout header;
-    private final View headerSpacer;
     private final TextView title;
     private final LinearLayout emptyState;
     private final View footerDivider;
@@ -109,6 +108,8 @@ final class CodeEditor {
     private final CodeLoveClosingOvertype soraClosingOvertype;
     private final LinearLayout footer;
     private final View footerSpacer;
+    private final NodeEditorView nodeEditor;
+    private boolean nodeMode;
 
     /** Estado de uma aba enquanto outro arquivo e editado. */
     private static final class TabState {
@@ -199,12 +200,7 @@ final class CodeEditor {
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        // No vertical, o titulo tem largura natural e este espaco flexivel
-        // ancora o Play no extremo direito sem deslocar o nome do arquivo.
-        headerSpacer = new View(activity);
-        headerSpacer.setVisibility(View.GONE);
-        header.addView(headerSpacer, new LinearLayout.LayoutParams(
-            0, dp(1), 1f));
+        // The weighted title leaves room for both mode and Play controls.
 
         // ---- rodape: expandir e fechar (ficam perto dos dedos) ----
         footer = new LinearLayout(activity);
@@ -334,6 +330,11 @@ final class CodeEditor {
         view.addView(emptyState, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        nodeEditor = new NodeEditorView(activity);
+        nodeEditor.setVisibility(View.GONE);
+        view.addView(nodeEditor, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         // Rodape (expandir / fechar), logo acima do teclado quando ele esta aberto.
         footerDivider = new View(activity);
         footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
@@ -352,6 +353,8 @@ final class CodeEditor {
         emptyTitle.setText(activity.getString(R.string.cl_empty_open));
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
+        nodeEditor.applyLanguage();
+        if (nodeMode) title.setText(R.string.cl_node_title);
         renderTabStrip();
     }
 
@@ -368,6 +371,7 @@ final class CodeEditor {
         footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
         emptyTitle.setTextColor(Workspace.COLOR_TEXT);
         emptyHint.setTextColor(Workspace.COLOR_MUTED);
+        nodeEditor.applyAppearance();
         applySoraAppearance();
         renderTabStrip();
     }
@@ -443,19 +447,8 @@ final class CodeEditor {
         tabsLayoutInitialized = true;
         verticalTabsLayout = vertical;
         filesMenuButton.setVisibility(vertical ? View.VISIBLE : View.GONE);
-        headerSpacer.setVisibility(vertical ? View.VISIBLE : View.GONE);
-
-        // Conserva o cabecalho horizontal: sem menu e com o titulo flexivel.
-        if (vertical) {
-            title.setMaxWidth(dp(210));
-            title.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        } else {
-            title.setMaxWidth(Integer.MAX_VALUE);
-            title.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
+        // Keep the title flexible in both orientations so the two header
+        // actions remain visible on narrow phones.
         updateEmptyState();
         renderTabStrip();
     }
@@ -465,11 +458,35 @@ final class CodeEditor {
         boolean noFile = file == null;
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
-        emptyState.setVisibility(noFile ? View.VISIBLE : View.GONE);
-        soraInput.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        footerDivider.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        footer.setVisibility(noFile ? View.GONE : View.VISIBLE);
-        if (noFile) title.setText("CodeLove");
+        emptyState.setVisibility(noFile && !nodeMode ? View.VISIBLE : View.GONE);
+        soraInput.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
+        footerDivider.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
+        footer.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
+        nodeEditor.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
+        nodeEditor.setFile(file);
+        if (nodeMode) title.setText(R.string.cl_node_title);
+        else title.setText(noFile ? "CodeLove" : file.getName());
+    }
+
+    void setNodeMode(boolean enabled) {
+        if (nodeMode == enabled) return;
+        if (enabled) {
+            snapshotActiveTab();
+            soraInput.clearFocus();
+            android.view.inputmethod.InputMethodManager keyboard =
+                    (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                            android.content.Context.INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(soraInput.getWindowToken(), 0);
+        }
+        nodeMode = enabled;
+        luaDiagnostics.setEnabled(!enabled && file != null && highlightLua);
+        soraParameterHints.setEnabled(!enabled && file != null && highlightLua);
+        updateEmptyState();
+        if (enabled) nodeEditor.requestFocus();
+    }
+
+    void setNodeLandscapeAvailable(boolean landscape) {
+        nodeEditor.setLandscapeAvailable(landscape);
     }
 
     private void snapshotActiveTab() {
@@ -730,11 +747,11 @@ final class CodeEditor {
         saveFailureNotified = false;
         title.setText(file.getName());
         updateEmptyState();
-        soraParameterHints.setEnabled(highlightLua);
+        soraParameterHints.setEnabled(highlightLua && !nodeMode);
         soraOutdent.setEnabled(highlightLua);
         soraPairedDeletion.setEnabled(highlightLua);
         soraClosingOvertype.setEnabled(highlightLua);
-        luaDiagnostics.setEnabled(highlightLua);
+        luaDiagnostics.setEnabled(highlightLua && !nodeMode);
         // Preserva a rolagem de cada aba independentemente da posicao do cursor.
         // Adia o reposicionamento ate o Sora concluir o novo layout, inclusive
         // quando o tema reconstroi toda a interface do editor.

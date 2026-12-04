@@ -53,6 +53,22 @@ public final class EditorActivity extends Activity {
         Workspace.onHostResume(this);
     }
 
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        // Refresh explicitly localized resources after a physical rotation.
+        if (localizedResources != null) {
+            updateLanguageResources(getSharedPreferences("codelove", MODE_PRIVATE)
+                    .getString("workspace_language", "auto"));
+        }
+        Workspace.onHostConfigurationChanged(this);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!Workspace.exitNodeMode(this)) super.onBackPressed();
+    }
+
     void checkForUpdates() {
         if (updater != null) updater.check(true);
     }

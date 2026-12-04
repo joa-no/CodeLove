@@ -316,4 +316,14 @@
     <string name="cl_lua_unfinished_long_comment">Comentario de bloque sin cerrar cerca de %1$s</string>
     <string name="cl_file_not_text_editable">Este formato de archivo no se puede editar como texto.</string>
     <string name="cl_recovery_blocked_use">Se interrumpió el guardado de %1$s. Abre el archivo y revisa las opciones de recuperación antes de ejecutar o exportar el juego.</string>
+    <string name="cl_node_title">Node Editor</string>
+    <string name="cl_node_enter">Entrar en modo Node</string>
+    <string name="cl_node_exit">Volver al código</string>
+    <string name="cl_node_experimental">Experimental</string>
+    <string name="cl_node_no_file">Ningún archivo Lua seleccionado</string>
+    <string name="cl_node_choose_lua">Selecciona un archivo Lua en el explorador.</string>
+    <string name="cl_node_landscape_required">El modo Node requiere orientación horizontal.</string>
+    <string name="cl_node_orientation_locked">Sal del modo Node para cambiar la orientación de pantalla.</string>
+    <string name="cl_node_reset_zoom">Restablecer zoom del lienzo</string>
+    <string name="cl_node_canvas">Área de nodos. Arrastra para mover, pellizca para ampliar.</string>
 </resources>

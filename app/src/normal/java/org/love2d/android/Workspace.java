@@ -201,6 +201,10 @@ public final class Workspace {
     private View movePanelButton;
     private Dialog settingsDialog;
     private LinearLayout placeholder;
+    private boolean nodeMode;
+    private int orientationBeforeNode;
+    private WorkspaceIconView nodeModeIcon;
+    private LinearLayout nodeModeButton;
     private WorkspaceIconView headerPlayIcon;
     private WorkspaceIconView panelPlayIcon;
     private LinearLayout headerPlayButton;
@@ -239,6 +243,12 @@ public final class Workspace {
     /** Aplica a orientacao salva antes de montar a interface do ambiente de trabalho. */
     public static void applySavedOrientation(Activity activity) {
         if (activity == null) return;
+        Workspace workspace = currentInstance;
+        if (workspace != null && workspace.activity == activity && !workspace.disposed
+                && workspace.nodeMode) {
+            activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            return;
+        }
         SharedPreferences preferences =
             activity.getSharedPreferences("codelove", Context.MODE_PRIVATE);
         String saved = preferences.getString(PREF_WORKSPACE_ORIENTATION, "");
@@ -342,6 +352,20 @@ public final class Workspace {
             workspace.renderTree();
             workspace.saveState();
         }
+    }
+
+    static void onHostConfigurationChanged(Activity activity) {
+        Workspace workspace = currentInstance;
+        if (workspace != null && workspace.activity == activity && !workspace.disposed)
+            workspace.applyLayout();
+    }
+
+    static boolean exitNodeMode(Activity activity) {
+        Workspace workspace = currentInstance;
+        if (workspace == null || workspace.activity != activity || workspace.disposed
+                || !workspace.nodeMode) return false;
+        workspace.setNodeMode(false);
+        return true;
     }
 
     public static void onHostPause(Activity activity) {
@@ -544,6 +568,15 @@ public final class Workspace {
                 saveState();
             }
         });
+        nodeModeIcon = appearanceIcon(WorkspaceIconView.NODE,
+                () -> nodeMode ? COLOR_FOLDER : COLOR_TEXT);
+        nodeModeButton = new LinearLayout(activity);
+        nodeModeButton.setGravity(Gravity.CENTER);
+        nodeModeButton.addView(nodeModeIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindAppearance(this::updateNodeModeButton);
+        bindLanguage(this::updateNodeModeButton);
+        nodeModeButton.setOnClickListener(v -> setNodeMode(!nodeMode));
+        editor.addHeaderControl(nodeModeButton, 42, 8);
         editor.addHeaderControl(headerPlayButton, 42, 8);
         editor.addFooterControl(saveButton, CONTROL_BUTTON_DP, 0);
         editorView = editor.getView();
@@ -1393,6 +1426,10 @@ public final class Workspace {
 
     private void showOrientationChooser(boolean allowDismiss) {
         if (activity.isFinishing()) return;
+        if (nodeMode) {
+            toast(activity.getString(R.string.cl_node_orientation_locked));
+            return;
+        }
 
         // Janela desenhada com os mesmos componentes, cores e superficies do CodeLove.
         LinearLayout content = new LinearLayout(activity);
@@ -1529,6 +1566,7 @@ public final class Workspace {
     }
 
     private void saveOrientationChoice(boolean portrait) {
+        if (nodeMode) return;
         String value = portrait ? "portrait" : "landscape";
         prefs.edit().putString(PREF_WORKSPACE_ORIENTATION, value).apply();
         activity.setRequestedOrientation(portrait
@@ -1907,6 +1945,33 @@ public final class Workspace {
         }
     }
 
+    private void updateNodeModeButton() {
+        if (nodeModeButton == null) return;
+        nodeModeButton.setBackground(box(COLOR_FIELD, 10, nodeMode));
+        nodeModeButton.setSelected(nodeMode);
+        nodeModeIcon.setKind(nodeMode ? WorkspaceIconView.CODE : WorkspaceIconView.NODE);
+        nodeModeIcon.setAppearanceColor(nodeMode ? COLOR_FOLDER : COLOR_TEXT);
+        setButtonHint(nodeModeButton, activity.getString(nodeMode
+                ? R.string.cl_node_exit : R.string.cl_node_enter));
+    }
+
+    private void setNodeMode(boolean enabled) {
+        if (disposed || nodeMode == enabled || editor == null) return;
+        if (enabled) {
+            if (playing || preparingPlayback || importingLove) return;
+            orientationBeforeNode = activity.getRequestedOrientation();
+            nodeMode = true;
+            editor.setNodeMode(true);
+            activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        } else {
+            nodeMode = false;
+            editor.setNodeMode(false);
+            activity.setRequestedOrientation(orientationBeforeNode);
+        }
+        updateNodeModeButton();
+        applyLayout();
+    }
+
     private boolean isVerticalEditor() {
         // IME resizing can make a portrait content area wider than it is tall.
         // Use configuration, not the temporary dimensions of the editor.
@@ -1923,6 +1988,7 @@ public final class Workspace {
             // As abas funcionam em ambas as orientacoes do editor Java;
             // o menu hamburguer e exclusivo do vertical.
             editor.setTabsOrientation(verticalMode);
+            editor.setNodeLandscapeAvailable(!verticalMode);
         }
         if (!verticalMode) {
             fileDrawerOpen = false;
