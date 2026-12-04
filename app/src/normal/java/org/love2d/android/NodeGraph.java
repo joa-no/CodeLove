@@ -25,12 +25,30 @@ final class NodeGraph {
     private final ArrayList<Node> nodes = new ArrayList<>();
     private final List<Node> readOnly = Collections.unmodifiableList(nodes);
     List<Node> nodes() { return readOnly; }
+    private boolean dirty;
+    boolean isDirty() { return dirty; }
+    void markSaved() { dirty = false; }
+
+    private static boolean validPosition(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value) && Math.abs(value) <= 1000000f;
+    }
+
+    boolean move(Node node, float x, float y) {
+        if (!nodes.contains(node) || !validPosition(x) || !validPosition(y)) return false;
+        if (node.x != x || node.y != y) {
+            node.x = x;
+            node.y = y;
+            dirty = true;
+        }
+        return true;
+    }
 
     Node add(Kind kind, float x, float y) {
-        if (kind == null || nodes.size() >= MAX_NODES) return null;
+        if (kind == null || nodes.size() >= MAX_NODES || !validPosition(x) || !validPosition(y)) return null;
         if (!kind.input) for (Node n : nodes) if (n.kind == kind) return null;
         Node node = new Node(kind, x, y);
         nodes.add(node);
+        dirty = true;
         return node;
     }
 
@@ -42,6 +60,7 @@ final class NodeGraph {
         for (Node n : nodes) if (n.next == to) return false;
         for (Node n = to; n != null; n = n.next) if (n == from) return false;
         from.next = to;
+        dirty = true;
         return true;
     }
 
@@ -57,7 +76,10 @@ final class NodeGraph {
                 if (++i == value.length() || !Character.isLowSurrogate(value.charAt(i))) return false;
             } else if (Character.isLowSurrogate(ch)) return false;
         }
-        node.text = value;
+        if (!node.text.equals(value)) {
+            node.text = value;
+            dirty = true;
+        }
         return true;
     }
 
@@ -118,12 +140,16 @@ final class NodeGraph {
     }
 
     void disconnect(Node from) {
-        if (nodes.contains(from)) from.next = null;
+        if (nodes.contains(from) && from.next != null) {
+            from.next = null;
+            dirty = true;
+        }
     }
 
     void remove(Node node) {
         if (!nodes.remove(node)) return;
         for (Node n : nodes) if (n.next == node) n.next = null;
         node.next = null;
+        dirty = true;
     }
 }

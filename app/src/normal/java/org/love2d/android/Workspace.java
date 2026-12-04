@@ -401,7 +401,7 @@ public final class Workspace {
     static boolean canInstallUpdate(Activity activity) {
         Workspace w = currentInstance;
         return canPromptForUpdate(activity) && w.editor != null
-            && !w.editor.hasUnsavedTabs();
+            && !w.editor.hasUnsavedTabs() && !w.editor.hasUnsavedNodeGraphs();
     }
 
     /** Contrato entre editor Android e executor SDL. */
@@ -563,6 +563,11 @@ public final class Workspace {
             public void onFilesRequested() {
                 if (!nodeMode && !isVerticalEditor()) return;
                 setDrawerOpen(!fileDrawerOpen);
+            }
+
+            @Override
+            public void onNodeCodeApplied() {
+                setNodeMode(false);
             }
 
             @Override
@@ -1964,6 +1969,16 @@ public final class Workspace {
     private void setNodeMode(boolean enabled) {
         if (disposed || nodeMode == enabled || editor == null) return;
         if ((enabled || nodeMode) && (playing || preparingPlayback || importingLove)) return;
+        if (!enabled && editor.hasUnsavedNodeGraphs()) {
+            CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_unsaved),
+                    activity.getString(R.string.cl_node_discard_warning),
+                    activity.getString(R.string.cl_node_discard_exit), () -> {
+                        if (!nodeMode || playing || preparingPlayback || importingLove) return;
+                        editor.discardNodeChanges();
+                        setNodeMode(false);
+                    }, () -> {});
+            return;
+        }
         cancelDrawerAnimation();
         fileDrawerOpen = false;
         drawerProgress = 0f;
@@ -2821,7 +2836,8 @@ public final class Workspace {
 
             // Nao substituir a pasta persistida se houver edicoes ainda nao salvas.
             // closeAllTabs apenas exibe o aviso existente, sem descartar alteracoes.
-            if (workspace.editor != null && workspace.editor.hasUnsavedTabs()) {
+            if (workspace.editor != null && (workspace.editor.hasUnsavedTabs()
+                    || workspace.editor.hasUnsavedNodeGraphs())) {
                 workspace.editor.closeAllTabs();
                 return;
             }
@@ -3411,7 +3427,8 @@ public final class Workspace {
         boolean changingProject = activeProject == null
             || !sameFile(activeProject, project)
             || activeSafStorage != storage;
-        if (editor != null && editor.isOpen() && changingProject && !editor.closeAllTabs()) {
+        if (editor != null && changingProject && (editor.isOpen() || editor.hasUnsavedNodeGraphs())
+                && !editor.closeAllTabs()) {
             return;
         }
 

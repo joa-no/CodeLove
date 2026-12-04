@@ -324,11 +324,11 @@
     <string name="cl_node_orientation_locked">Exit Node mode to change the screen orientation.</string>
     <string name="cl_node_reset_zoom">Reset canvas zoom</string>
     <string name="cl_node_canvas">Node workspace. Drag to pan, pinch to zoom.</string>
-    <string name="cl_node_session">Experimental · session only</string>
+    <string name="cl_node_session">Experimental</string>
     <string name="cl_node_add">+ Add</string>
     <string name="cl_node_delete">Delete</string>
     <string name="cl_node_disconnect">Disconnect</string>
-    <string name="cl_node_empty">Tap + Add to create your first node. Diagrams are temporary.</string>
+    <string name="cl_node_empty">Tap + to add a node. Save the diagram to keep your changes.</string>
     <string name="cl_node_event">Event</string>
     <string name="cl_node_action">Action</string>
     <string name="cl_node_add_unavailable">Event already exists or node limit reached.</string>
@@ -351,4 +351,17 @@
     <string name="cl_node_run_main">Open the root main.lua in Node mode to test its diagram.</string>
     <string name="cl_node_run_event">Add an event to the main.lua diagram before running.</string>
     <string name="cl_node_run_unconnected">Connect or remove all detached actions before running.</string>
+    <string name="cl_node_save">Save diagram</string>
+    <string name="cl_node_unsaved">Unsaved diagram</string>
+    <string name="cl_node_saved">Diagram saved</string>
+    <string name="cl_node_save_failed">Could not save the diagram. Changes are still pending.</string>
+    <string name="cl_node_load_failed">Could not open this diagram. The saved data was preserved.</string>
+    <string name="cl_node_save_before_close">Save the diagram before closing or switching projects.</string>
+    <string name="cl_node_discard_warning">Unsaved diagram changes will be discarded. Previously saved diagrams will remain unchanged.</string>
+    <string name="cl_node_discard_exit">Discard and exit</string>
+    <string name="cl_node_apply_code">Apply to editor</string>
+    <string name="cl_node_save_before_apply">Save all modified diagrams before applying Lua code.</string>
+    <string name="cl_node_code_dirty">Save the existing Lua changes before applying generated code.</string>
+    <string name="cl_node_apply_warning">Replace the text in %1$s with the generated Lua in the editor? The original file will only change when you manually save it.</string>
+    <string name="cl_node_code_too_large">Generated code exceeds the editor size limit.</string>
 </resources>

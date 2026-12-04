@@ -58,8 +58,11 @@ jobs:
         mkdir -p "$RUNNER_TEMP/node-graph-check"
         javac --release 17 -d "$RUNNER_TEMP/node-graph-check" \
           app/src/normal/java/org/love2d/android/NodeGraph.java \
-          app/src/testOffline/java/org/love2d/android/NodeGraphCheck.java
+          app/src/normal/java/org/love2d/android/NodeGraphStore.java \
+          app/src/testOffline/java/org/love2d/android/NodeGraphCheck.java \
+          app/src/testOffline/java/org/love2d/android/NodeGraphStoreCheck.java
         java -cp "$RUNNER_TEMP/node-graph-check" org.love2d.android.NodeGraphCheck
+        java -cp "$RUNNER_TEMP/node-graph-check" org.love2d.android.NodeGraphStoreCheck
 
     - name: Check Lua diagnostic range mapping
       run: |

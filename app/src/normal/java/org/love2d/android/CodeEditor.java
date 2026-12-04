@@ -55,6 +55,7 @@ final class CodeEditor {
         void onClosed();
         void onFilesRequested();
         void onActiveTabChanged();
+        void onNodeCodeApplied();
 
     }
 
@@ -340,7 +341,7 @@ final class CodeEditor {
         view.addView(emptyState, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        nodeEditor = new NodeEditorView(activity, ui);
+        nodeEditor = new NodeEditorView(activity, ui, this::renderTabStrip, this::applyGeneratedNodeCode);
         nodeEditor.setVisibility(View.GONE);
         view.addView(nodeEditor, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -475,7 +476,12 @@ final class CodeEditor {
         footerDivider.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
         footer.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
         nodeEditor.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
-        nodeEditor.setFile(file, file == null ? null : recoveryTargetFor(storage, file));
+        if (nodeMode) {
+            TabState active = file == null ? null : openTabs.get(file.getAbsolutePath());
+            if (active == null || (active.storage instanceof DirectSafStorage && active.recoveryTarget == null))
+                nodeEditor.setFile(null, null);
+            else nodeEditor.setFile(active.file, active.recoveryTarget);
+        }
         if (nodeMode) title.setText(R.string.cl_node_title);
         else title.setText(noFile ? "CodeLove" : file.getName());
     }
@@ -491,6 +497,7 @@ final class CodeEditor {
             if (keyboard != null) keyboard.hideSoftInputFromWindow(soraInput.getWindowToken(), 0);
         }
         nodeMode = enabled;
+        if (!enabled) nodeEditor.clearSession();
         applyNodeChrome();
         renderTabStrip();
         filesMenuButton.setVisibility(verticalTabsLayout || enabled ? View.VISIBLE : View.GONE);
@@ -520,6 +527,63 @@ final class CodeEditor {
         divider.topMargin = dp(nodeMode ? 4 : 10);
         divider.bottomMargin = dp(nodeMode ? 3 : 6);
         headerDivider.setLayoutParams(divider);
+    }
+
+    boolean hasUnsavedNodeGraphs() { return nodeEditor.hasDirtyGraphs(); }
+
+    void discardNodeChanges() { nodeEditor.clearSession(); }
+
+    private boolean graphIsDirty(TabState tab) {
+        return nodeEditor.isDirty(tab.file, tab.recoveryTarget);
+    }
+
+    private void applyGeneratedNodeCode(String source) {
+        if (!nodeMode || file == null || !highlightLua || source.isEmpty()) return;
+        if (nodeEditor.hasDirtyGraphs()) {
+            CodeLoveNotice.show(activity, R.string.cl_node_save_before_apply);
+            return;
+        }
+        if (dirty) {
+            CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
+            return;
+        }
+        try {
+            if (EditorTextCodec.encode(source).length > MAX_BYTES) {
+                CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
+                return;
+            }
+        } catch (EditorTextCodec.InvalidEncodingException invalid) {
+            CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
+            return;
+        }
+        final File expectedFile = file;
+        final Storage expectedStorage = storage;
+        final TabState expectedTab = openTabs.get(file.getAbsolutePath());
+        if (expectedTab == null) return;
+        CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_apply_code),
+                activity.getString(R.string.cl_node_apply_warning, expectedFile.getName()),
+                activity.getString(R.string.cl_node_apply_code), () -> {
+                    if (!nodeMode || dirty || nodeEditor.hasDirtyGraphs()
+                            || !expectedFile.equals(file) || storage != expectedStorage
+                            || openTabs.get(expectedFile.getAbsolutePath()) != expectedTab) return;
+                    if (expectedStorage instanceof DirectSafStorage
+                            && (expectedTab.recoveryTarget == null || !expectedTab.recoveryTarget.sameDocument(
+                                    recoveryTargetFor(expectedStorage, expectedFile)))) {
+                        CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
+                        return;
+                    }
+                    if (!source.equals(soraInput.getText().toString())) {
+                        loading = true;
+                        try { soraInput.setText(source); }
+                        finally { loading = false; }
+                        dirty = true;
+                        saveFailureNotified = false;
+                        snapshotActiveTab();
+                        listener.onEdited();
+                    }
+                    listener.onNodeCodeApplied();
+                    renderTabStrip();
+                }, () -> {});
     }
 
     NodeGraph.Preview nodePlaybackPreview(EditorRecoveryStore.Target target) {
@@ -822,7 +886,7 @@ final class CodeEditor {
         for (TabState tab : openTabs.values()) {
             String key = tab.file.getAbsolutePath();
             boolean active = file != null && file.getAbsolutePath().equals(key);
-            boolean unsaved = active ? dirty : tab.dirty;
+            boolean unsaved = (active ? dirty : tab.dirty) || (nodeMode && graphIsDirty(tab));
             LinearLayout cell = new LinearLayout(activity);
             cell.setGravity(Gravity.CENTER_VERTICAL);
             cell.setOrientation(LinearLayout.HORIZONTAL);
@@ -932,12 +996,12 @@ final class CodeEditor {
             try {
                 File resolved = saf.resolveOpenDocument(tab.file);
                 if (resolved == null || !saf.isFile(resolved)) {
-                    if (tab.dirty) conflict = true;
+                    if (tab.dirty || graphIsDirty(tab)) conflict = true;
                     else { openTabs.remove(key); changed = true; }
                     continue;
                 }
                 if (EditorTextCodec.isNonTextFilename(resolved.getName())) {
-                    if (tab.dirty) conflict = true;
+                    if (tab.dirty || graphIsDirty(tab)) conflict = true;
                     else { openTabs.remove(key); changed = true; }
                     continue;
                 }
@@ -948,6 +1012,7 @@ final class CodeEditor {
                     continue;
                 }
                 if (!resolved.equals(tab.file)) {
+                    if (graphIsDirty(tab)) { conflict = true; continue; }
                     TabState renamed = new TabState(resolved, tab.storage, current);
                     renamed.selection = tab.selection;
                     renamed.scrollY = tab.scrollY;
@@ -984,6 +1049,10 @@ final class CodeEditor {
         snapshotActiveTab();
         TabState target = openTabs.get(key);
         if (target == null) return true;
+        if (graphIsDirty(target)) {
+            CodeLoveNotice.show(activity, R.string.cl_node_save_before_close);
+            return false;
+        }
         if (target.dirty) {
             notifyUnsavedChanges();
             return false;
@@ -1017,6 +1086,10 @@ final class CodeEditor {
 
     boolean closeAllTabs() {
         snapshotActiveTab();
+        if (hasUnsavedNodeGraphs()) {
+            CodeLoveNotice.show(activity, R.string.cl_node_save_before_close);
+            return false;
+        }
         if (hasUnsavedTabs()) {
             notifyUnsavedChanges();
             return false;
@@ -1035,6 +1108,10 @@ final class CodeEditor {
         for (Map.Entry<String, TabState> entry : openTabs.entrySet()) {
             String path = entry.getKey();
             if (path.equals(prefix) || path.startsWith(prefix + File.separator)) {
+                if (graphIsDirty(entry.getValue())) {
+                    CodeLoveNotice.show(activity, R.string.cl_node_save_before_close);
+                    return false;
+                }
                 if (entry.getValue().dirty) {
                     notifyUnsavedChanges();
                     return false;

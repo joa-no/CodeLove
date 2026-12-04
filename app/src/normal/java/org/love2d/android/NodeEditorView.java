@@ -31,13 +31,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Temporary visual prototype; project files remain untouched. */
+/** Experimental visual editor; diagrams are stored separately from Lua source. */
 final class NodeEditorView extends FrameLayout {
     private final Activity activity;
     private final OverlayUi ui;
     private final TextView hint, zoomReset;
-    private final FrameLayout add, delete, unlink, parameters, preview;
-    private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, previewIcon;
+    interface ApplyCode { void apply(String source); }
+    private final Runnable dirtyChanged;
+    private final ApplyCode applyCode;
+    private final NodeGraphStore store;
+    private final FrameLayout add, delete, unlink, parameters, preview, save;
+    private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, previewIcon, saveIcon;
+    private final TextView saveStatus;
+    private boolean lastDirty;
+    private boolean loadFailed;
     private Dialog catalogDialog;
     private final LinearLayout toolbar;
     private final GridCanvas grid;
@@ -48,10 +55,13 @@ final class NodeEditorView extends FrameLayout {
     private NodeGraph.Node selected, pending;
     private boolean landscapeAvailable = true;
 
-    NodeEditorView(Activity activity, OverlayUi ui) {
+    NodeEditorView(Activity activity, OverlayUi ui, Runnable dirtyChanged, ApplyCode applyCode) {
         super(activity);
         this.activity = activity;
         this.ui = ui;
+        this.dirtyChanged = dirtyChanged;
+        this.applyCode = applyCode;
+        store = new NodeGraphStore(new File(activity.getNoBackupFilesDir(), "codelove-node-diagrams"));
         setFocusableInTouchMode(true);
         grid = new GridCanvas();
         addView(grid, new LayoutParams(-1, -1));
@@ -72,7 +82,9 @@ final class NodeEditorView extends FrameLayout {
         previewIcon = new WorkspaceIconView(activity, WorkspaceIconView.CODE, Workspace.COLOR_TEXT);
         parameters = iconControl(parametersIcon);
         preview = iconControl(previewIcon);
-        for (FrameLayout control : new FrameLayout[]{add, delete, unlink, parameters, preview}) {
+        saveIcon = new WorkspaceIconView(activity, WorkspaceIconView.SAVE, Workspace.COLOR_TEXT);
+        save = iconControl(saveIcon);
+        for (FrameLayout control : new FrameLayout[]{add, delete, unlink, parameters, preview, save}) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(40));
             p.rightMargin = dp(4);
             toolbar.addView(control, p);
@@ -98,6 +110,14 @@ final class NodeEditorView extends FrameLayout {
 
         parameters.setOnClickListener(v -> showParameters());
         preview.setOnClickListener(v -> showPreview());
+        save.setOnClickListener(v -> saveGraph());
+
+        saveStatus = new TextView(activity);
+        saveStatus.setTextSize(11);
+        saveStatus.setPadding(dp(8), dp(5), dp(8), dp(5));
+        LayoutParams status = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        status.setMargins(dp(5), 0, 0, dp(5));
+        addView(saveStatus, status);
 
         zoomReset = control();
         zoomReset.setOnClickListener(v -> grid.reset());
@@ -143,10 +163,69 @@ final class NodeEditorView extends FrameLayout {
         file = selectedFile;
         graphKey = nextKey;
         selected = pending = null;
-        graph = file != null && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")
-                ? graphs.computeIfAbsent(graphKey, key -> new NodeGraph()) : null;
+        graph = null;
+        loadFailed = false;
+        if (file != null && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
+            graph = graphs.get(graphKey);
+            if (graph == null) {
+                try {
+                    graph = store.load(graphKey);
+                    graphs.put(graphKey, graph);
+                } catch (java.io.IOException | RuntimeException error) {
+                    android.util.Log.w("CodeLove", "Cannot load Node diagram", error);
+                    loadFailed = true;
+                }
+            }
+        }
         grid.reset();
         refreshContent();
+    }
+
+    boolean isDirty(File file, EditorRecoveryStore.Target target) {
+        NodeGraph value = graphs.get(graphIdentity(file, target));
+        return value != null && value.isDirty();
+    }
+
+    boolean hasDirtyGraphs() {
+        for (NodeGraph value : graphs.values()) if (value.isDirty()) return true;
+        return false;
+    }
+
+    void clearSession() {
+        graphs.clear();
+        file = null;
+        graphKey = null;
+        graph = null;
+        selected = pending = null;
+        loadFailed = false;
+        lastDirty = false;
+        grid.reset();
+        refreshContent();
+    }
+
+    private void saveGraph() {
+        if (graph == null || !graph.isDirty() || graphKey == null) return;
+        try {
+            store.save(graphKey, graph);
+            refreshContent();
+        } catch (java.io.IOException | RuntimeException error) {
+            android.util.Log.w("CodeLove", "Cannot save Node diagram", error);
+            CodeLoveNotice.error(activity, R.string.cl_node_save_failed);
+        }
+    }
+
+    private void updateSaveState() {
+        boolean dirty = graph != null && graph.isDirty();
+        save.setEnabled(landscapeAvailable && dirty);
+        save.setAlpha(save.isEnabled() ? 1f : 0.45f);
+        saveIcon.setAppearanceColor(dirty ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+        saveStatus.setVisibility(landscapeAvailable && graph != null ? VISIBLE : GONE);
+        saveStatus.setText(dirty ? R.string.cl_node_unsaved : R.string.cl_node_saved);
+        saveStatus.setTextColor(dirty ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
+        if (lastDirty != dirty) {
+            lastDirty = dirty;
+            dirtyChanged.run();
+        }
     }
 
     NodeGraph.Preview playbackPreview(EditorRecoveryStore.Target target) {
@@ -167,6 +246,7 @@ final class NodeEditorView extends FrameLayout {
         labelControl(unlink, R.string.cl_node_disconnect);
         labelControl(parameters, R.string.cl_node_parameters);
         labelControl(preview, R.string.cl_node_preview);
+        labelControl(save, R.string.cl_node_save);
         zoomReset.setContentDescription(activity.getString(R.string.cl_node_reset_zoom));
         grid.setContentDescription(activity.getString(R.string.cl_node_canvas));
         refreshContent();
@@ -179,6 +259,7 @@ final class NodeEditorView extends FrameLayout {
         zoomReset.setVisibility(active ? VISIBLE : GONE);
         hint.setVisibility(!active || graph.nodes().isEmpty() ? VISIBLE : GONE);
         hint.setText(!landscapeAvailable ? R.string.cl_node_landscape_required
+                : loadFailed ? R.string.cl_node_load_failed
                 : graph == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
         delete.setEnabled(active && selected != null);
         unlink.setEnabled(active && selected != null && selected.next != null);
@@ -187,6 +268,7 @@ final class NodeEditorView extends FrameLayout {
         parameters.setEnabled(active && selected != null && selected.kind == NodeGraph.Kind.PRINT);
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
         preview.setEnabled(active);
+        updateSaveState();
         grid.invalidate();
     }
 
@@ -433,12 +515,16 @@ final class NodeEditorView extends FrameLayout {
             panel.addView(frame, source);
         }
         LinearLayout actions = new LinearLayout(activity);
-        TextView copy = dialogButton(R.string.cl_node_copy_code, true);
+        TextView copy = dialogButton(R.string.cl_node_copy_code, false);
+        TextView apply = dialogButton(R.string.cl_node_apply_code, true);
         TextView close = dialogButton(android.R.string.ok, false);
         LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
         copyParams.rightMargin = dp(6);
         actions.addView(copy, copyParams);
-        actions.addView(close, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams applyParams = new LinearLayout.LayoutParams(0, dp(40), 1.25f);
+        applyParams.rightMargin = dp(6);
+        actions.addView(apply, applyParams);
+        actions.addView(close, new LinearLayout.LayoutParams(0, dp(40), 0.55f));
         panel.addView(actions);
         copy.setEnabled(code != null);
         copy.setAlpha(code != null ? 1f : 0.45f);
@@ -450,6 +536,16 @@ final class NodeEditorView extends FrameLayout {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lua", result.code));
                 CodeLoveNotice.show(activity, R.string.cl_node_code_copied);
             }
+        });
+        apply.setEnabled(result.isRunnable());
+        apply.setAlpha(apply.isEnabled() ? 1f : 0.45f);
+        apply.setOnClickListener(v -> {
+            if (hasDirtyGraphs()) {
+                CodeLoveNotice.show(activity, R.string.cl_node_save_before_apply);
+                return;
+            }
+            dialog.dismiss();
+            applyCode.apply(result.code);
         });
         close.setOnClickListener(v -> dialog.dismiss());
         openNodeDialog(dialog, panel, 520, 360, () -> { if (code != null) code.release(); });
@@ -493,7 +589,9 @@ final class NodeEditorView extends FrameLayout {
         unlinkIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         parametersIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         previewIcon.setAppearanceColor(Workspace.COLOR_TEXT);
-        for (View control : new View[]{add, delete, unlink, parameters, preview, zoomReset})
+        saveStatus.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        updateSaveState();
+        for (View control : new View[]{add, delete, unlink, parameters, preview, save, zoomReset})
             control.setBackground(surface(Workspace.COLOR_FIELD, 9));
         zoomReset.setTextColor(Workspace.COLOR_TEXT);
         grid.setBackground(surface(Workspace.COLOR_OUTER, 8));
@@ -721,7 +819,10 @@ final class NodeEditorView extends FrameLayout {
                     if (!multiTouch && e.getPointerCount() == 1 && !pinch.isInProgress()) {
                         float dx = x - lastX, dy = y - lastY;
                         if (Math.abs(x - startX) + Math.abs(y - startY) > dp(4)) moved = true;
-                        if (!connecting && drag != null) { drag.x += dx / scale(); drag.y += dy / scale(); }
+                        if (!connecting && drag != null) {
+                            graph.move(drag, drag.x + dx / scale(), drag.y + dy / scale());
+                            if (!lastDirty && graph.isDirty()) updateSaveState();
+                        }
                         else if (panning) { offsetX += dx; offsetY += dy; }
                         lastX = x; lastY = y;
                         invalidate();

@@ -324,11 +324,11 @@
     <string name="cl_node_orientation_locked">Saia do modo Node para alterar a orientação da tela.</string>
     <string name="cl_node_reset_zoom">Redefinir zoom da área de trabalho</string>
     <string name="cl_node_canvas">Área de nós. Arraste para mover, use dois dedos para ampliar.</string>
-    <string name="cl_node_session">Experimental · temporário</string>
+    <string name="cl_node_session">Experimental</string>
     <string name="cl_node_add">+ Adicionar</string>
     <string name="cl_node_delete">Excluir</string>
     <string name="cl_node_disconnect">Desconectar</string>
-    <string name="cl_node_empty">Toque em + Adicionar para criar o primeiro nó. Os diagramas são temporários.</string>
+    <string name="cl_node_empty">Toque em + para adicionar um nó. Salve o diagrama para manter as alterações.</string>
     <string name="cl_node_event">Evento</string>
     <string name="cl_node_action">Ação</string>
     <string name="cl_node_add_unavailable">O evento já existe ou o limite de nós foi atingido.</string>
@@ -351,4 +351,17 @@
     <string name="cl_node_run_main">Abra o main.lua da raiz no modo Node para testar seu diagrama.</string>
     <string name="cl_node_run_event">Adicione um evento ao diagrama do main.lua antes de executar.</string>
     <string name="cl_node_run_unconnected">Conecte ou remova todas as ações desconectadas antes de executar.</string>
+    <string name="cl_node_save">Salvar diagrama</string>
+    <string name="cl_node_unsaved">Diagrama não salvo</string>
+    <string name="cl_node_saved">Diagrama salvo</string>
+    <string name="cl_node_save_failed">Não foi possível salvar o diagrama. As alterações continuam pendentes.</string>
+    <string name="cl_node_load_failed">Não foi possível abrir o diagrama. Os dados salvos foram preservados.</string>
+    <string name="cl_node_save_before_close">Salve o diagrama antes de fechar ou trocar de projeto.</string>
+    <string name="cl_node_discard_warning">As alterações não salvas dos diagramas serão descartadas. Os diagramas já salvos permanecerão intactos.</string>
+    <string name="cl_node_discard_exit">Descartar e sair</string>
+    <string name="cl_node_apply_code">Aplicar ao editor</string>
+    <string name="cl_node_save_before_apply">Salve todos os diagramas alterados antes de aplicar o código Lua.</string>
+    <string name="cl_node_code_dirty">Salve as alterações do código Lua existente antes de aplicar o código gerado.</string>
+    <string name="cl_node_apply_warning">Substituir o texto de %1$s no editor pelo Lua gerado? O arquivo original só será alterado quando você salvá-lo manualmente.</string>
+    <string name="cl_node_code_too_large">O código gerado excede o limite de tamanho do editor.</string>
 </resources>
