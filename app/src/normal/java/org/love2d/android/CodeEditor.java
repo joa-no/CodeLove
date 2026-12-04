@@ -475,7 +475,7 @@ final class CodeEditor {
         footerDivider.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
         footer.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
         nodeEditor.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
-        nodeEditor.setFile(file);
+        nodeEditor.setFile(file, file == null ? null : recoveryTargetFor(storage, file));
         if (nodeMode) title.setText(R.string.cl_node_title);
         else title.setText(noFile ? "CodeLove" : file.getName());
     }
@@ -520,6 +520,10 @@ final class CodeEditor {
         divider.topMargin = dp(nodeMode ? 4 : 10);
         divider.bottomMargin = dp(nodeMode ? 3 : 6);
         headerDivider.setLayoutParams(divider);
+    }
+
+    NodeGraph.Preview nodePlaybackPreview(EditorRecoveryStore.Target target) {
+        return nodeMode ? nodeEditor.playbackPreview(target) : null;
     }
 
     void setNodeLandscapeAvailable(boolean landscape) {
@@ -1347,7 +1351,7 @@ final class CodeEditor {
         if (luaDiagnostics != null) luaDiagnostics.applyAppearance();
         soraInput.setColorScheme(createSoraColorScheme());
         final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
-        final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF444444 : 0xFFCCCCCC;
+        final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC;
         // Mantem o scroll arrastavel do Sora, com indicador neutro arredondado.
         StateListDrawable scrollbarThumb = new StateListDrawable();
         scrollbarThumb.addState(new int[]{android.R.attr.state_pressed},

@@ -68,6 +68,10 @@ final class NodeGraph {
             this.code = code;
             this.disconnectedActions = disconnectedActions;
         }
+
+        boolean isRunnable() {
+            return !code.isEmpty() && disconnectedActions == 0;
+        }
     }
 
     /** Generate deterministic Lua source from event-rooted execution chains only. */

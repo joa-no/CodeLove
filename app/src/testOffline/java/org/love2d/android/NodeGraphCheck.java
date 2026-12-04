@@ -37,9 +37,14 @@ public final class NodeGraphCheck {
         require(!sample.setText(print, "\uD800"), "Malformed surrogate");
         NodeGraph.Preview preview = sample.preview();
         require(preview.disconnectedActions == 1, "Disconnected action warning");
+        require(!preview.isRunnable(), "Detached actions must not run");
         require(preview.code.equals("function love.load()\n    print(\"Olá \\\"Lua\\\"\\\\\\n\\t\\0007\")\nend\n\nfunction love.update(dt)\nend\n"),
                 "Generated Lua: " + preview.code);
         require(new NodeGraph().preview().code.isEmpty(), "Empty preview");
+        require(!new NodeGraph().preview().isRunnable(), "Empty diagram must not run");
+        sample.remove(orphan);
+        require(sample.preview().isRunnable(), "Complete graph can run");
+        orphan = sample.add(NodeGraph.Kind.PRINT, 0, 0);
         sample.remove(event);
         require(sample.preview().disconnectedActions == 2, "Detached action count");
         System.out.println("Node graph and Lua preview checks passed");

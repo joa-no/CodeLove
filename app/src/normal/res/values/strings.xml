@@ -348,4 +348,7 @@
     <string name="cl_node_preview_empty">Add an event to generate Lua code.</string>
     <string name="cl_node_copy_code">Copy code</string>
     <string name="cl_node_code_copied">Lua code copied.</string>
+    <string name="cl_node_run_main">Open the root main.lua in Node mode to test its diagram.</string>
+    <string name="cl_node_run_event">Add an event to the main.lua diagram before running.</string>
+    <string name="cl_node_run_unconnected">Connect or remove all detached actions before running.</string>
 </resources>

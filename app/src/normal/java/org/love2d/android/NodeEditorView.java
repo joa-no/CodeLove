@@ -43,6 +43,7 @@ final class NodeEditorView extends FrameLayout {
     private final GridCanvas grid;
     private final LinkedHashMap<String, NodeGraph> graphs = new LinkedHashMap<>();
     private File file;
+    private String graphKey;
     private NodeGraph graph;
     private NodeGraph.Node selected, pending;
     private boolean landscapeAvailable = true;
@@ -130,14 +131,28 @@ final class NodeEditorView extends FrameLayout {
         return v;
     }
 
-    void setFile(File selectedFile) {
-        if (Objects.equals(file, selectedFile)) return;
+    private static String graphIdentity(File file, EditorRecoveryStore.Target target) {
+        if (file == null) return null;
+        return target == null ? "local:" + file.getAbsolutePath()
+                : "saf:" + target.project + "\u0000" + target.document;
+    }
+
+    void setFile(File selectedFile, EditorRecoveryStore.Target target) {
+        String nextKey = graphIdentity(selectedFile, target);
+        if (Objects.equals(file, selectedFile) && Objects.equals(graphKey, nextKey)) return;
         file = selectedFile;
+        graphKey = nextKey;
         selected = pending = null;
         graph = file != null && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")
-                ? graphs.computeIfAbsent(file.getAbsolutePath(), key -> new NodeGraph()) : null;
+                ? graphs.computeIfAbsent(graphKey, key -> new NodeGraph()) : null;
         grid.reset();
         refreshContent();
+    }
+
+    NodeGraph.Preview playbackPreview(EditorRecoveryStore.Target target) {
+        if (target == null || graph == null || !landscapeAvailable
+                || !Objects.equals(graphKey, graphIdentity(file, target))) return null;
+        return graph.preview();
     }
 
     void setLandscapeAvailable(boolean available) {
@@ -409,7 +424,6 @@ final class NodeEditorView extends FrameLayout {
             code.setLineNumberEnabled(true);
             code.setHighlightCurrentLine(false);
             code.setColorScheme(CodeEditor.createSoraColorScheme());
-            code.setEditorLanguage(new CodeLoveLuaLanguage());
             code.setText(result.code);
             FrameLayout frame = new FrameLayout(activity);
             frame.setPadding(dp(1), dp(1), dp(1), dp(1));
@@ -439,6 +453,9 @@ final class NodeEditorView extends FrameLayout {
         });
         close.setOnClickListener(v -> dialog.dismiss());
         openNodeDialog(dialog, panel, 520, 360, () -> { if (code != null) code.release(); });
+        if (code != null) code.post(() -> {
+            if (dialog.isShowing()) code.setEditorLanguage(new CodeLoveLuaLanguage());
+        });
     }
 
     private void addNode(NodeGraph.Kind kind) {

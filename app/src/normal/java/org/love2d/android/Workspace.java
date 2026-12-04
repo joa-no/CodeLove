@@ -1963,7 +1963,7 @@ public final class Workspace {
 
     private void setNodeMode(boolean enabled) {
         if (disposed || nodeMode == enabled || editor == null) return;
-        if (enabled && (playing || preparingPlayback || importingLove)) return;
+        if ((enabled || nodeMode) && (playing || preparingPlayback || importingLove)) return;
         cancelDrawerAnimation();
         fileDrawerOpen = false;
         drawerProgress = 0f;
@@ -3465,6 +3465,35 @@ public final class Workspace {
             return;
         }
         if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
+        final EditorRecoveryStore.Target previewTarget;
+        final String previewLua;
+        if (nodeMode) {
+            if (activeSafStorage == null || editor == null
+                    || !sameFile(editor.getFile(), new File(activeProject, "main.lua"))) {
+                toast(activity.getString(R.string.cl_node_run_main));
+                return;
+            }
+            try {
+                previewTarget = activeSafStorage.recoveryTarget(editor.getFile());
+            } catch (IOException e) {
+                Log.w(TAG, "Cannot identify Node preview source", e);
+                toast(activity.getString(R.string.cl_node_run_main));
+                return;
+            }
+            NodeGraph.Preview preview = editor.nodePlaybackPreview(previewTarget);
+            if (preview == null || preview.code.isEmpty()) {
+                toast(activity.getString(R.string.cl_node_run_event));
+                return;
+            }
+            if (!preview.isRunnable()) {
+                toast(activity.getString(R.string.cl_node_run_unconnected));
+                return;
+            }
+            previewLua = preview.code;
+        } else {
+            previewTarget = null;
+            previewLua = null;
+        }
         if (activeSafStorage != null) {
             final DirectSafStorage storage = activeSafStorage;
             final File selected = activeProject;
@@ -3472,14 +3501,15 @@ public final class Workspace {
             RUNTIME_QUEUE.execute(() -> {
                 File prepared = null;
                 try {
-                    prepared = prepareRuntimeSnapshot(storage, true);
+                    prepared = prepareRuntimeSnapshot(storage, true, previewTarget, previewLua);
                 } finally {
                     final File ready = prepared;
                     activity.runOnUiThread(() -> {
                         preparingPlayback = false;
                         if (ready == null || disposed || currentInstance != this
                             || storage != activeSafStorage || activeProject == null
-                            || !sameFile(activeProject, selected)) return;
+                            || !sameFile(activeProject, selected)
+                            || nodeMode != (previewTarget != null)) return;
                         openStandalonePlayback(ready);
                     });
                 }
@@ -3499,11 +3529,16 @@ public final class Workspace {
 
     private void queueRuntimePreparation() {
         final DirectSafStorage storage = activeSafStorage;
-        if (storage == null || disposed) return;
+        if (storage == null || disposed || (nodeMode && (preparingPlayback || playing))) return;
         RUNTIME_QUEUE.execute(() -> prepareRuntimeSnapshot(storage, false));
     }
 
     private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure) {
+        return prepareRuntimeSnapshot(storage, announceFailure, null, null);
+    }
+
+    private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure,
+            EditorRecoveryStore.Target previewTarget, String previewLua) {
         if (disposed || currentInstance != this || storage != activeSafStorage) return null;
         File storageRoot = storage.getRoot();
         File storageKey = storageRoot == null ? null : storageRoot.getParentFile();
@@ -3511,7 +3546,7 @@ public final class Workspace {
         File destination = new File(new File(activity.getCacheDir(), "codelove-runtime"),
             runtimeKey);
         try {
-            storage.createRuntimeSnapshot(destination);
+            storage.createRuntimeSnapshot(destination, previewTarget, previewLua);
             if (runtimeProject != null && !sameFile(runtimeProject, destination)) {
                 storage.deleteLocalSnapshot(runtimeProject);
             }
