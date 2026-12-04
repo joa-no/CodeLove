@@ -333,4 +333,9 @@
     <string name="cl_node_action">Ação</string>
     <string name="cl_node_add_unavailable">O evento já existe ou o limite de nós foi atingido.</string>
     <string name="cl_node_invalid_connection">Portas ocupadas ou conexão inválida.</string>
+    <string name="cl_node_catalog">Adicionar nó</string>
+    <string name="cl_node_search">Buscar nós…</string>
+    <string name="cl_node_events">Eventos</string>
+    <string name="cl_node_actions">Ações</string>
+    <string name="cl_node_no_results">Nenhum nó encontrado</string>
 </resources>

@@ -88,6 +88,7 @@ final class CodeEditor {
     private final LinearLayout view;
     private final LinearLayout header;
     private final TextView title;
+    private final TextView nodeExperimental;
     private final LinearLayout emptyState;
     private final View footerDivider;
     private final View headerDivider;
@@ -201,6 +202,15 @@ final class CodeEditor {
         title.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // The weighted title leaves room for both mode and Play controls.
+        nodeExperimental = new TextView(activity);
+        nodeExperimental.setText(R.string.cl_node_session);
+        nodeExperimental.setTextSize(10);
+        nodeExperimental.setSingleLine(true);
+        nodeExperimental.setTextColor(Workspace.COLOR_FOLDER);
+        nodeExperimental.setPadding(dp(6), 0, dp(4), 0);
+        nodeExperimental.setVisibility(View.GONE);
+        header.addView(nodeExperimental, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // ---- rodape: expandir e fechar (ficam perto dos dedos) ----
         footer = new LinearLayout(activity);
@@ -354,6 +364,7 @@ final class CodeEditor {
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         nodeEditor.applyLanguage();
+        nodeExperimental.setText(R.string.cl_node_session);
         if (nodeMode) title.setText(R.string.cl_node_title);
         renderTabStrip();
     }
@@ -363,6 +374,7 @@ final class CodeEditor {
         filesMenuButton.setTextColor(Workspace.COLOR_TEXT);
         filesMenuButton.setBackground(box(Workspace.COLOR_FIELD, 10, false));
         title.setTextColor(Workspace.COLOR_TEXT);
+        nodeExperimental.setTextColor(Workspace.COLOR_FOLDER);
         closeButton.setTextColor(Workspace.COLOR_TEXT);
         closeButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
         tabsScroller.setBackgroundColor(Workspace.isLightTheme()
@@ -479,11 +491,35 @@ final class CodeEditor {
             if (keyboard != null) keyboard.hideSoftInputFromWindow(soraInput.getWindowToken(), 0);
         }
         nodeMode = enabled;
+        applyNodeChrome();
+        renderTabStrip();
         filesMenuButton.setVisibility(verticalTabsLayout || enabled ? View.VISIBLE : View.GONE);
         luaDiagnostics.setEnabled(!enabled && file != null && highlightLua);
         soraParameterHints.setEnabled(!enabled && file != null && highlightLua);
         updateEmptyState();
         if (enabled) nodeEditor.requestFocus();
+    }
+
+    /** Compact dimensions are applied only while Node mode is active. */
+    private void applyNodeChrome() {
+        int padding = dp(nodeMode ? 6 : 12);
+        view.setPadding(padding, padding, padding, padding);
+        nodeExperimental.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < header.getChildCount(); i++) {
+            View child = header.getChildAt(i);
+            if (child == title || child == nodeExperimental) continue;
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) child.getLayoutParams();
+            p.height = dp(nodeMode ? 36 : 40);
+            child.setLayoutParams(p);
+        }
+        LinearLayout.LayoutParams tabs = (LinearLayout.LayoutParams) tabsScroller.getLayoutParams();
+        tabs.height = dp(nodeMode ? 34 : 44);
+        tabs.topMargin = dp(nodeMode ? 3 : 8);
+        tabsScroller.setLayoutParams(tabs);
+        LinearLayout.LayoutParams divider = (LinearLayout.LayoutParams) headerDivider.getLayoutParams();
+        divider.topMargin = dp(nodeMode ? 4 : 10);
+        divider.bottomMargin = dp(nodeMode ? 3 : 6);
+        headerDivider.setLayoutParams(divider);
     }
 
     void setNodeLandscapeAvailable(boolean landscape) {
@@ -793,8 +829,8 @@ final class CodeEditor {
             // Icone da linguagem antes do nome, independente da pasta aberta.
             LanguageTabIcon icon = new LanguageTabIcon(activity, tab.file.getName());
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(
-                dp(18), dp(18));
-            iconLp.rightMargin = dp(7);
+                dp(nodeMode ? 16 : 18), dp(nodeMode ? 16 : 18));
+            iconLp.rightMargin = dp(nodeMode ? 5 : 7);
             cell.addView(icon, iconLp);
             cell.setOnClickListener(v -> activateTab(tab));
 
@@ -818,17 +854,17 @@ final class CodeEditor {
             dirtyMark.setTextColor(Workspace.isLightTheme() ? 0xFF303849 : 0xFFF1F3F8);
             dirtyMark.setVisibility(unsaved ? View.VISIBLE : View.INVISIBLE);
             dirtyMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            cell.addView(dirtyMark, new LinearLayout.LayoutParams(dp(12), dp(36)));
+            cell.addView(dirtyMark, new LinearLayout.LayoutParams(dp(12), dp(nodeMode ? 30 : 36)));
             TextView close = new TextView(activity);
             close.setText("\u00D7");
             close.setTextSize(21);
             close.setGravity(Gravity.CENTER);
             close.setTextColor(Workspace.COLOR_MUTED);
             close.setContentDescription(activity.getString(R.string.cl_close_file, tab.file.getName()));
-            cell.addView(close, new LinearLayout.LayoutParams(dp(30), dp(36)));
+            cell.addView(close, new LinearLayout.LayoutParams(dp(30), dp(nodeMode ? 30 : 36)));
             close.setOnClickListener(v -> closeTab(key));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(nodeMode ? 32 : 38));
             lp.setMargins(0, 0, dp(6), 0);
             tabsRow.addView(cell, lp);
         }

@@ -13,7 +13,16 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -25,7 +34,10 @@ import java.util.Objects;
 /** Temporary visual prototype; project files remain untouched. */
 final class NodeEditorView extends FrameLayout {
     private final Activity activity;
-    private final TextView experimental, hint, add, delete, unlink, zoomReset;
+    private final TextView hint, zoomReset;
+    private final FrameLayout add, delete, unlink;
+    private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon;
+    private Dialog catalogDialog;
     private final LinearLayout toolbar;
     private final GridCanvas grid;
     private final LinkedHashMap<String, NodeGraph> graphs = new LinkedHashMap<>();
@@ -47,16 +59,19 @@ final class NodeEditorView extends FrameLayout {
 
         toolbar = new LinearLayout(activity);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        add = control();
-        delete = control();
-        unlink = control();
-        for (TextView v : new TextView[]{add, delete, unlink}) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(44));
-            p.rightMargin = dp(6);
-            toolbar.addView(v, p);
+        addIcon = new WorkspaceIconView(activity, WorkspaceIconView.PLUS, Workspace.COLOR_FOLDER);
+        deleteIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_DELETE, Workspace.COLOR_TEXT);
+        unlinkIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_UNLINK, Workspace.COLOR_TEXT);
+        add = iconControl(addIcon);
+        delete = iconControl(deleteIcon);
+        unlink = iconControl(unlinkIcon);
+        for (FrameLayout control : new FrameLayout[]{add, delete, unlink}) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(40));
+            p.rightMargin = dp(4);
+            toolbar.addView(control, p);
         }
-        LayoutParams tools = new LayoutParams(-2, dp(44), Gravity.TOP | Gravity.START);
-        tools.setMargins(dp(8), dp(8), dp(8), 0);
+        LayoutParams tools = new LayoutParams(-2, dp(40), Gravity.TOP | Gravity.START);
+        tools.setMargins(dp(5), dp(5), dp(5), 0);
         addView(toolbar, tools);
         add.setOnClickListener(v -> showCatalog());
         delete.setOnClickListener(v -> {
@@ -74,21 +89,27 @@ final class NodeEditorView extends FrameLayout {
             }
         });
 
-        experimental = new TextView(activity);
-        experimental.setTextSize(11);
-        experimental.setPadding(dp(8), dp(5), dp(8), dp(5));
-        LayoutParams badge = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-        badge.setMargins(dp(8), 0, 0, dp(8));
-        addView(experimental, badge);
-
         zoomReset = control();
         zoomReset.setOnClickListener(v -> grid.reset());
-        LayoutParams zoom = new LayoutParams(dp(70), dp(44), Gravity.BOTTOM | Gravity.END);
-        zoom.setMargins(0, 0, dp(8), dp(8));
+        LayoutParams zoom = new LayoutParams(dp(58), dp(36), Gravity.BOTTOM | Gravity.END);
+        zoom.setMargins(0, 0, dp(5), dp(5));
         addView(zoomReset, zoom);
         applyLanguage();
         applyAppearance();
         updateZoom();
+    }
+
+    private FrameLayout iconControl(WorkspaceIconView icon) {
+        FrameLayout frame = new FrameLayout(activity);
+        frame.setFocusable(true);
+        frame.addView(icon, new LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        return frame;
+    }
+
+    private void labelControl(View control, int resource) {
+        String label = activity.getString(resource);
+        control.setContentDescription(label);
+        if (android.os.Build.VERSION.SDK_INT >= 26) control.setTooltipText(label);
     }
 
     private TextView control() {
@@ -117,10 +138,9 @@ final class NodeEditorView extends FrameLayout {
     }
 
     void applyLanguage() {
-        experimental.setText(R.string.cl_node_session);
-        add.setText(R.string.cl_node_add);
-        delete.setText(R.string.cl_node_delete);
-        unlink.setText(R.string.cl_node_disconnect);
+        labelControl(add, R.string.cl_node_add);
+        labelControl(delete, R.string.cl_node_delete);
+        labelControl(unlink, R.string.cl_node_disconnect);
         zoomReset.setContentDescription(activity.getString(R.string.cl_node_reset_zoom));
         grid.setContentDescription(activity.getString(R.string.cl_node_canvas));
         refreshContent();
@@ -141,48 +161,174 @@ final class NodeEditorView extends FrameLayout {
         grid.invalidate();
     }
 
+    private int categoryColor(boolean action) {
+        return action ? (Workspace.isLightTheme() ? 0xFF247958 : 0xFF79C5A2)
+                : Workspace.COLOR_LUA;
+    }
+
+    private TextView catalogText(String text, int size, int color) {
+        TextView label = new TextView(activity);
+        label.setText(text);
+        label.setTextSize(size);
+        label.setTextColor(color);
+        return label;
+    }
+
     private void showCatalog() {
-        if (!landscapeAvailable || graph == null) return;
+        if (!landscapeAvailable || graph == null || catalogDialog != null
+                || activity.isFinishing() || activity.isDestroyed()) return;
         final NodeGraph current = graph;
-        PopupMenu menu = new PopupMenu(activity, add);
-        NodeGraph.Kind[] kinds = NodeGraph.Kind.values();
-        for (int i = 0; i < kinds.length; i++) menu.getMenu().add(0, i, i, kinds[i].title);
-        menu.setOnMenuItemClickListener(item -> {
-            if (graph != current || !landscapeAvailable) return false;
-            float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
-            float y = grid.worldY(grid.getHeight() * 0.5f) - GridCanvas.H / 2f;
-            for (int pass = 0; pass < graph.nodes().size(); pass++) {
-                boolean overlap = false;
-                for (NodeGraph.Node n : graph.nodes()) {
-                    if (Math.abs(n.x - x) < GridCanvas.W && Math.abs(n.y - y) < GridCanvas.H) {
-                        overlap = true; break;
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        catalogDialog = dialog;
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        panel.setBackground(surface(Workspace.COLOR_PANEL, 16));
+        panel.setClipToOutline(true);
+        panel.setFocusableInTouchMode(true);
+
+        LinearLayout heading = new LinearLayout(activity);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = catalogText(activity.getString(R.string.cl_node_catalog), 16, Workspace.COLOR_TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        FrameLayout close = iconControl(new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, Workspace.COLOR_TEXT));
+        close.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        close.setContentDescription(activity.getString(android.R.string.cancel));
+        close.setOnClickListener(view -> dialog.dismiss());
+        heading.addView(close, new LinearLayout.LayoutParams(dp(40), dp(36)));
+        panel.addView(heading);
+
+        EditText search = new EditText(activity);
+        search.setSingleLine(true);
+        search.setTextSize(13);
+        search.setTextColor(Workspace.COLOR_TEXT);
+        search.setHintTextColor(Workspace.COLOR_MUTED);
+        search.setHint(R.string.cl_node_search);
+        search.setContentDescription(activity.getString(R.string.cl_node_search));
+        search.setPadding(dp(10), 0, dp(10), 0);
+        search.setBackground(surface(Workspace.COLOR_FIELD, 10));
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(38));
+        searchParams.setMargins(0, dp(6), 0, dp(6));
+        panel.addView(search, searchParams);
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(false);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        Runnable filter = () -> {
+            list.removeAllViews();
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            boolean any = false;
+            for (boolean action : new boolean[]{false, true}) {
+                String category = activity.getString(action ? R.string.cl_node_actions : R.string.cl_node_events);
+                boolean addedHeading = false;
+                for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+                    if (kind.input != action || (!kind.title.toLowerCase(Locale.ROOT).contains(query)
+                            && !category.toLowerCase(Locale.ROOT).contains(query))) continue;
+                    if (!addedHeading) {
+                        TextView section = catalogText(category, 11, categoryColor(action));
+                        section.setTypeface(Typeface.DEFAULT_BOLD);
+                        section.setPadding(dp(4), dp(5), 0, dp(4));
+                        list.addView(section);
+                        addedHeading = true;
                     }
+                    any = true;
+                    LinearLayout row = new LinearLayout(activity);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(10), 0, dp(10), 0);
+                    row.setBackground(surface(Workspace.COLOR_FIELD, 9));
+                    WorkspaceIconView icon = new WorkspaceIconView(activity,
+                            action ? WorkspaceIconView.CODE : WorkspaceIconView.NODE, categoryColor(action));
+                    LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
+                    iconParams.rightMargin = dp(9);
+                    row.addView(icon, iconParams);
+                    TextView name = catalogText(kind.title, 13, Workspace.COLOR_TEXT);
+                    row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+                    row.setFocusable(true);
+                    row.setOnClickListener(view -> {
+                        dialog.dismiss();
+                        if (graph == current && landscapeAvailable && isShown()) addNode(kind);
+                    });
+                    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(40));
+                    p.bottomMargin = dp(4);
+                    list.addView(row, p);
                 }
-                if (!overlap) break;
-                x += 34; y += 28;
             }
-            NodeGraph.Node n = graph.add(kinds[item.getItemId()], x, y);
-            if (n == null) CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);
-            else {
-                selected = n;
-                pending = null;
-                grid.center(n);
+            if (!any) {
+                TextView empty = catalogText(activity.getString(R.string.cl_node_no_results), 13, Workspace.COLOR_MUTED);
+                empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+                list.addView(empty);
             }
-            refreshContent();
-            return true;
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { filter.run(); }
+            @Override public void afterTextChanged(Editable text) {}
         });
-        menu.show();
+        filter.run();
+        dialog.setContentView(panel);
+        dialog.setOnDismissListener(d -> { if (catalogDialog == dialog) catalogDialog = null; });
+        dialog.setCanceledOnTouchOutside(true);
+        panel.requestFocus();
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.45f);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+            int availableHeight = Math.min(metrics.heightPixels, getRootView().getHeight());
+            if (availableHeight <= 0) availableHeight = metrics.heightPixels;
+            window.setLayout(Math.min(dp(380), Math.max(dp(160), metrics.widthPixels - dp(24))),
+                    Math.min(dp(380), Math.max(dp(120), availableHeight - dp(24))));
+        }
+    }
+
+    private void addNode(NodeGraph.Kind kind) {
+        float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
+        float y = grid.worldY(grid.getHeight() * 0.5f) - GridCanvas.H / 2f;
+        for (int pass = 0; pass < graph.nodes().size(); pass++) {
+            boolean overlap = false;
+            for (NodeGraph.Node n : graph.nodes()) {
+                if (Math.abs(n.x - x) < GridCanvas.W && Math.abs(n.y - y) < GridCanvas.H) {
+                    overlap = true; break;
+                }
+            }
+            if (!overlap) break;
+            x += 34; y += 28;
+        }
+        NodeGraph.Node n = graph.add(kind, x, y);
+        if (n == null) CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);
+        else {
+            selected = n;
+            pending = null;
+            grid.center(n);
+        }
+        refreshContent();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (catalogDialog != null) catalogDialog.dismiss();
+        super.onDetachedFromWindow();
     }
 
     void applyAppearance() {
-        experimental.setTextColor(Workspace.COLOR_FOLDER);
-        experimental.setBackground(surface(Workspace.COLOR_FIELD, 8));
         hint.setTextColor(Workspace.COLOR_MUTED);
-        for (TextView v : new TextView[]{add, delete, unlink, zoomReset}) {
-            v.setTextColor(v == add ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
-            v.setBackground(surface(Workspace.COLOR_FIELD, 8));
-        }
-        grid.setBackground(surface(Workspace.COLOR_OUTER, 10));
+        addIcon.setAppearanceColor(Workspace.COLOR_FOLDER);
+        deleteIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        unlinkIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        for (View control : new View[]{add, delete, unlink, zoomReset})
+            control.setBackground(surface(Workspace.COLOR_FIELD, 9));
+        zoomReset.setTextColor(Workspace.COLOR_TEXT);
+        grid.setBackground(surface(Workspace.COLOR_OUTER, 8));
         grid.setClipToOutline(true);
         grid.invalidate();
     }
@@ -204,7 +350,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private final class GridCanvas extends View {
-        static final float W = 142f, H = 68f, PORT_Y = 47f;
+        static final float W = 132f, H = 60f, PORT_Y = 43f;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path line = new Path();
         private final RectF rect = new RectF();
@@ -279,49 +425,65 @@ final class NodeEditorView extends FrameLayout {
             line.cubicTo(x1 + bend, y1, x2 - bend, y2, x2, y2);
             paint.setColor(color);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.7f);
+            paint.setStrokeWidth(1.4f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
             c.drawPath(line, paint);
         }
 
         private void drawNode(Canvas c, NodeGraph.Node n) {
             float x = n.x, y = n.y;
-            int accent = n.kind.input
-                    ? (Workspace.isLightTheme() ? 0xFF247958 : 0xFF79C5A2)
-                    : (Workspace.isLightTheme() ? 0xFF3565A6 : 0xFF8CB6F4);
+            int accent = categoryColor(n.kind.input);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Workspace.COLOR_PANEL);
             rect.set(x, y, x + W, y + H);
-            c.drawRoundRect(rect, 7, 7, paint);
+            c.drawRoundRect(rect, 9, 9, paint);
+            // Tint only the header, keeping category labels readable on both themes.
+            c.save();
+            line.reset();
+            line.addRoundRect(rect, 9, 9, Path.Direction.CW);
+            c.clipPath(line);
             paint.setColor(Workspace.COLOR_FIELD);
-            rect.set(x + 1, y + 1, x + W - 1, y + 26);
-            c.drawRoundRect(rect, 6, 6, paint);
-            paint.setColor(n == selected ? Workspace.COLOR_FOLDER : accent);
+            c.drawRect(x, y, x + W, y + 26, paint);
+            paint.setColor((accent & 0x00FFFFFF) | (Workspace.isLightTheme() ? 0x17000000 : 0x26000000));
+            c.drawRect(x, y, x + W, y + 26, paint);
+            paint.setColor(accent);
+            c.drawRect(x, y, x + 3, y + 26, paint);
+            c.restore();
+            paint.setColor(n == selected ? Workspace.COLOR_FOLDER : Workspace.COLOR_BORDER);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(n == selected ? 2.2f : 1.2f);
-            rect.set(x, y, x + W, y + H);
-            c.drawRoundRect(rect, 7, 7, paint);
+            paint.setStrokeWidth(n == selected ? 1.6f : 1f);
+            c.drawRoundRect(rect, 9, 9, paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setTypeface(Typeface.DEFAULT_BOLD);
-            paint.setTextSize(13);
+            paint.setTextSize(12);
             paint.setColor(accent);
-            c.drawText(n.kind.title, x + 10, y + 18, paint);
+            c.drawText(n.kind.title, x + 11, y + 17, paint);
             paint.setTypeface(Typeface.DEFAULT);
             paint.setColor(Workspace.COLOR_MUTED);
-            paint.setTextSize(11);
+            paint.setTextSize(10.5f);
             c.drawText(activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event),
-                    x + 10, y + 42, paint);
-            if (n.kind.input) port(c, x, y + PORT_Y, false);
-            port(c, x + W, y + PORT_Y, n == pending);
+                    x + 11, y + 43, paint);
+            boolean incoming = false;
+            if (n.kind.input) {
+                for (NodeGraph.Node other : graph.nodes()) if (other.next == n) { incoming = true; break; }
+                port(c, x, y + PORT_Y, incoming, false);
+            }
+            port(c, x + W, y + PORT_Y, n.next != null, n == pending);
         }
 
-        private void port(Canvas c, float x, float y, boolean active) {
+        private void port(Canvas c, float x, float y, boolean linked, boolean active) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_OUTER);
-            c.drawCircle(x, y, 5, paint);
+            paint.setColor(Workspace.COLOR_OUTER);
+            c.drawCircle(x, y, 4.6f, paint);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.6f);
-            paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
-            c.drawCircle(x, y, 5, paint);
+            paint.setStrokeWidth(1.3f);
+            paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
+            c.drawCircle(x, y, 4.6f, paint);
+            if (linked || active) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+                c.drawCircle(x, y, 2.1f, paint);
+            }
         }
 
         private NodeGraph.Node hitPort(float x, float y, boolean input) {

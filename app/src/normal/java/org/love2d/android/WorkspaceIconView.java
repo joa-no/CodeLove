@@ -33,6 +33,8 @@ final class WorkspaceIconView extends View {
     static final int RENDERER = 22;
     static final int NODE = 23;
     static final int CODE = 24;
+    static final int NODE_DELETE = 25;
+    static final int NODE_UNLINK = 26;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -60,6 +62,36 @@ final class WorkspaceIconView extends View {
 
         // Desenho em uma grade de 24 x 24.
         switch (kind) {
+            case NODE_DELETE:
+                path.moveTo(4f, 6f);
+                path.lineTo(20f, 6f);
+                path.moveTo(9f, 6f);
+                path.lineTo(9f, 3f);
+                path.lineTo(15f, 3f);
+                path.lineTo(15f, 6f);
+                path.moveTo(6f, 6f);
+                path.lineTo(7f, 21f);
+                path.lineTo(17f, 21f);
+                path.lineTo(18f, 6f);
+                path.moveTo(10f, 10f);
+                path.lineTo(10f, 17f);
+                path.moveTo(14f, 10f);
+                path.lineTo(14f, 17f);
+                break;
+            case NODE_UNLINK:
+                path.moveTo(9f, 15f);
+                path.lineTo(7f, 17f);
+                path.cubicTo(3f, 21f, -1f, 15f, 3f, 11f);
+                path.lineTo(6f, 8f);
+                path.moveTo(15f, 9f);
+                path.lineTo(17f, 7f);
+                path.cubicTo(21f, 3f, 25f, 9f, 21f, 13f);
+                path.lineTo(18f, 16f);
+                path.moveTo(5f, 3f);
+                path.lineTo(9f, 7f);
+                path.moveTo(15f, 17f);
+                path.lineTo(19f, 21f);
+                break;
             case NODE:
                 path.addRoundRect(2f, 3f, 9f, 10f, 1.5f, 1.5f, Path.Direction.CW);
                 path.addRoundRect(15f, 14f, 22f, 21f, 1.5f, 1.5f, Path.Direction.CW);
