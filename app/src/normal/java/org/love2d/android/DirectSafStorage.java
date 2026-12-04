@@ -288,6 +288,11 @@ final class DirectSafStorage implements CodeEditor.Storage {
                         throw new IOException("O provedor SAF nao confirmou a restauracao.");
                     }
                 }
+                if (!Arrays.equals(original, replacement)
+                        && recovery.load(EditorRecoveryStore.DRAFT, target) == null) {
+                    recovery.write(EditorRecoveryStore.DRAFT,
+                            new EditorRecoveryStore.Record(target, original, replacement));
+                }
                 recovery.delete(EditorRecoveryStore.SAVE, target);
             } catch (Exception recoveryError) {
                 android.util.Log.e("CodeLove",

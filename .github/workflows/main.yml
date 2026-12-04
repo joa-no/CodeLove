@@ -380,6 +380,8 @@ jobs:
         runtime_jvm = Path("app/src/embed/assets/jvm-dependency-notices.txt").read_bytes()
         assert editor_jvm.strip() and runtime_jvm.strip() and editor_jvm != runtime_jvm
         with ZipFile(apk) as normal:
+            for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                assert "lib/" + abi + "/libcodelove_diagnostics.so" in normal.namelist(), "Missing Lua diagnostic bridge for " + abi
             overlay = Path("app/src/normal/assets/offline/embed-aab-overlay.zip")
             assert normal.read("assets/offline/embed-aab-overlay.zip") == overlay.read_bytes(), "AAB overlay missing or altered"
             with ZipFile(BytesIO(normal.read("assets/offline/embed-aab-overlay.zip"))) as bundle_overlay:

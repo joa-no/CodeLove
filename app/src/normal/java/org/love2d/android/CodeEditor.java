@@ -548,6 +548,7 @@ final class CodeEditor {
     }
 
     private void activateTab(TabState tab) {
+        if (file != null && file.getAbsolutePath().equals(tab.file.getAbsolutePath())) return;
         snapshotActiveTab();
         openTabs.put(tab.file.getAbsolutePath(), tab);
         showTab(tab);
