@@ -34,6 +34,7 @@ import java.util.Objects;
 /** Temporary visual prototype; project files remain untouched. */
 final class NodeEditorView extends FrameLayout {
     private final Activity activity;
+    private final OverlayUi ui;
     private final TextView hint, zoomReset;
     private final FrameLayout add, delete, unlink, parameters, preview;
     private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, previewIcon;
@@ -46,9 +47,10 @@ final class NodeEditorView extends FrameLayout {
     private NodeGraph.Node selected, pending;
     private boolean landscapeAvailable = true;
 
-    NodeEditorView(Activity activity) {
+    NodeEditorView(Activity activity, OverlayUi ui) {
         super(activity);
         this.activity = activity;
+        this.ui = ui;
         setFocusableInTouchMode(true);
         grid = new GridCanvas();
         addView(grid, new LayoutParams(-1, -1));
@@ -329,10 +331,14 @@ final class NodeEditorView extends FrameLayout {
         panel.addView(heading);
     }
 
-    private void openNodeDialog(Dialog dialog, LinearLayout panel, int widthDp, int heightDp) {
+    private void openNodeDialog(Dialog dialog, LinearLayout panel, int widthDp, int heightDp,
+                                Runnable onDismiss) {
         catalogDialog = dialog;
         dialog.setContentView(panel);
-        dialog.setOnDismissListener(d -> { if (catalogDialog == dialog) catalogDialog = null; });
+        dialog.setOnDismissListener(d -> {
+            if (catalogDialog == dialog) catalogDialog = null;
+            if (onDismiss != null) onDismiss.run();
+        });
         dialog.setCanceledOnTouchOutside(true);
         panel.requestFocus();
         dialog.show();
@@ -360,48 +366,12 @@ final class NodeEditorView extends FrameLayout {
         if (!canOpenNodeDialog() || selected == null || selected.kind != NodeGraph.Kind.PRINT) return;
         final NodeGraph current = graph;
         final NodeGraph.Node node = selected;
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        LinearLayout panel = dialogPanel();
-        addDialogHeading(panel, R.string.cl_node_parameters);
-        TextView label = catalogText("print — " + activity.getString(R.string.cl_node_text),
-                13, Workspace.COLOR_MUTED);
-        panel.addView(label);
-        EditText text = new EditText(activity);
-        text.setTextSize(14);
-        text.setTextColor(Workspace.COLOR_TEXT);
-        text.setHintTextColor(Workspace.COLOR_MUTED);
-        text.setBackground(surface(Workspace.COLOR_FIELD, 10));
-        text.setPadding(dp(10), dp(8), dp(10), dp(8));
-        text.setGravity(Gravity.TOP | Gravity.START);
-        text.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        text.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        text.setContentDescription(activity.getString(R.string.cl_node_text));
-        text.setFilters(new android.text.InputFilter[]{
-                new android.text.InputFilter.LengthFilter(NodeGraph.MAX_TEXT_LENGTH)});
-        text.setText(node.text());
-        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(-1, 0, 1f);
-        field.setMargins(0, dp(6), 0, dp(6));
-        panel.addView(text, field);
-        LinearLayout actions = new LinearLayout(activity);
-        TextView cancel = dialogButton(R.string.cl_cancel, false);
-        TextView apply = dialogButton(R.string.cl_node_apply_parameter, true);
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        left.rightMargin = dp(6);
-        actions.addView(cancel, left);
-        actions.addView(apply, new LinearLayout.LayoutParams(0, dp(40), 1f));
-        panel.addView(actions);
-        cancel.setOnClickListener(v -> dialog.dismiss());
-        apply.setOnClickListener(v -> {
-            if (graph != current || !current.nodes().contains(node)) { dialog.dismiss(); return; }
-            if (!current.setText(node, text.getText().toString())) {
-                text.setError(activity.getString(R.string.cl_node_invalid_parameter));
-                return;
-            }
-            dialog.dismiss();
-            refreshContent();
-        });
-        openNodeDialog(dialog, panel, 380, 240);
+        ui.askNodeParameter(activity.getString(R.string.cl_node_parameters) + " — print",
+                node.text(), activity.getString(R.string.cl_node_apply_parameter),
+                NodeGraph.MAX_TEXT_LENGTH,
+                value -> graph == current && current.setText(node, value)
+                        ? null : activity.getString(R.string.cl_node_invalid_parameter),
+                value -> refreshContent());
     }
 
     private void showPreview() {
@@ -419,23 +389,56 @@ final class NodeEditorView extends FrameLayout {
             warning.setPadding(0, dp(4), 0, 0);
             panel.addView(warning);
         }
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.setBackground(surface(Workspace.COLOR_OUTER, 9));
-        TextView code = catalogText(result.code.isEmpty()
-                ? activity.getString(R.string.cl_node_preview_empty) : result.code,
-                13, Workspace.COLOR_TEXT);
-        code.setTypeface(Typeface.MONOSPACE);
-        code.setTextIsSelectable(true);
-        code.setPadding(dp(10), dp(8), dp(10), dp(8));
-        scroll.addView(code, new ScrollView.LayoutParams(-1, -2));
         LinearLayout.LayoutParams source = new LinearLayout.LayoutParams(-1, 0, 1f);
         source.setMargins(0, dp(6), 0, dp(6));
-        panel.addView(scroll, source);
+        final io.github.rosemoe.sora.widget.CodeEditor code;
+        if (result.code.isEmpty()) {
+            code = null;
+            TextView empty = catalogText(activity.getString(R.string.cl_node_preview_empty),
+                    13, Workspace.COLOR_MUTED);
+            empty.setGravity(Gravity.CENTER);
+            panel.addView(empty, source);
+        } else {
+            code = new io.github.rosemoe.sora.widget.CodeEditor(activity);
+            code.setEditable(false);
+            code.setTypefaceText(Typeface.MONOSPACE);
+            code.setTextSize(13f);
+            code.setTabWidth(4);
+            code.setWordwrap(true);
+            code.setScalable(false);
+            code.setLineNumberEnabled(true);
+            code.setHighlightCurrentLine(false);
+            code.setColorScheme(CodeEditor.createSoraColorScheme());
+            code.setEditorLanguage(new CodeLoveLuaLanguage());
+            code.setText(result.code);
+            FrameLayout frame = new FrameLayout(activity);
+            frame.setPadding(dp(1), dp(1), dp(1), dp(1));
+            frame.setBackground(surface(Workspace.COLOR_BORDER, 9));
+            frame.setClipToOutline(true);
+            frame.addView(code, new LayoutParams(-1, -1));
+            panel.addView(frame, source);
+        }
+        LinearLayout actions = new LinearLayout(activity);
+        TextView copy = dialogButton(R.string.cl_node_copy_code, true);
         TextView close = dialogButton(android.R.string.ok, false);
-        panel.addView(close, new LinearLayout.LayoutParams(-1, dp(40)));
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        copyParams.rightMargin = dp(6);
+        actions.addView(copy, copyParams);
+        actions.addView(close, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        panel.addView(actions);
+        copy.setEnabled(code != null);
+        copy.setAlpha(code != null ? 1f : 0.45f);
+        copy.setOnClickListener(v -> {
+            if (code == null) return;
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lua", result.code));
+                CodeLoveNotice.show(activity, R.string.cl_node_code_copied);
+            }
+        });
         close.setOnClickListener(v -> dialog.dismiss());
-        openNodeDialog(dialog, panel, 520, 360);
+        openNodeDialog(dialog, panel, 520, 360, () -> { if (code != null) code.release(); });
     }
 
     private void addNode(NodeGraph.Kind kind) {

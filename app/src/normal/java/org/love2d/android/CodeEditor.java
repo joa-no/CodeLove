@@ -340,7 +340,7 @@ final class CodeEditor {
         view.addView(emptyState, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        nodeEditor = new NodeEditorView(activity);
+        nodeEditor = new NodeEditorView(activity, ui);
         nodeEditor.setVisibility(View.GONE);
         view.addView(nodeEditor, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1252,7 +1252,8 @@ final class CodeEditor {
 
     /** Indicadores arredondados, sem alterar o gesto de arrastar do Sora. */
     /** Updates the existing Sora instance without replacing its document or listeners. */
-    void applySoraAppearance() {
+    /** A fresh scheme for each Sora instance, including read-only Node previews. */
+    static io.github.rosemoe.sora.widget.schemes.EditorColorScheme createSoraColorScheme() {
         io.github.rosemoe.sora.widget.schemes.EditorColorScheme soraColors =
             new io.github.rosemoe.sora.widget.schemes.EditorColorScheme();
         soraColors.setColor(
@@ -1319,7 +1320,6 @@ final class CodeEditor {
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_ACTION,
             Workspace.COLOR_FOLDER);
-        if (luaDiagnostics != null) luaDiagnostics.applyAppearance();
         // Paleta neutra para controles utilitarios; a cor primaria fica nos destaques.
         // Cores compartilhadas entre o tema Sora e os indicadores arredondados.
         final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
@@ -1340,7 +1340,14 @@ final class CodeEditor {
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_ACTION_WINDOW_ICON_COLOR,
             actionIconColor);
-        soraInput.setColorScheme(soraColors);
+        return soraColors;
+    }
+
+    void applySoraAppearance() {
+        if (luaDiagnostics != null) luaDiagnostics.applyAppearance();
+        soraInput.setColorScheme(createSoraColorScheme());
+        final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
+        final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF444444 : 0xFFCCCCCC;
         // Mantem o scroll arrastavel do Sora, com indicador neutro arredondado.
         StateListDrawable scrollbarThumb = new StateListDrawable();
         scrollbarThumb.addState(new int[]{android.R.attr.state_pressed},

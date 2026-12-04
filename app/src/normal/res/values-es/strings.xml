@@ -346,4 +346,6 @@
     <string name="cl_node_preview_notice">Solo vista previa. El archivo Lua original no cambia.</string>
     <string name="cl_node_unconnected">Acciones fuera de eventos: %1$d (no generadas).</string>
     <string name="cl_node_preview_empty">Añade un evento para generar código Lua.</string>
+    <string name="cl_node_copy_code">Copiar código</string>
+    <string name="cl_node_code_copied">Código Lua copiado.</string>
 </resources>
