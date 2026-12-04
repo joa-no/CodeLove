@@ -287,7 +287,10 @@
     <string name="cl_settings_terms">Términos del servicio</string>
     <string name="cl_settings_licenses_credits">Licencias y créditos</string>
     <string name="cl_settings_link_failed">No se pudo abrir el enlace.</string>
-    <string name="cl_export_include_android_artifacts">Incluir archivos APK y AAB</string>
+    <string name="cl_export_existing_packages_title">Paquetes Android encontrados</string>
+    <string name="cl_export_existing_packages_detail">Tu proyecto contiene archivos APK o AAB. Incluirlos puede aumentar el tamaño del juego exportado. Ignorarlos conserva los archivos originales.</string>
+    <string name="cl_export_ignore_existing_packages">Ignorar y exportar</string>
+    <string name="cl_export_include_existing_packages">Incluir archivos</string>
     <string name="cl_invalid_utf8">Texto UTF-8 no válido. El archivo original no se ha modificado.</string>
     <string name="cl_recovery_title">Recuperar cambios del editor</string>
     <string name="cl_recovery_notice">Revisa los cambios sin guardar. Los archivos originales no se modifican automáticamente.</string>

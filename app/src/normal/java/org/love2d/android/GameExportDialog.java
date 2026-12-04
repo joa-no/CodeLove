@@ -37,6 +37,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.view.View;
 
+import java.io.IOException;
 import java.util.regex.Pattern;
 
 /**
@@ -126,31 +127,18 @@ final class GameExportDialog {
         LinearLayout options = new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
         options.setPadding(dp(activity, 20), dp(activity, 4), dp(activity, 20), dp(activity, 4));
-        // Use the same custom selection row as the Android permissions panel.
-        LinearLayout artifactOption = new LinearLayout(activity);
-        artifactOption.setOrientation(LinearLayout.VERTICAL);
-        CheckBox includeArtifacts = permissionRow(activity, artifactOption,
-                R.string.cl_export_include_android_artifacts, false);
         Dialog chooser = new CodeLoveNotice.HostDialog(activity);
+        final boolean[] checkingArtifacts = {false};
         addFormat(activity, options, R.string.cl_export_format_love, R.string.cl_export_format_love_detail,
-            "love", () -> {
-                chooser.dismiss();
-                if (onPrepareLove != null) onPrepareLove.onPrepare(projectName, includeArtifacts.isChecked());
-            });
+            "love", () -> selectFormat(activity, chooser, storage, checkingArtifacts, include -> {
+                if (onPrepareLove != null) onPrepareLove.onPrepare(projectName, include);
+            }));
         addFormat(activity, options, R.string.cl_export_format_apk, R.string.cl_export_format_apk_detail,
-            "apk", () -> {
-                chooser.dismiss();
-                showAndroid(activity, projectId, projectName, storage, false, includeArtifacts.isChecked(), onExport);
-            });
+            "apk", () -> selectFormat(activity, chooser, storage, checkingArtifacts, include ->
+                showAndroid(activity, projectId, projectName, storage, false, include, onExport)));
         addFormat(activity, options, R.string.cl_export_format_aab, R.string.cl_export_format_aab_detail,
-            "aab", () -> {
-                chooser.dismiss();
-                showAndroid(activity, projectId, projectName, storage, true, includeArtifacts.isChecked(), onExport);
-            });
-
-        LinearLayout.LayoutParams artifactParams = new LinearLayout.LayoutParams(-1, -2);
-        artifactParams.topMargin = dp(activity, 12);
-        options.addView(artifactOption, artifactParams);
+            "aab", () -> selectFormat(activity, chooser, storage, checkingArtifacts, include ->
+                showAndroid(activity, projectId, projectName, storage, true, include, onExport)));
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(false);
@@ -190,6 +178,49 @@ final class GameExportDialog {
             window.setLayout(Math.max(1, Math.min(dp(activity, 420), availableWidth)),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+    }
+
+    private interface ArtifactDecision {
+        void proceed(boolean includeAndroidArtifacts);
+    }
+
+    /** Check only after a format is selected; never show the choice for a clean project. */
+    private static void selectFormat(Activity activity, Dialog chooser, DirectSafStorage storage,
+                                     boolean[] checking, ArtifactDecision decision) {
+        if (checking[0] || !chooser.isShowing()) return;
+        checking[0] = true;
+        new Thread(() -> {
+            boolean found = false;
+            boolean failed = false;
+            try {
+                found = GameExportArchive.hasAndroidArtifacts(storage);
+            } catch (IOException | RuntimeException error) {
+                failed = true;
+                android.util.Log.w("CodeLove", "Cannot inspect project for existing Android packages", error);
+            }
+            final boolean hasArtifacts = found;
+            final boolean unreadable = failed;
+            activity.runOnUiThread(() -> {
+                checking[0] = false;
+                if (activity.isFinishing() || activity.isDestroyed() || !chooser.isShowing()) return;
+                if (unreadable) {
+                    CodeLoveNotice.error(activity, R.string.cl_export_project_unreadable);
+                    return;
+                }
+                chooser.dismiss();
+                if (!hasArtifacts) {
+                    decision.proceed(false);
+                    return;
+                }
+                CodeLoveModal.choose(activity,
+                        activity.getString(R.string.cl_export_existing_packages_title),
+                        activity.getString(R.string.cl_export_existing_packages_detail),
+                        activity.getString(R.string.cl_export_ignore_existing_packages),
+                        () -> decision.proceed(false),
+                        activity.getString(R.string.cl_export_include_existing_packages),
+                        () -> decision.proceed(true));
+            });
+        }, "CodeLove-ExportArtifactCheck").start();
     }
 
     private static void addFormat(Activity activity, LinearLayout options, int title, int detail,

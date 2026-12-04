@@ -29,7 +29,7 @@ This is a source change pending a maintainer-dispatched build and device validat
 
 ## File and export safeguards (1.4.0 development)
 
-The export chooser defaults to excluding existing APK and AAB files, at any project depth, from all three export formats. Select the custom inclusion checkbox below the three export formats when those files are intentional game assets. The estimate follows the same policy; the project files are never deleted or changed by the exporter. The editor rejects malformed UTF-8 rather than silently replacing bytes, and keeps the existing manual-save model. These changes need device validation.
+The export chooser displays only the three formats. After a format is selected, a background metadata-only SAF inspection checks for existing APK and AAB files, including nested directories and case-insensitive extensions. A clean project proceeds directly; if such files exist, a contextual dialog offers ignoring them (the primary action), including them, or cancellation. An unreadable project does not silently proceed. The final archive and size estimate use the same inclusion policy; by default, even packages added after inspection are excluded. The project files are never deleted or changed by this safeguard. The editor rejects malformed UTF-8 rather than silently replacing bytes, and keeps the existing manual-save model. These changes need device validation.
 
 ## Editor recovery (1.4.0 development)
 

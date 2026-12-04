@@ -135,6 +135,24 @@ final class GameExportArchive {
         }
     }
 
+    /** Metadata-only inspection using the same limits and file policy as export. */
+    static boolean hasAndroidArtifacts(DirectSafStorage storage) throws IOException {
+        return hasAndroidArtifacts(storage, storage.getRoot(), 0, new int[1]);
+    }
+
+    private static boolean hasAndroidArtifacts(DirectSafStorage storage, File folder,
+                                               int depth, int[] entries) throws IOException {
+        if (depth > MAX_DEPTH) throw new IOException("Project depth exceeds export limit");
+        for (DirectSafStorage.Entry entry : storage.list(folder)) {
+            validateName(entry.name);
+            if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
+            if (ExportArtifactPolicy.skip(entry.name, entry.directory, false)) return true;
+            if (entry.directory && hasAndroidArtifacts(storage, entry.file, depth + 1, entries))
+                return true;
+        }
+        return false;
+    }
+
     /** Metadata-only estimate: no file content reads or temporary archive. */
     static long estimateProjectBytes(DirectSafStorage storage, boolean includeAndroidArtifacts) throws IOException {
         return estimateEntries(storage, storage.getRoot(), 0, new int[1], includeAndroidArtifacts);
