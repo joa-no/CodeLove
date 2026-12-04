@@ -446,7 +446,7 @@ final class CodeEditor {
         if (tabsLayoutInitialized && verticalTabsLayout == vertical) return;
         tabsLayoutInitialized = true;
         verticalTabsLayout = vertical;
-        filesMenuButton.setVisibility(vertical ? View.VISIBLE : View.GONE);
+        filesMenuButton.setVisibility(vertical || nodeMode ? View.VISIBLE : View.GONE);
         // Keep the title flexible in both orientations so the two header
         // actions remain visible on narrow phones.
         updateEmptyState();
@@ -479,6 +479,7 @@ final class CodeEditor {
             if (keyboard != null) keyboard.hideSoftInputFromWindow(soraInput.getWindowToken(), 0);
         }
         nodeMode = enabled;
+        filesMenuButton.setVisibility(verticalTabsLayout || enabled ? View.VISIBLE : View.GONE);
         luaDiagnostics.setEnabled(!enabled && file != null && highlightLua);
         soraParameterHints.setEnabled(!enabled && file != null && highlightLua);
         updateEmptyState();

@@ -364,7 +364,8 @@ public final class Workspace {
         Workspace workspace = currentInstance;
         if (workspace == null || workspace.activity != activity || workspace.disposed
                 || !workspace.nodeMode) return false;
-        workspace.setNodeMode(false);
+        if (workspace.fileDrawerOpen) workspace.setDrawerOpen(false);
+        else workspace.setNodeMode(false);
         return true;
     }
 
@@ -557,7 +558,7 @@ public final class Workspace {
 
             @Override
             public void onFilesRequested() {
-                if (!isVerticalEditor()) return;
+                if (!nodeMode && !isVerticalEditor()) return;
                 setDrawerOpen(!fileDrawerOpen);
             }
 
@@ -1712,7 +1713,7 @@ public final class Workspace {
     /** Desloca o painel sem recalcular o layout nem interromper a rolagem. */
     private void updateDrawerProgress(float progress) {
         drawerProgress = clampDrawer(progress);
-        if (!isVerticalEditor()) return;
+        if (!nodeMode && !isVerticalEditor()) return;
         int width = currentDrawerWidth();
         boolean visible = drawerProgress > 0.0001f;
         panel.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -1755,7 +1756,7 @@ public final class Workspace {
         Workspace w = currentInstance;
         if (w == null || w.activity != activity || w.disposed
             || w.root.getWidth() <= 0
-            || !w.isVerticalEditor()) return 0;
+            || w.nodeMode || !w.isVerticalEditor()) return 0;
         return w.handleDrawerTouch(event);
     }
 
@@ -1891,7 +1892,7 @@ public final class Workspace {
 
     private boolean canResizePanels() {
         return root.getWidth() > 0 && root.getHeight() > 0
-            && !isVerticalEditor() && availableSplitWidth() > 1
+            && !nodeMode && !isVerticalEditor() && availableSplitWidth() > 1
             && splitDivider.getVisibility() == View.VISIBLE;
     }
 
@@ -1957,8 +1958,13 @@ public final class Workspace {
 
     private void setNodeMode(boolean enabled) {
         if (disposed || nodeMode == enabled || editor == null) return;
+        if (enabled && (playing || preparingPlayback || importingLove)) return;
+        cancelDrawerAnimation();
+        fileDrawerOpen = false;
+        drawerProgress = 0f;
+        swipeCandidate = false;
+        swipeCaptured = false;
         if (enabled) {
-            if (playing || preparingPlayback || importingLove) return;
             orientationBeforeNode = activity.getRequestedOrientation();
             nodeMode = true;
             editor.setNodeMode(true);
@@ -1984,22 +1990,23 @@ public final class Workspace {
     private void applyLayout() {
         if (disposed) return;
         boolean verticalMode = isVerticalEditor();
+        boolean overlayDrawer = verticalMode || nodeMode;
         if (editor != null) {
             // As abas funcionam em ambas as orientacoes do editor Java;
             // o menu hamburguer e exclusivo do vertical.
             editor.setTabsOrientation(verticalMode);
             editor.setNodeLandscapeAvailable(!verticalMode);
         }
-        if (!verticalMode) {
+        if (!overlayDrawer) {
             fileDrawerOpen = false;
             cancelDrawerAnimation();
             drawerProgress = 0f;
             swipeCandidate = false;
             swipeCaptured = false;
         }
-        boolean panelShown = !verticalMode || fileDrawerOpen;
+        boolean panelShown = !overlayDrawer || fileDrawerOpen;
         if (movePanelButton != null) {
-            movePanelButton.setVisibility(verticalMode ? View.GONE : View.VISIBLE);
+            movePanelButton.setVisibility(overlayDrawer ? View.GONE : View.VISIBLE);
         }
 
         int sideInset = onLeft ? insetLeft : insetRight;
@@ -2013,7 +2020,7 @@ public final class Workspace {
         // Portrait: keep the existing overlaid file drawer.
         int available = availableSplitWidth();
         int effectivePanelWidth = panelWidth;
-        if (!verticalMode && available > 1) {
+        if (!overlayDrawer && available > 1) {
             int requested = landscapePanelFraction >= 0f
                 ? Math.round(available * landscapePanelFraction) : panelWidth;
             effectivePanelWidth = clampPanelWidth(requested, available);
@@ -2024,14 +2031,14 @@ public final class Workspace {
         int editorOffset = 0;
         int reserved = 0;
 
-        if (panelShown && !verticalMode) {
+        if (panelShown && !overlayDrawer) {
             panelOffset = cursor + margin;
             cursor += margin + effectivePanelWidth + margin;
             reserved = cursor - sideInset;
         }
 
         int editorWidth = ViewGroup.LayoutParams.MATCH_PARENT;
-        if (verticalMode) {
+        if (overlayDrawer) {
             editorOffset = 0;
             editorWidth = baseW > 0f
                 ? Math.max(0, (int) baseW)
@@ -2048,11 +2055,11 @@ public final class Workspace {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         placeholderLp.topMargin = insetTop;
         placeholderLp.bottomMargin = insetBottomIme;
-        placeholderLp.leftMargin = insetLeft + (!verticalMode && onLeft ? reserved : 0);
-        placeholderLp.rightMargin = insetRight + (!verticalMode && !onLeft ? reserved : 0);
+        placeholderLp.leftMargin = insetLeft + (!overlayDrawer && onLeft ? reserved : 0);
+        placeholderLp.rightMargin = insetRight + (!overlayDrawer && !onLeft ? reserved : 0);
         placeholder.setLayoutParams(placeholderLp);
 
-        if (verticalMode) {
+        if (overlayDrawer) {
             int drawerWidth = Math.max(0, Math.min((int) (baseW * 0.86f), dp(340)));
             RelativeLayout.LayoutParams panelLp = new RelativeLayout.LayoutParams(
                 drawerWidth, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -2078,7 +2085,7 @@ public final class Workspace {
         }
         // O painel da Activity de edicao vertical e posicionado por translacao.
         // Nao alternar a visibilidade aqui durante o arraste.
-        if (!verticalMode) {
+        if (!overlayDrawer) {
             panel.setTranslationX(0f);
             panel.setVisibility(panelShown ? View.VISIBLE : View.GONE);
         }
@@ -2089,7 +2096,7 @@ public final class Workspace {
         scrimLp.topMargin = insetTop;
         scrimLp.bottomMargin = insetBottomIme;
         drawerScrim.setLayoutParams(scrimLp);
-        if (verticalMode) {
+        if (overlayDrawer) {
             updateDrawerProgress(drawerProgress);
         } else {
             drawerScrim.setAlpha(1f);
@@ -2098,19 +2105,19 @@ public final class Workspace {
 
         RelativeLayout.LayoutParams editorLp = new RelativeLayout.LayoutParams(
             editorWidth, ViewGroup.LayoutParams.MATCH_PARENT);
-        editorLp.addRule(verticalMode || onLeft
+        editorLp.addRule(overlayDrawer || onLeft
             ? RelativeLayout.ALIGN_PARENT_LEFT : RelativeLayout.ALIGN_PARENT_RIGHT);
         editorLp.topMargin = insetTop;
         editorLp.bottomMargin = insetBottomIme;
-        if (verticalMode || onLeft) {
-            editorLp.leftMargin = verticalMode ? insetLeft + editorOffset : editorOffset;
+        if (overlayDrawer || onLeft) {
+            editorLp.leftMargin = overlayDrawer ? insetLeft + editorOffset : editorOffset;
         } else {
             editorLp.rightMargin = editorOffset;
         }
         editorView.setLayoutParams(editorLp);
         editorView.setVisibility(View.VISIBLE);
 
-        if (verticalMode || available <= 1) {
+        if (overlayDrawer || available <= 1) {
             if (splitPointerId != -1) finishSplitResize();
             splitDivider.setVisibility(View.GONE);
         } else {
