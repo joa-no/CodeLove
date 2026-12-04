@@ -126,13 +126,11 @@ final class GameExportDialog {
         LinearLayout options = new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
         options.setPadding(dp(activity, 20), dp(activity, 4), dp(activity, 20), dp(activity, 4));
-        CheckBox includeArtifacts = new CheckBox(activity);
-        includeArtifacts.setText(R.string.cl_export_include_android_artifacts);
-        includeArtifacts.setTextColor(Workspace.COLOR_TEXT);
-        includeArtifacts.setTextSize(13);
-        includeArtifacts.setButtonTintList(ColorStateList.valueOf(Workspace.COLOR_FOLDER));
-        includeArtifacts.setChecked(false);
-        options.addView(includeArtifacts, new LinearLayout.LayoutParams(-1, -2));
+        // Use the same custom selection row as the Android permissions panel.
+        LinearLayout artifactOption = new LinearLayout(activity);
+        artifactOption.setOrientation(LinearLayout.VERTICAL);
+        CheckBox includeArtifacts = permissionRow(activity, artifactOption,
+                R.string.cl_export_include_android_artifacts, false);
         Dialog chooser = new CodeLoveNotice.HostDialog(activity);
         addFormat(activity, options, R.string.cl_export_format_love, R.string.cl_export_format_love_detail,
             "love", () -> {
@@ -149,6 +147,10 @@ final class GameExportDialog {
                 chooser.dismiss();
                 showAndroid(activity, projectId, projectName, storage, true, includeArtifacts.isChecked(), onExport);
             });
+
+        LinearLayout.LayoutParams artifactParams = new LinearLayout.LayoutParams(-1, -2);
+        artifactParams.topMargin = dp(activity, 12);
+        options.addView(artifactOption, artifactParams);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(false);

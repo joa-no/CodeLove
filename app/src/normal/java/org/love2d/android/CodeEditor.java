@@ -530,21 +530,98 @@ final class CodeEditor {
     void showRecoveryNotice(DirectSafStorage saf) {
         if (saf == null || activity.isFinishing() || activity.isDestroyed()) return;
         try {
-            java.util.List<String> paths = recovery.pendingPaths(saf.recoveryProject());
-            if (paths.isEmpty()) return;
-            StringBuilder detail = new StringBuilder();
-            for (int i = 0; i < Math.min(paths.size(), 6); i++) {
-                if (i > 0) detail.append('\n');
-                detail.append(paths.get(i));
+            ArrayList<CodeLoveModal.RecoveryItem> items = new ArrayList<>();
+            for (EditorRecoveryStore.Target target : recovery.pendingTargets(saf.recoveryProject())) {
+                if (hasRecoveryTab(target)) continue;
+                CodeLoveModal.RecoveryItem item = recoveryItem(saf, target);
+                if (item != null) items.add(item);
             }
-            if (paths.size() > 6) detail.append("\n…");
-            CodeLoveModal.message(activity, activity.getString(R.string.cl_recovery_title),
-                    activity.getString(R.string.cl_recovery_notice, detail.toString()),
-                    activity.getString(android.R.string.ok));
+            CodeLoveModal.recoveryList(activity, items);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot list recovery records", error);
             notifyRecoveryFailure();
         }
+    }
+
+    private boolean hasRecoveryTab(EditorRecoveryStore.Target target) {
+        for (TabState tab : openTabs.values())
+            if (target.sameDocument(tab.recoveryTarget)) return true;
+        return false;
+    }
+
+    private CodeLoveModal.RecoveryItem recoveryItem(DirectSafStorage saf, EditorRecoveryStore.Target target) {
+        if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)) {
+            return new CodeLoveModal.RecoveryItem(target.path,
+                    activity.getString(R.string.cl_recovery_pending_save),
+                    activity.getString(R.string.cl_recovery_review),
+                    () -> reviewPendingSave(saf, target), null, null);
+        }
+        if (!recovery.hasRecord(EditorRecoveryStore.DRAFT, target)) return null;
+        return new CodeLoveModal.RecoveryItem(target.path, null,
+                activity.getString(R.string.cl_recovery_restore_draft),
+                () -> recoverListedDraft(saf, target),
+                activity.getString(R.string.cl_recovery_discard_draft), () -> {
+                    // Never discard an unresolved save journal.
+                    if (recovery.hasRecord(EditorRecoveryStore.SAVE, target))
+                        return recoveryItem(saf, target);
+                    if (hasRecoveryTab(target)) throw new IOException("Document already open");
+                    recovery.clearDraft(target);
+                    return null;
+                });
+    }
+
+    private CodeLoveModal.RecoveryItem reviewPendingSave(DirectSafStorage saf,
+                                                        EditorRecoveryStore.Target target) throws IOException {
+        if (hasRecoveryTab(target)) throw new IOException("Document already open");
+        File resolved = saf.resolveRecoveryTarget(target);
+        try {
+            saf.inspectInterruptedSave(resolved);
+            return recoveryItem(saf, target);
+        } catch (DirectSafStorage.InterruptedSaveException error) {
+            return new CodeLoveModal.RecoveryItem(target.path,
+                    activity.getString(R.string.cl_recovery_save_detail, resolved.getName()),
+                    activity.getString(R.string.cl_recovery_restore_original), () -> {
+                        File checked = saf.resolveRecoveryTarget(target);
+                        saf.resolveInterruptedSave(checked, error, true);
+                        return recoveryItem(saf, target);
+                    },
+                    activity.getString(R.string.cl_recovery_keep_current), () -> {
+                        File checked = saf.resolveRecoveryTarget(target);
+                        saf.resolveInterruptedSave(checked, error, false);
+                        return recoveryItem(saf, target);
+                    });
+        }
+    }
+
+    private CodeLoveModal.RecoveryItem recoverListedDraft(DirectSafStorage saf,
+                                                         EditorRecoveryStore.Target target) throws IOException {
+        if (hasRecoveryTab(target)) throw new IOException("Document already open");
+        if (recovery.hasRecord(EditorRecoveryStore.SAVE, target))
+            return reviewPendingSave(saf, target);
+        File resolved = saf.resolveRecoveryTarget(target);
+        String current;
+        try {
+            current = saf.readText(resolved, MAX_BYTES);
+        } catch (DirectSafStorage.InterruptedSaveException error) {
+            return reviewPendingSave(saf, target);
+        }
+        if (current == null) throw new IOException("Recovery document is not editable");
+        EditorRecoveryStore.Record draft = recovery.load(EditorRecoveryStore.DRAFT, target);
+        if (draft == null) return null;
+        String text = EditorTextCodec.decode(draft.after, draft.after.length);
+        if (text.equals(current)) {
+            recovery.clearDraft(target);
+            return null;
+        }
+        TabState tab = new TabState(resolved, saf, current);
+        if (!target.sameDocument(tab.recoveryTarget)) throw new IOException("Recovery identity changed");
+        tab.original = EditorTextCodec.decode(draft.before, draft.before.length);
+        tab.text = text;
+        tab.dirty = true;
+        tab.lastCheckpoint = text;
+        activateTab(tab);
+        listener.onEdited();
+        return null;
     }
 
     private void activateTab(TabState tab) {

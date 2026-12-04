@@ -27,6 +27,10 @@ public final class EditorRecoveryStoreCheck {
             require(Arrays.equals(new EditorRecoveryStore(directory).load(EditorRecoveryStore.SAVE, target).before, before), "Original was not durable");
             require(restarted.pendingPaths("tree-A").size() == 1, "Recovery path not deduplicated");
             require(restarted.pendingPaths("tree-B").isEmpty(), "Recovery crossed project identity");
+            require(restarted.hasRecord(EditorRecoveryStore.SAVE, target), "Save journal not listed");
+            require(restarted.pendingTargets("tree-A").size() == 1, "Document records must be grouped");
+            restarted.checkpointDraft(moved, "original", "moved draft");
+            require(restarted.pendingTargets("tree-A").get(0).path.equals("src/main.lua"), "Prefer latest draft path");
             restarted.checkpointDraft(target, "original", "new draft");
             require(Arrays.equals(restarted.load(EditorRecoveryStore.DRAFT, target).after, EditorTextCodec.encode("new draft")), "Checkpoint replacement failed");
             try {

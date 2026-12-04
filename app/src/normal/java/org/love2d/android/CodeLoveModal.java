@@ -89,6 +89,98 @@ final class CodeLoveModal {
         cancel.setOnClickListener(v -> dialog.dismiss());
     }
 
+    interface RecoveryAction {
+        RecoveryItem run() throws java.io.IOException;
+    }
+
+    static final class RecoveryItem {
+        final String path, detail, firstLabel, secondLabel;
+        final RecoveryAction first, second;
+        RecoveryItem(String path, String detail, String firstLabel, RecoveryAction first,
+                     String secondLabel, RecoveryAction second) {
+            this.path = path;
+            this.detail = detail;
+            this.firstLabel = firstLabel;
+            this.first = first;
+            this.secondLabel = secondLabel;
+            this.second = second;
+        }
+    }
+
+    /** One scrollable recovery window; actions update the corresponding row in place. */
+    static void recoveryList(Activity activity, java.util.List<RecoveryItem> items) {
+        if (notReady(activity) || items.isEmpty()) return;
+        LinearLayout panel = body(activity, activity.getString(R.string.cl_recovery_title),
+                activity.getString(R.string.cl_recovery_notice));
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.setFillViewport(false);
+        scroll.addView(list, new android.widget.ScrollView.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, -2, 1f);
+        scrollParams.topMargin = dp(activity, 8);
+        panel.addView(scroll, scrollParams);
+        TextView later = button(activity, activity.getString(R.string.cl_close), false);
+        LinearLayout.LayoutParams footer = new LinearLayout.LayoutParams(-1, dp(activity, 46));
+        footer.topMargin = dp(activity, 12);
+        panel.addView(later, footer);
+        Dialog dialog = show(activity, panel);
+        for (RecoveryItem item : items) addRecoveryItem(activity, dialog, list, item, list.getChildCount());
+        later.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    private static void addRecoveryItem(Activity activity, Dialog dialog, LinearLayout list,
+                                        RecoveryItem item, int index) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+        row.setBackground(background(activity, Workspace.COLOR_FIELD, 12, true));
+        TextView path = text(activity, item.path, 14, Workspace.COLOR_TEXT);
+        path.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(path);
+        if (item.detail != null && !item.detail.isEmpty()) {
+            TextView detail = text(activity, item.detail, 12, Workspace.COLOR_MUTED);
+            detail.setPadding(0, dp(activity, 4), 0, 0);
+            row.addView(detail);
+        }
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        addRecoveryAction(activity, dialog, list, row, actions, item.firstLabel, item.first, true);
+        if (item.second != null)
+            addRecoveryAction(activity, dialog, list, row, actions, item.secondLabel, item.second, false);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
+        actionParams.topMargin = dp(activity, 8);
+        row.addView(actions, actionParams);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(activity, 8);
+        list.addView(row, index, params);
+    }
+
+    private static void addRecoveryAction(Activity activity, Dialog dialog, LinearLayout list,
+                                          LinearLayout row, LinearLayout actions, String label,
+                                          RecoveryAction action, boolean primary) {
+        TextView control = button(activity, label, primary);
+        control.setTextSize(13);
+        control.setMinHeight(dp(activity, 44));
+        control.setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+        if (!primary) params.leftMargin = dp(activity, 8);
+        actions.addView(control, params);
+        control.setOnClickListener(v -> {
+            try {
+                RecoveryItem next = action.run();
+                int index = list.indexOfChild(row);
+                if (index < 0) return;
+                list.removeViewAt(index);
+                if (next != null) addRecoveryItem(activity, dialog, list, next, index);
+                if (list.getChildCount() == 0) dialog.dismiss();
+            } catch (java.io.IOException | RuntimeException error) {
+                android.util.Log.w("CodeLove", "Recovery decision failed", error);
+                CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
+            }
+        });
+    }
+
     // Keep the header and actions visible; only the release notes scroll.
     static Dialog updateOffer(Activity activity, String detail, String notes,
                               Runnable download, Runnable skip) {

@@ -116,9 +116,15 @@ final class EditorRecoveryStore {
         }
     }
 
-    List<String> pendingPaths(String project) throws IOException {
+    boolean hasRecord(int kind, Target target) {
         synchronized (EditorRecoveryStore.class) {
-            LinkedHashSet<String> result = new LinkedHashSet<>();
+            return file(kind, target).isFile();
+        }
+    }
+
+    List<Target> pendingTargets(String project) throws IOException {
+        synchronized (EditorRecoveryStore.class) {
+            LinkedHashMap<String, Target> result = new LinkedHashMap<>();
             File[] files = directory.listFiles();
             if (files == null) return new ArrayList<>();
             Arrays.sort(files);
@@ -134,14 +140,23 @@ final class EditorRecoveryStore {
                 if (kind == 0 || !name.endsWith(".bin")) continue;
                 try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(source)))) {
                     Target target = header(in, kind);
-                    if (project.equals(target.project) && file(kind, target).equals(source))
-                        result.add(target.path);
+                    if (project.equals(target.project) && file(kind, target).equals(source)) {
+                        // A draft may have a newer path than the earlier save journal.
+                        if (kind == DRAFT || !result.containsKey(target.document))
+                            result.put(target.document, target);
+                    }
                 } catch (IOException invalid) {
                     // Keep an unreadable record for possible manual recovery.
                 }
             }
-            return new ArrayList<>(result);
+            return new ArrayList<>(result.values());
         }
+    }
+
+    List<String> pendingPaths(String project) throws IOException {
+        List<String> paths = new ArrayList<>();
+        for (Target target : pendingTargets(project)) paths.add(target.path);
+        return paths;
     }
 
     void queueDraft(Target target, String original, String text, Runnable onFailure) {

@@ -144,6 +144,34 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 file.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1));
     }
 
+    /** Resolve a recovery record by its recorded path AND SAF document identity. */
+    synchronized File resolveRecoveryTarget(EditorRecoveryStore.Target target) throws IOException {
+        if (!recoveryProject().equals(target.project)) throw new IOException("Recovery project mismatch");
+        File folder = syntheticRoot;
+        String[] parts = target.path.split("/", -1);
+        for (int i = 0; i < parts.length; i++) {
+            validateName(parts[i]);
+            Entry found = null;
+            for (Entry entry : list(folder)) {
+                if (parts[i].equals(entry.name)) { found = entry; break; }
+            }
+            boolean last = i == parts.length - 1;
+            if (found == null || found.directory == last)
+                throw new IOException("Recovery document is unavailable");
+            if (last) {
+                if (!target.document.equals(found.documentId))
+                    throw new IOException("Recovery document identity changed");
+                return found.file;
+            }
+            folder = found.file;
+        }
+        throw new IOException("Invalid recovery path");
+    }
+
+    synchronized void inspectInterruptedSave(File file) throws IOException {
+        checkInterruptedSave(file);
+    }
+
     static final class InterruptedSaveException extends IOException {
         final EditorRecoveryStore.Record record;
         final byte[] observed;

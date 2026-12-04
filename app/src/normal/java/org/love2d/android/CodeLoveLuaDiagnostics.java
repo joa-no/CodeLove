@@ -6,6 +6,9 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.LinearLayout;
+import android.view.Gravity;
+import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
 
 import java.nio.charset.StandardCharsets;
@@ -44,7 +47,9 @@ final class CodeLoveLuaDiagnostics {
         thread.setDaemon(true);
         return thread;
     });
-    private final TextView status;
+    private final LinearLayout status;
+    private final TextView statusText;
+    private final WorkspaceIconView statusIcon;
     private final Runnable check = this::launch;
     private DiagnosticRegion region;
     private LuaDiagnostic displayed;
@@ -57,17 +62,25 @@ final class CodeLoveLuaDiagnostics {
     CodeLoveLuaDiagnostics(Activity activity, io.github.rosemoe.sora.widget.CodeEditor editor) {
         this.activity = activity;
         this.editor = editor;
-        status = new TextView(activity);
-        status.setTextSize(12);
-        status.setMaxLines(2);
-        status.setEllipsize(TextUtils.TruncateAt.END);
-        int padding = Math.round(6 * activity.getResources().getDisplayMetrics().density);
-        status.setPadding(padding, padding, padding, padding);
+        status = new LinearLayout(activity);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(10), dp(7), dp(10), dp(7));
+        statusIcon = new WorkspaceIconView(activity, WorkspaceIconView.INFO, Workspace.COLOR_MUTED);
+        statusIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(16), dp(16));
+        iconParams.rightMargin = dp(8);
+        status.addView(statusIcon, iconParams);
+        statusText = new TextView(activity);
+        statusText.setTextSize(12);
+        statusText.setMaxLines(2);
+        statusText.setEllipsize(TextUtils.TruncateAt.END);
+        status.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1f));
+        status.setFocusable(true);
         status.setVisibility(View.GONE);
         status.setOnClickListener(v -> {
             if (displayed != null) {
                 CodeLoveModal.message(activity, activity.getString(R.string.cl_lua_syntax_error),
-                        diagnosticText(displayed), activity.getString(android.R.string.ok));
+                        diagnosticDetail(displayed), activity.getString(android.R.string.ok));
             }
         });
         applyAppearance();
@@ -79,8 +92,14 @@ final class CodeLoveLuaDiagnostics {
     View getStatusView() { return status; }
 
     void applyAppearance() {
-        status.setTextColor(Workspace.isLightTheme() ? 0xFFB3261E : 0xFFFF8C86);
-        status.setBackgroundColor(Workspace.COLOR_FIELD);
+        int color = Workspace.isLightTheme() ? 0xFFB3261E : 0xFFFF8C86;
+        statusText.setTextColor(color);
+        statusIcon.setAppearanceColor(color);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Workspace.COLOR_FIELD);
+        background.setCornerRadius(dp(8));
+        background.setStroke(dp(1), Workspace.COLOR_BORDER);
+        status.setBackground(background);
     }
 
     void setEnabled(boolean value) {
@@ -145,10 +164,42 @@ final class CodeLoveLuaDiagnostics {
         }
     }
 
+    private int dp(float value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private String localizedMessage(String message) {
+        java.util.regex.Matcher expected = java.util.regex.Pattern
+                .compile("^(.+) expected near (.+)$").matcher(message);
+        if (expected.matches())
+            return activity.getString(R.string.cl_lua_expected_near, expected.group(1), expected.group(2));
+        String[] prefixes = {"unexpected symbol near ", "malformed number near ",
+                "unfinished string near ", "unfinished long string near ", "unfinished long comment near "};
+        int[] labels = {R.string.cl_lua_unexpected_near, R.string.cl_lua_malformed_number,
+                R.string.cl_lua_unfinished_string, R.string.cl_lua_unfinished_long_string,
+                R.string.cl_lua_unfinished_long_comment};
+        for (int i = 0; i < prefixes.length; i++)
+            if (message.startsWith(prefixes[i]))
+                return activity.getString(labels[i], message.substring(prefixes[i].length()));
+        return message;
+    }
+
     private String diagnosticText(LuaDiagnostic result) {
+        String message = localizedMessage(result.message);
+        if (result.hintLine > 0)
+            return activity.getString(R.string.cl_lua_possible_line, result.hintLine, message);
         return result.line > 0
-                ? activity.getString(R.string.cl_lua_syntax_line, result.line, result.message)
-                : result.message;
+                ? activity.getString(R.string.cl_lua_syntax_line, result.line, message)
+                : message;
+    }
+
+    private String diagnosticDetail(LuaDiagnostic result) {
+        String detail = diagnosticText(result);
+        if (result.hintLine > 0)
+            detail += "\n" + activity.getString(R.string.cl_lua_detected_line, result.line);
+        if (!localizedMessage(result.message).equals(result.message))
+            detail += "\n\n" + result.message;
+        return detail;
     }
 
     private void apply(LuaDiagnostic result) {
@@ -159,13 +210,13 @@ final class CodeLoveLuaDiagnostics {
                             diagnosticText(result), null, null));
             editor.invalidateDiagnostics();
         }
-        status.setText(diagnosticText(result));
+        statusText.setText(diagnosticText(result));
         status.setVisibility(View.VISIBLE);
     }
 
     private void unavailable() {
         clear();
-        status.setText(R.string.cl_lua_diagnostics_unavailable);
+        statusText.setText(R.string.cl_lua_diagnostics_unavailable);
         status.setVisibility(View.VISIBLE);
     }
 
