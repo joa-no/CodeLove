@@ -30,17 +30,6 @@ python3 tools/test_prepare_game_export.py
 python3 tools/test_offline_apk_fixture.py
 ```
 
-The SDK-free Lua lexer regression check can also be run manually with JDK 17 from the repository root. Use a temporary output directory, then remove it:
-
-```sh
-out="$(mktemp -d)"
-javac -d "$out" app/src/normal/java/org/love2d/android/LuaSyntax.java app/src/testOffline/java/org/love2d/android/LuaSyntaxCancellationCheck.java &&
-    java -cp "$out" org.love2d.android.LuaSyntaxCancellationCheck
-rm -rf "$out"
-```
-
-The check covers unchanged token ranges and cancellation before, during and after lexical analysis. It does not measure Android typing latency. Long individual tokens are still scanned to their boundary before the next cancellation check.
-
 The `offline_apk_fixture.py` script is a developer-only test helper. It repackages the sample game archive in an APK fixture; it does not replace the Android application's production export pipeline, and its output is unsigned and unaligned.
 
 Keep test scripts, dependency inventories, release source packaging and license/relink tools in the repository. Do not add signing keys, credentials or generated APKs to source control. Debug builds use the Android Gradle Plugin's default local debug key; official CI builds use the separate release signing credentials. Release-specific evidence belongs with the exact published release; historical evidence should not be relabelled as a new audit.
