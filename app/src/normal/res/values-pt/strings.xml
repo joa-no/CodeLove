@@ -390,4 +390,13 @@
     <string name="cl_node_disconnect_input">Desconectar entrada %1$s</string>
     <string name="cl_node_disconnect_data_output">Desconectar saída de dados</string>
     <string name="cl_node_disconnect_execution">Desconectar saída de execução</string>
+    <string name="cl_node_category_variables">Variáveis</string>
+    <string name="cl_node_get_number">Ler número</string>
+    <string name="cl_node_set_number">Definir número</string>
+    <string name="cl_node_get_text">Ler texto</string>
+    <string name="cl_node_set_text">Definir texto</string>
+    <string name="cl_node_get_boolean">Ler booleano</string>
+    <string name="cl_node_set_boolean">Definir booleano</string>
+    <string name="cl_node_variable_name">Nome da variável</string>
+    <string name="cl_node_invalid_variable_name">Use de 1 a 64 caracteres: letras sem acento, números ou sublinhados. Comece com letra ou sublinhado.</string>
 </resources>

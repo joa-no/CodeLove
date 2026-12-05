@@ -18,7 +18,7 @@ final class NodeGraphStore {
         List<NodeGraph.Node> nodes = graph.nodes();
         int version = 1;
         for (NodeGraph.Node node : nodes) {
-            if (node.kind.inputCount() > 1) { version = 3; break; }
+            if (node.kind.inputCount() > 1 || node.kind.isVariable()) { version = 3; break; }
             if (node.kind.isValue() || node.dataSource() != null) version = 2;
         }
         StringBuilder out = new StringBuilder(version == 3 ? PORT_HEADER : version == 2 ? DATA_HEADER : HEADER);
@@ -29,7 +29,7 @@ final class NodeGraphStore {
             if (version == 2) out.append(index(nodes, node.dataSource())).append(' ');
             if (version == 3) {
                 out.append(node.kind.inputCount()).append(' ');
-                writeValue(out, node.kind.inputCount() == 0 ? node.text() : "");
+                writeValue(out, node.kind.inputCount() == 0 || node.kind.isVariable() ? node.text() : "");
                 for (int i = 0; i < node.kind.inputCount(); i++) {
                     out.append(index(nodes, node.dataSource(i))).append(' ');
                     writeValue(out, node.inputText(i));
@@ -109,7 +109,7 @@ final class NodeGraphStore {
                 String[] parts = reader.line().split(" ", -1);
                 if (parts.length != (version == 1 ? 5 : 6)) throw new IOException("Invalid node header");
                 NodeGraph.Kind kind = NodeGraph.Kind.valueOf(parts[0]);
-                if ((version == 1 && kind.isValue()) || (version < 3 && kind.inputCount() > 1))
+                if ((version == 1 && kind.isValue()) || (version < 3 && (kind.inputCount() > 1 || kind.isVariable())))
                     throw new IOException("Node incompatible with diagram version");
                 NodeGraph.Node node = graph.add(kind, Float.parseFloat(parts[1]), Float.parseFloat(parts[2]));
                 if (node == null) throw new IOException("Invalid node");
@@ -120,7 +120,7 @@ final class NodeGraphStore {
                 if (version == 3) {
                     if (Integer.parseInt(parts[4]) != kind.inputCount())
                         throw new IOException("Invalid port count");
-                    if (kind.inputCount() > 0) {
+                    if (kind.inputCount() > 0 && !kind.isVariable()) {
                         if (!value.isEmpty()) throw new IOException("Unexpected literal");
                     } else if (kind.parameterType != null ? !graph.setText(node, value) : !value.isEmpty())
                         throw new IOException("Invalid literal parameter");

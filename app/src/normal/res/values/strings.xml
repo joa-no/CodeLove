@@ -390,4 +390,13 @@
     <string name="cl_node_disconnect_input">Disconnect input %1$s</string>
     <string name="cl_node_disconnect_data_output">Disconnect data output</string>
     <string name="cl_node_disconnect_execution">Disconnect execution output</string>
+    <string name="cl_node_category_variables">Variables</string>
+    <string name="cl_node_get_number">Read number</string>
+    <string name="cl_node_set_number">Set number</string>
+    <string name="cl_node_get_text">Read text</string>
+    <string name="cl_node_set_text">Set text</string>
+    <string name="cl_node_get_boolean">Read boolean</string>
+    <string name="cl_node_set_boolean">Set boolean</string>
+    <string name="cl_node_variable_name">Variable name</string>
+    <string name="cl_node_invalid_variable_name">Use 1–64 letters, digits or underscores; begin with a letter or underscore.</string>
 </resources>

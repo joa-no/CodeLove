@@ -162,6 +162,58 @@ public final class NodeGraphCheck {
         }
         require(bounded.connect(entry, printResult) && bounded.connectData(previous, printResult), "Large DAG");
         require(bounded.preview().code.length() < 20000, "Bounded Lua output for repeated dependencies");
+        NodeGraph variables = new NodeGraph();
+        NodeGraph.Node init = variables.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node updateEvent = variables.add(NodeGraph.Kind.UPDATE, 0, 0);
+        NodeGraph.Node initialize = variables.add(NodeGraph.Kind.SET_NUMBER, 0, 0);
+        NodeGraph.Node getScore = variables.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        NodeGraph.Node increment = variables.add(NodeGraph.Kind.ADD, 0, 0);
+        NodeGraph.Node before = variables.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node assign = variables.add(NodeGraph.Kind.SET_NUMBER, 0, 0);
+        NodeGraph.Node after = variables.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(variables.setText(initialize, "score") && variables.setText(getScore, "score")
+                && variables.setText(assign, "score"), "Named variable references");
+        require(!variables.setText(getScore, "") && !variables.setText(getScore, "x; print(2)")
+                && !variables.setText(getScore, "a".repeat(65)), "Reject invalid names");
+        require(variables.setInputText(initialize, 0, "10")
+                && variables.setInputText(increment, 1, "1"), "Numeric defaults");
+        require(variables.connect(init, initialize) && variables.connect(updateEvent, before)
+                && variables.connect(before, assign) && variables.connect(assign, after), "Variable execution");
+        require(variables.connectData(getScore, increment, 0)
+                && variables.connectData(increment, before)
+                && variables.connectData(increment, assign)
+                && variables.connectData(increment, after), "Read and update dependencies");
+        require(!variables.connectData(variables.add(NodeGraph.Kind.GET_TEXT, 0, 0), assign),
+                "Typed assignments");
+        String variableCode = variables.preview().code;
+        require(variables.preview().isRunnable(), "Runnable variable graph");
+        require(variableCode.equals("local _cl_variables = {}\n\nfunction love.load()\n"
+                + "    _cl_variables[\"number:score\"] = 10\nend\n\nfunction love.update(dt)\n"
+                + "    local _cl_values = {}\n"
+                + "    _cl_values[5] = ((_cl_variables[\"number:score\"] or 0)) + (1)\n"
+                + "    print(_cl_values[5])\n    _cl_variables[\"number:score\"] = _cl_values[5]\n"
+                + "    _cl_values[5] = ((_cl_variables[\"number:score\"] or 0)) + (1)\n"
+                + "    print(_cl_values[5])\nend\n"), "Refresh dependent math after assignment: " + variableCode);
+        NodeGraph typed = new NodeGraph();
+        NodeGraph.Node eventRoot = typed.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node setText = typed.add(NodeGraph.Kind.SET_TEXT, 0, 0);
+        NodeGraph.Node setBool = typed.add(NodeGraph.Kind.SET_BOOLEAN, 0, 0);
+        NodeGraph.Node readText = typed.add(NodeGraph.Kind.GET_TEXT, 0, 0);
+        NodeGraph.Node readBool = typed.add(NodeGraph.Kind.GET_BOOLEAN, 0, 0);
+        NodeGraph.Node printText = typed.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node printBool = typed.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(typed.setInputText(setText, 0, "a\"b") && typed.setInputText(setBool, 0, "true")
+                && !typed.setInputText(setBool, 0, "yes"), "Typed assignments");
+        require(typed.connect(eventRoot, setText) && typed.connect(setText, setBool)
+                && typed.connect(setBool, printText) && typed.connect(printText, printBool), "Execution");
+        require(typed.connectData(readText, printText) && typed.connectData(readBool, printBool), "Reads");
+        require(typed.preview().code.contains("_cl_variables[\"text:value\"] = \"a\\\"b\"")
+                && typed.preview().code.contains("_cl_variables[\"boolean:value\"] = true")
+                && typed.preview().code.contains("(_cl_variables[\"boolean:value\"] or false)")
+                && typed.preview().code.contains("(_cl_variables[\"text:value\"] or \"\")"), "Typed namespaces");
+        NodeGraph noEvent = new NodeGraph();
+        noEvent.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        require(noEvent.preview().code.isEmpty() && !noEvent.preview().isRunnable(), "No event remains non-runnable");
         System.out.println("Node graph and Lua preview checks passed");
     }
 }

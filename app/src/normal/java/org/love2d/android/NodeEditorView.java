@@ -317,6 +317,8 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private int categoryColor(NodeGraph.Category category) {
+        if (category == NodeGraph.Category.VARIABLES)
+            return Workspace.isLightTheme() ? 0xFF236F88 : 0xFF83C8DF;
         if (category == NodeGraph.Category.MATH)
             return Workspace.isLightTheme() ? 0xFF91621B : 0xFFE1BD77;
         return category == NodeGraph.Category.VALUES ? dataColor()
@@ -328,6 +330,12 @@ final class NodeEditorView extends FrameLayout {
             case TEXT: return activity.getString(R.string.cl_node_value_text);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
             case BOOLEAN: return activity.getString(R.string.cl_node_value_boolean);
+            case GET_NUMBER: return activity.getString(R.string.cl_node_get_number);
+            case SET_NUMBER: return activity.getString(R.string.cl_node_set_number);
+            case GET_TEXT: return activity.getString(R.string.cl_node_get_text);
+            case SET_TEXT: return activity.getString(R.string.cl_node_set_text);
+            case GET_BOOLEAN: return activity.getString(R.string.cl_node_get_boolean);
+            case SET_BOOLEAN: return activity.getString(R.string.cl_node_set_boolean);
             case ADD: return activity.getString(R.string.cl_node_math_add);
             case SUBTRACT: return activity.getString(R.string.cl_node_math_subtract);
             case MULTIPLY: return activity.getString(R.string.cl_node_math_multiply);
@@ -350,6 +358,7 @@ final class NodeEditorView extends FrameLayout {
         switch (category) {
             case EVENTS: return R.string.cl_node_events;
             case VALUES: return R.string.cl_node_category_values;
+            case VARIABLES: return R.string.cl_node_category_variables;
             case MATH: return R.string.cl_node_category_math;
             case DEBUG: return R.string.cl_node_category_debug;
             default: throw new IllegalArgumentException("Unknown node category");
@@ -646,9 +655,13 @@ final class NodeEditorView extends FrameLayout {
         if (!canOpenNodeDialog() || selected == null) return;
         final NodeGraph current = graph;
         final NodeGraph.Node node = selected;
-        if (node.kind.inputCount() > 1) {
+        if (node.kind.inputCount() > 1 || (node.kind.isVariable() && node.kind.inputCount() > 0)) {
             List<String> labels = new java.util.ArrayList<>();
             List<Runnable> actions = new java.util.ArrayList<>();
+            if (node.kind.isVariable()) {
+                labels.add(activity.getString(R.string.cl_node_variable_name) + ": " + node.text());
+                actions.add(() -> editParameter(current, node, -1));
+            }
             for (int i = 0; i < node.kind.inputCount(); i++) {
                 final int port = i;
                 labels.add(inputLabel(node, i) + ": " + node.inputText(i));
@@ -664,6 +677,8 @@ final class NodeEditorView extends FrameLayout {
         NodeGraph.ValueType type = port < 0 ? node.kind.parameterType : node.kind.inputAt(port).type;
         String initial = port < 0 ? node.text() : node.inputText(port);
         String title = activity.getString(R.string.cl_node_parameters) + " — " + nodeTitle(node.kind);
+        boolean variableName = port < 0 && node.kind.isVariable();
+        if (variableName) title += " / " + activity.getString(R.string.cl_node_variable_name);
         if (port >= 0) {
             title += " / " + inputLabel(node, port);
             if (node.dataSource(port) != null)
@@ -676,9 +691,10 @@ final class NodeEditorView extends FrameLayout {
             return;
         }
         ui.askNodeParameter(title, initial, activity.getString(R.string.cl_node_apply_parameter),
-                NodeGraph.MAX_TEXT_LENGTH,
+                variableName ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_TEXT_LENGTH,
                 value -> graph == current && setParameter(current, node, port, value)
-                        ? null : activity.getString(type == NodeGraph.ValueType.NUMBER
+                        ? null : activity.getString(variableName ? R.string.cl_node_invalid_variable_name
+                                : type == NodeGraph.ValueType.NUMBER
                                 ? R.string.cl_node_invalid_number : R.string.cl_node_invalid_parameter),
                 value -> refreshContent());
     }
@@ -958,7 +974,7 @@ final class NodeEditorView extends FrameLayout {
             paint.setColor(Workspace.COLOR_MUTED);
             paint.setTextSize(10.5f);
             if (n.kind.inputCount() == 0 || n.kind.input) {
-                String detail = n.kind.isValue() ? n.text()
+                String detail = n.kind.isValue() || n.kind.isVariable() ? n.text()
                         : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
                 c.save();
                 c.clipRect(x + 10, y + 28, x + W - 10, y + 58);
@@ -968,7 +984,8 @@ final class NodeEditorView extends FrameLayout {
             }
             for (int i = 0; i < n.kind.inputCount(); i++) {
                 NodeGraph.Node source = n.dataSource(i);
-                String value = source == null ? n.inputText(i) : nodeTitle(source.kind);
+                String value = source == null ? n.inputText(i)
+                        : source.kind.isVariable() ? source.text() : nodeTitle(source.kind);
                 String label = inputLabel(n, i) + ": " + value;
                 float rowY = dataY(n, i);
                 paint.setColor(dataColor());

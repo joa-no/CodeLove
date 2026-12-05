@@ -91,6 +91,26 @@ public final class NodeGraphStoreCheck {
         reject("CLNODE3\n1\nADD 0.0 0.0 -1 2 0\n\n0 1\n0\n-1 1\n0\n");
         reject("CLNODE3\n1\nADD 0.0 0.0 -1 2 0\n\n-1 3\nbad\n-1 1\n0\n");
         reject("CLNODE3\n2\nADD 0.0 0.0 -1 2 0\n\n1 1\n0\n-1 1\n0\nADD 0.0 0.0 -1 2 0\n\n0 1\n0\n-1 1\n0\n");
+        NodeGraph vars = new NodeGraph();
+        NodeGraph.Node set = vars.add(NodeGraph.Kind.SET_TEXT, 0, 0);
+        NodeGraph.Node get = vars.add(NodeGraph.Kind.GET_TEXT, 1, 2);
+        NodeGraph.Node val = vars.add(NodeGraph.Kind.TEXT, 2, 3);
+        NodeGraph.Node event = vars.add(NodeGraph.Kind.LOAD, 3, 4);
+        NodeGraph.Node printVar = vars.add(NodeGraph.Kind.PRINT, 4, 5);
+        require(vars.setText(set, "player_name") && vars.setText(get, "player_name")
+                && vars.setInputText(set, 0, "fallback") && vars.setText(val, "João"), "Variable metadata");
+        require(vars.connect(event, set) && vars.connect(set, printVar)
+                && vars.connectData(val, set) && vars.connectData(get, printVar), "Variable connections");
+        String varRaw = NodeGraphStore.encode(vars);
+        require(varRaw.startsWith("CLNODE3\n"), "Existing multi-port version");
+        NodeGraph varRestored = NodeGraphStore.decode(varRaw);
+        require(varRestored.nodes().get(0).text().equals("player_name")
+                && varRestored.nodes().get(0).inputText(0).equals("fallback")
+                && varRestored.nodes().get(0).dataSource(0) == varRestored.nodes().get(2), "Name and input coexist");
+        require(varRestored.preview().code.equals(vars.preview().code)
+                && NodeGraphStore.encode(varRestored).equals(varRaw) && !varRestored.isDirty(), "Variable round trip");
+        reject("CLNODE3\n1\nGET_NUMBER 0.0 0.0 -1 0 0\n\n");
+        reject("CLNODE2\n1\nGET_NUMBER 0.0 0.0 -1 -1 5\nvalue\n");
         System.out.println("Portable Node graph codec checks passed");
     }
 }

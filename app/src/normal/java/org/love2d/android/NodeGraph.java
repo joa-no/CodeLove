@@ -6,7 +6,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, MATH, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -38,6 +38,12 @@ final class NodeGraph {
         TEXT("string", ValueType.TEXT), NUMBER("number", ValueType.NUMBER),
         BOOLEAN("boolean", ValueType.BOOLEAN),
 
+        GET_NUMBER("get_number", ValueType.NUMBER, false),
+        SET_NUMBER("set_number", ValueType.NUMBER, true),
+        GET_TEXT("get_text", ValueType.TEXT, false),
+        SET_TEXT("set_text", ValueType.TEXT, true),
+        GET_BOOLEAN("get_boolean", ValueType.BOOLEAN, false),
+        SET_BOOLEAN("set_boolean", ValueType.BOOLEAN, true),
         ADD("add", "+", "0"), SUBTRACT("subtract", "-", "0"),
         MULTIPLY("multiply", "*", "0"), DIVIDE("divide", "/", "1"),
         MODULO("modulo", "%", "1"), POWER("power", "^", "1"),
@@ -56,6 +62,12 @@ final class NodeGraph {
         }
         Kind(String title, ValueType type) {
             this(title, null, Category.VALUES, type, type, null);
+        }
+        Kind(String title, ValueType variableType, boolean write) {
+            this(title, null, Category.VARIABLES, ValueType.TEXT,
+                    write ? null : variableType, null,
+                    write ? new Input[]{new Input("value", variableType, defaultValue(variableType))}
+                            : new Input[0]);
         }
         Kind(String title, String operator, String rightDefault) {
             this(title, null, Category.MATH, null, ValueType.NUMBER, operator,
@@ -76,6 +88,8 @@ final class NodeGraph {
         int inputCount() { return inputs.length; }
         Input inputAt(int index) { return inputs[index]; }
 
+        boolean isVariable() { return category == Category.VARIABLES; }
+        ValueType variableType() { return input ? inputAt(0).type : dataOutputType; }
         boolean isEvent() { return callbackParameters != null; }
         boolean isValue() { return dataOutputType != null; }
         boolean hasExecutionOutput() { return isEvent() || input; }
@@ -98,10 +112,13 @@ final class NodeGraph {
             sources = new Node[kind.inputCount()];
             fallbacks = new String[kind.inputCount()];
             for (int i = 0; i < fallbacks.length; i++) fallbacks[i] = kind.inputAt(i).fallback;
-            text = kind.parameterType == ValueType.NUMBER ? "0"
-                    : kind.parameterType == ValueType.BOOLEAN ? "false" : "";
+            text = kind.isVariable() ? "value" : defaultValue(kind.parameterType);
         }
     }
+    private static String defaultValue(ValueType type) {
+        return type == ValueType.NUMBER ? "0" : type == ValueType.BOOLEAN ? "false" : "";
+    }
+
     private final ArrayList<Node> nodes = new ArrayList<>();
     private final List<Node> readOnly = Collections.unmodifiableList(nodes);
     List<Node> nodes() { return readOnly; }
@@ -193,6 +210,9 @@ final class NodeGraph {
     }
 
     static final int MAX_TEXT_LENGTH = 1024;
+    static final int MAX_VARIABLE_NAME_LENGTH = 64;
+    private static final java.util.regex.Pattern VARIABLE_NAME =
+            java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
     private static final java.util.regex.Pattern NUMBER_LITERAL = java.util.regex.Pattern.compile(
             "-?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
 
@@ -209,6 +229,7 @@ final class NodeGraph {
         if (!nodes.contains(node)) return false;
         String valid = validatedText(node.kind.parameterType, value);
         if (valid == null) return false;
+        if (node.kind.isVariable() && !VARIABLE_NAME.matcher(valid).matches()) return false;
         if (!node.text.equals(valid)) {
             node.text = valid;
             dirty = true;
@@ -261,18 +282,29 @@ final class NodeGraph {
     Preview preview() {
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
-        for (Node node : nodes) if (node.kind.input) disconnected++;
+        boolean variables = false;
+        for (Node node : nodes) {
+            if (node.kind.input) disconnected++;
+            if (node.kind.isVariable()) variables = true;
+        }
         for (Kind kind : Kind.values()) {
             if (!kind.isEvent()) continue;
             for (Node node : nodes) {
                 if (node.kind != kind) continue;
+                if (code.length() == 0 && variables) code.append("local _cl_variables = {}\n");
                 if (code.length() > 0) code.append('\n');
                 code.append("function ").append(kind.title)
                         .append('(').append(kind.callbackParameters).append(")\n");
                 DataExpressions expressions = new DataExpressions(code);
                 for (Node action = node.next; action != null; action = action.next) {
                     String value = expressions.input(action, 0);
-                    code.append("    print(").append(value).append(")\n");
+                    if (action.kind.isVariable()) {
+                        code.append("    ").append(variableAccess(action)).append(" = ").append(value).append('\n');
+                        // A calculation may read a variable changed by this action.
+                        expressions.invalidate();
+                    } else {
+                        code.append("    print(").append(value).append(")\n");
+                    }
                     disconnected--;
                 }
                 code.append("end\n");
@@ -282,7 +314,13 @@ final class NodeGraph {
     }
 
 
-    // Emit each reachable calculation once per callback in dependency order.
+    private static String variableAccess(Node node) {
+        // Separate type namespaces; names are data, never raw Lua identifiers.
+        String key = node.kind.variableType().name().toLowerCase(java.util.Locale.ROOT) + ":" + node.text;
+        return "_cl_variables[" + quoteLua(key) + "]";
+    }
+
+    // Emit reachable calculations in dependency order, reusing them until a variable write.
     // A single local table avoids exponential expression expansion and Lua's local limit.
     private final class DataExpressions {
         final StringBuilder code;
@@ -296,7 +334,13 @@ final class NodeGraph {
             return literalLua(node.kind.inputAt(port).type, node.inputText(port));
         }
 
+        void invalidate() { java.util.Arrays.fill(emitted, false); }
+
         String output(Node node) {
+            if (node.kind.isVariable()) {
+                ValueType type = node.kind.variableType();
+                return "(" + variableAccess(node) + " or " + literalLua(type, defaultValue(type)) + ")";
+            }
             if (node.kind.operator == null) return literalLua(node.kind.parameterType, node.text);
             int index = nodes.indexOf(node);
             String name = "_cl_values[" + (index + 1) + "]";
