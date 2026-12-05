@@ -440,6 +440,43 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return new Entry(file, created, id, false, name, mimeFor(name));
     }
 
+    /** A new visual Lua starts with a valid empty companion, never an existing source. */
+    synchronized Entry createNodeFile(File parent, String name) throws IOException {
+        validateName(name);
+        File source = new File(parent, name);
+        if (!isLua(source)) throw new IOException("Node source must be Lua");
+        for (Entry entry : list(parent))
+            if (name.equals(entry.name)) throw new IOException("Source already exists");
+        if (nodeMetadata(source, false, false) != null)
+            throw new IOException("Existing companion at new source path");
+        Entry created = createFile(parent, name);
+        boolean verified = false;
+        for (Entry entry : list(parent))
+            if (name.equals(entry.name) && !entry.directory
+                    && created.documentId.equals(entry.documentId)) verified = true;
+        if (!verified) throw new IOException("Provider changed source name");
+        EditorRecoveryStore.Target target = recoveryTarget(source);
+        if (!"".equals(readText(source, MAX_EDITOR_TEXT_BYTES)))
+            throw new IOException("New Lua is not empty");
+        try {
+            if (nodeMetadata(source, false, false) != null)
+                throw new IOException("Companion appeared during source creation");
+            File metadata = nodeMetadata(source, false, true);
+            if (metadata == null || !"".equals(readText(metadata, MAX_EDITOR_TEXT_BYTES))
+                    || !source.equals(resolveRecoveryTarget(target))
+                    || !"".equals(readText(source, MAX_EDITOR_TEXT_BYTES))
+                    || !writeText(metadata, NodeGraphStore.encode(new NodeGraph())))
+                throw new IOException("Cannot initialize diagram");
+            return created;
+        } catch (IOException | RuntimeException error) {
+            // Leave the actual Lua intact; clear only a verified empty companion.
+            // A pending interrupted save stays recoverable by the existing journal.
+            try { reconcileNodeMetadata(source, target, readText(source, MAX_EDITOR_TEXT_BYTES)); }
+            catch (IOException | RuntimeException cleanup) { error.addSuppressed(cleanup); }
+            throw error;
+        }
+    }
+
     synchronized Entry createDirectory(File parent, String name) throws IOException {
         validateName(name);
         Uri parentUri = requireUri(parent);

@@ -105,6 +105,8 @@ final class CodeEditor {
     private boolean verticalTabsLayout;
     private boolean tabsLayoutInitialized;
     private final TextView emptyHint;
+    private final TextView readOnlyNotice;
+    private boolean textReadOnly;
     private final io.github.rosemoe.sora.widget.CodeEditor soraInput;
     private final CodeLoveParameterHints soraParameterHints;
     private final CodeLoveLuaDiagnostics luaDiagnostics;
@@ -126,6 +128,7 @@ final class CodeEditor {
         String original;
         boolean dirty;
         boolean hasNodeDiagram;
+        boolean nodeMetadataUnavailable;
         int selection;
         int scrollY;
         TabState(File file, Storage storage, String text) {
@@ -268,6 +271,14 @@ final class CodeEditor {
         dividerLp.setMargins(0, dp(10), 0, dp(6));
         view.addView(divider, dividerLp);
 
+        readOnlyNotice = new TextView(activity);
+        readOnlyNotice.setTextSize(12);
+        readOnlyNotice.setTextColor(Workspace.COLOR_MUTED);
+        readOnlyNotice.setPadding(dp(6), 0, dp(6), dp(6));
+        readOnlyNotice.setVisibility(View.GONE);
+        view.addView(readOnlyNotice, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         // Sora gerencia a edicao, os numeros de linha, a selecao e a rolagem.
         soraInput = new io.github.rosemoe.sora.widget.CodeEditor(activity);
         // Keep blinking, but move the caret immediately with each edit.
@@ -373,6 +384,7 @@ final class CodeEditor {
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         nodeEditor.applyLanguage();
+        updateReadOnlyNotice();
         nodeExperimental.setText(R.string.cl_node_session);
         if (nodeMode) title.setText(R.string.cl_node_title);
         renderTabStrip();
@@ -392,6 +404,7 @@ final class CodeEditor {
         footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
         emptyTitle.setTextColor(Workspace.COLOR_TEXT);
         emptyHint.setTextColor(Workspace.COLOR_MUTED);
+        readOnlyNotice.setTextColor(Workspace.COLOR_MUTED);
         nodeEditor.applyAppearance();
         applySoraAppearance();
         renderTabStrip();
@@ -447,6 +460,7 @@ final class CodeEditor {
             tab.original = saved.original;
             tab.selection = saved.selection;
             tab.scrollY = saved.scrollY;
+            reconcileCleanNodeMetadata(tab, tab.original);
             openTabs.put(saved.file.getAbsolutePath(), tab);
         }
         TabState active = state.activeFile == null ? null
@@ -480,10 +494,8 @@ final class CodeEditor {
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         emptyState.setVisibility(noFile && !nodeMode ? View.VISIBLE : View.GONE);
-        soraInput.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
         footerDivider.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
         footer.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
-        nodeEditor.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
         if (nodeMode) {
             TabState active = file == null ? null : openTabs.get(file.getAbsolutePath());
             if (active == null || !(active.storage instanceof DirectSafStorage) || active.recoveryTarget == null)
@@ -491,8 +503,32 @@ final class CodeEditor {
             else nodeEditor.setFile(active.file, active.recoveryTarget,
                     (DirectSafStorage) active.storage, active.original);
         }
+        updateEditingAccess();
         if (nodeMode) title.setText(R.string.cl_node_title);
         else title.setText(noFile ? "CodeLove" : file.getName());
+    }
+
+    private void updateReadOnlyNotice() {
+        readOnlyNotice.setText(nodeMode ? R.string.cl_node_traditional_readonly
+                : R.string.cl_node_generated_readonly);
+    }
+
+    /** The same Sora document is used for editing and read-only inspection. */
+    private void updateEditingAccess() {
+        TabState tab = file == null ? null : openTabs.get(file.getAbsolutePath());
+        boolean showDiagram = nodeMode && (tab == null || nodeEditor.showsDiagram());
+        textReadOnly = tab != null && (nodeMode || tab.hasNodeDiagram || tab.nodeMetadataUnavailable);
+        soraInput.setEditable(!textReadOnly);
+        soraInput.setVisibility(tab != null && !showDiagram ? View.VISIBLE : View.GONE);
+        nodeEditor.setVisibility(showDiagram ? View.VISIBLE : View.GONE);
+        readOnlyNotice.setVisibility(tab != null && textReadOnly && !showDiagram ? View.VISIBLE : View.GONE);
+        updateReadOnlyNotice();
+        boolean editableLua = tab != null && highlightLua && !textReadOnly;
+        soraParameterHints.setEnabled(editableLua);
+        soraOutdent.setEnabled(editableLua);
+        soraPairedDeletion.setEnabled(editableLua);
+        soraClosingOvertype.setEnabled(editableLua);
+        luaDiagnostics.setEnabled(editableLua);
     }
 
     void setNodeMode(boolean enabled) {
@@ -507,12 +543,13 @@ final class CodeEditor {
             if (keyboard != null) keyboard.hideSoftInputFromWindow(soraInput.getWindowToken(), 0);
         }
         nodeMode = enabled;
-        if (!enabled) nodeEditor.clearSession();
+        if (!enabled) {
+            nodeEditor.clearSession();
+            reconcileExternalTabs();
+        }
         applyNodeChrome();
         renderTabStrip();
         filesMenuButton.setVisibility(verticalTabsLayout || enabled ? View.VISIBLE : View.GONE);
-        luaDiagnostics.setEnabled(!enabled && file != null && highlightLua);
-        soraParameterHints.setEnabled(!enabled && file != null && highlightLua);
         updateEmptyState();
         if (enabled) nodeEditor.requestFocus();
     }
@@ -558,7 +595,8 @@ final class CodeEditor {
         final File expectedFile = file;
         final DirectSafStorage saf = (DirectSafStorage) storage;
         final TabState tab = openTabs.get(file.getAbsolutePath());
-        if (tab == null || tab.recoveryTarget == null) return;
+        if (tab == null || tab.recoveryTarget == null || previousMetadata == null
+                || nodeEditor.hasSourceConflict()) return;
         final String metadata;
         final String current;
         final NodeGraph.Preview preview = graph.preview();
@@ -572,6 +610,13 @@ final class CodeEditor {
                 throw new IOException("Node source identity changed");
             current = saf.readText(expectedFile, MAX_BYTES);
             if (current == null) throw new IOException("Unreadable Lua source");
+            NodeGraph.SourceBinding binding = nodeEditor.playbackBinding();
+            if (!current.equals(tab.original) || binding == null
+                    || !binding.matchesSource(current) || !binding.matchesMetadata(previousMetadata)) {
+                CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
+                reconcileExternalTabs();
+                return;
+            }
         } catch (DirectSafStorage.InterruptedSaveException error) {
             offerInterruptedSave(expectedFile, saf, error, () -> {});
             return;
@@ -597,7 +642,7 @@ final class CodeEditor {
                         CodeLoveNotice.error(activity, R.string.cl_node_metadata_changed);
                         return;
                     }
-                    sidecar = saf.nodeMetadata(expectedFile, false, true);
+                    sidecar = saf.nodeMetadata(expectedFile, false, false);
                     if (sidecar == null) throw new IOException("Cannot locate project diagram");
                     if (!metadata.equals(latest) && !saf.writeText(sidecar, metadata))
                         throw new IOException("Diagram save failed");
@@ -616,7 +661,7 @@ final class CodeEditor {
                         CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
                         return;
                     }
-                    if (!current.equals(preview.code) && !writeTextNow(preview.code)) {
+                    if (!current.equals(preview.code) && !writeTextNow(preview.code, true)) {
                         CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
                         return;
                     }
@@ -643,28 +688,16 @@ final class CodeEditor {
                 CodeLoveNotice.error(activity, R.string.cl_node_save_failed);
             }
         };
-        String warning = null;
-        boolean sourceConflict = nodeEditor.hasSourceConflict();
-        boolean previouslyGenerated = false;
-        if (previousMetadata != null) {
-            try { previouslyGenerated = NodeGraphStore.decode(previousMetadata).preview().code.equals(current); }
-            catch (IOException invalid) { Log.w(TAG, "Cannot verify previous graph", invalid); }
-        }
-        boolean replacing = !current.equals(preview.code)
-                && (sourceConflict || !current.equals(tab.original)
-                        || (!current.isEmpty() && !previouslyGenerated));
-        if (replacing)
-            warning = activity.getString(R.string.cl_node_replace_source, expectedFile.getName());
         if (preview.disconnectedActions > 0) {
-            String detached = activity.getString(R.string.cl_node_unconnected, preview.disconnectedActions);
-            warning = warning == null ? detached : warning + "\n\n" + detached;
-        }
-        if (warning != null) {
             CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_save),
-                    warning, activity.getString(replacing ? R.string.cl_node_replace_confirm
-                            : R.string.cl_node_save), commit, () -> {});
+                    activity.getString(R.string.cl_node_unconnected, preview.disconnectedActions),
+                    activity.getString(R.string.cl_node_save), commit, () -> {});
         } else commit.run();
     }
+
+    boolean hasActiveNodeDiagram() { return nodeMode && nodeEditor.showsDiagram(); }
+
+    boolean hasOtherUnsavedNodeGraphs() { return nodeEditor.hasOtherDirtyGraphs(); }
 
     NodeGraph.Preview nodePlaybackPreview(EditorRecoveryStore.Target target) {
         return nodeMode ? nodeEditor.playbackPreview(target) : null;
@@ -938,11 +971,6 @@ final class CodeEditor {
         saveFailureNotified = false;
         title.setText(file.getName());
         updateEmptyState();
-        soraParameterHints.setEnabled(highlightLua && !nodeMode);
-        soraOutdent.setEnabled(highlightLua);
-        soraPairedDeletion.setEnabled(highlightLua);
-        soraClosingOvertype.setEnabled(highlightLua);
-        luaDiagnostics.setEnabled(highlightLua && !nodeMode);
         // Preserva a rolagem de cada aba independentemente da posicao do cursor.
         // Adia o reposicionamento ate o Sora concluir o novo layout, inclusive
         // quando o tema reconstroi toda a interface do editor.
@@ -1088,13 +1116,16 @@ final class CodeEditor {
         try {
             boolean exists = ((DirectSafStorage) tab.storage)
                     .reconcileNodeMetadata(tab.file, tab.recoveryTarget, current) != null;
-            boolean changed = tab.hasNodeDiagram != exists;
+            boolean changed = tab.hasNodeDiagram != exists || tab.nodeMetadataUnavailable;
             tab.hasNodeDiagram = exists;
+            tab.nodeMetadataUnavailable = false;
             return changed;
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot reconcile Node metadata", error);
+            boolean changed = !tab.nodeMetadataUnavailable;
+            tab.nodeMetadataUnavailable = true;
             CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
-            return false;
+            return changed;
         }
     }
 
@@ -1191,7 +1222,7 @@ final class CodeEditor {
                         tab.original = current;
                         changed = true;
                     }
-                    if (tab.hasNodeDiagram && !graphIsDirty(tab)
+                    if (!graphIsDirty(tab) && (tab.hasNodeDiagram || tab.nodeMetadataUnavailable)
                             && reconcileCleanNodeMetadata(tab, current)) indicatorsChanged = true;
                 }
             } catch (IOException | RuntimeException error) {
@@ -1214,6 +1245,7 @@ final class CodeEditor {
                     && tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua"))
                 nodeEditor.reconcileFile(tab.file, tab.recoveryTarget, (DirectSafStorage) tab.storage, tab.original);
         }
+        updateEditingAccess();
         if (conflict) {
             ui.message(activity.getString(R.string.cl_file_changed_title),
                 activity.getString(R.string.cl_file_changed_message), null,
@@ -1230,7 +1262,25 @@ final class CodeEditor {
             return false;
         }
         if (target.dirty) {
-            notifyUnsavedChanges();
+            // A recovered or externally superseded text draft can be inspected/copied,
+            // but must never bypass the visual file's ownership lock.
+            if (target.hasNodeDiagram || target.nodeMetadataUnavailable || nodeMode) {
+                CodeLoveModal.confirm(activity, activity.getString(R.string.cl_recovery_title),
+                        activity.getString(R.string.cl_node_discard_text_draft),
+                        activity.getString(R.string.cl_recovery_discard_draft), () -> {
+                            if (openTabs.get(key) != target || !target.dirty) return;
+                            try {
+                                if (target.recoveryTarget != null) recovery.clearDraft(target.recoveryTarget);
+                                target.dirty = false;
+                                target.text = target.original;
+                                if (file != null && key.equals(file.getAbsolutePath())) showTab(target);
+                                closeTab(key);
+                            } catch (IOException error) {
+                                Log.w(TAG, "Cannot discard read-only draft", error);
+                                notifyRecoveryFailure();
+                            }
+                        }, () -> {});
+            } else notifyUnsavedChanges();
             return false;
         }
         boolean activeRemoved = file != null && file.getAbsolutePath().equals(key);
@@ -1332,6 +1382,10 @@ final class CodeEditor {
         if (file == null || !dirty) {
             return true;
         }
+        if (textReadOnly || !canWriteTraditionalSource()) {
+            CodeLoveNotice.show(activity, R.string.cl_node_generated_readonly);
+            return false;
+        }
 
         if (EditorTextCodec.isNonTextFilename(file.getName())) {
             CodeLoveNotice.show(activity, R.string.cl_file_not_text_editable);
@@ -1389,8 +1443,31 @@ final class CodeEditor {
         return writeTextNow(text);
     }
 
+    /** Recheck ownership on every textual save, including delayed confirmations. */
+    private boolean canWriteTraditionalSource() {
+        if (!(storage instanceof DirectSafStorage) || file == null || !highlightLua) return true;
+        try {
+            DirectSafStorage saf = (DirectSafStorage) storage;
+            String raw = saf.readNodeMetadata(file);
+            if (raw == null) return true;
+            String current = saf.readText(file, MAX_BYTES);
+            return current != null && NodeGraphStore.obsoleteForSource(raw, current);
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot verify textual ownership", error);
+            return false;
+        }
+    }
+
     private boolean writeTextNow(String text) {
-        if (file == null) return false;
+        return writeTextNow(text, false);
+    }
+
+    private boolean writeTextNow(String text, boolean fromNode) {
+        if (file == null || (fromNode && !nodeMode)) return false;
+        if (!fromNode && (nodeMode || textReadOnly || !canWriteTraditionalSource())) {
+            CodeLoveNotice.show(activity, R.string.cl_node_generated_readonly);
+            return false;
+        }
         if (EditorTextCodec.isNonTextFilename(file.getName())) {
             CodeLoveNotice.show(activity, R.string.cl_file_not_text_editable);
             return false;
@@ -1468,7 +1545,7 @@ final class CodeEditor {
             }
         }
         // Node Save writes two documents in order; do not reconcile between those writes.
-        if (!nodeMode && tab != null && reconcileCleanNodeMetadata(tab, text))
+        if (!fromNode && tab != null && reconcileCleanNodeMetadata(tab, text))
             listener.onNodeMetadataChanged();
         renderTabStrip();
         listener.onSaved(file);

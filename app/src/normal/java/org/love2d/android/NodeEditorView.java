@@ -199,9 +199,15 @@ final class NodeEditorView extends FrameLayout {
 
     private void loadCleanDiagram(String current) throws java.io.IOException {
         String raw = graphStorage.reconcileNodeMetadata(file, graphStorage.recoveryTarget(file), current);
-        graph = raw == null ? new NodeGraph() : NodeGraphStore.decode(raw);
-        graphs.put(graphKey, graph);
-        bindings.put(graphKey, new NodeGraph.SourceBinding(raw == null ? current : graph.preview().code, raw));
+        // Only a persisted companion grants visual editing ownership.
+        graph = raw == null ? null : NodeGraphStore.decode(raw);
+        if (graph == null) {
+            graphs.remove(graphKey);
+            bindings.remove(graphKey);
+        } else {
+            graphs.put(graphKey, graph);
+            bindings.put(graphKey, new NodeGraph.SourceBinding(graph.preview().code, raw));
+        }
         selected = pending = null;
         loadFailed = false;
         metadataConflict = false;
@@ -211,13 +217,6 @@ final class NodeEditorView extends FrameLayout {
     private void observeSource(String current) {
         observedSource = current;
         NodeGraph.SourceBinding binding = bindings.get(graphKey);
-        // An untouched, empty diagram without metadata can follow the current Lua.
-        if (graph != null && binding != null && binding.metadata == null && !graph.isDirty()
-                && current != null) {
-            binding = new NodeGraph.SourceBinding(current, null);
-            bindings.put(graphKey, binding);
-        }
-
         if (graph != null && !graph.isDirty() && binding != null && binding.metadata != null
                 && current != null && !binding.matchesSource(current)) {
             try {
@@ -278,16 +277,26 @@ final class NodeEditorView extends FrameLayout {
 
     boolean hasSourceConflict() { return sourceConflict || metadataConflict; }
 
+    boolean showsDiagram() { return graph != null || loadFailed; }
+
+    boolean hasOtherDirtyGraphs() {
+        for (NodeGraph value : graphs.values())
+            if (value != graph && value.isDirty()) return true;
+        return false;
+    }
+
     NodeGraph.SourceBinding playbackBinding() {
         return graph == null || hasSourceConflict() ? null : bindings.get(graphKey);
     }
 
     void metadataWritten(NodeGraph expected, String metadata) {
         if (isCurrentGraph(expected)) {
-            NodeGraph.SourceBinding binding = new NodeGraph.SourceBinding(expected.preview().code, metadata);
+            // Keep the last verified source until the second write succeeds.
+            // A retry may update the same Lua, but never a new external version.
+            NodeGraph.SourceBinding previous = bindings.get(graphKey);
+            NodeGraph.SourceBinding binding = new NodeGraph.SourceBinding(
+                    previous == null ? null : previous.source, metadata);
             bindings.put(graphKey, binding);
-            // Do not show a divergence notice in the middle of a normal two-document save.
-            // If the Lua write fails, the pending state and the new baseline remain visible.
             sourceConflict = !binding.matchesSource(observedSource);
             refreshContent();
         }
@@ -297,6 +306,9 @@ final class NodeEditorView extends FrameLayout {
         if (isCurrentGraph(expected)) {
             graph.markSaved();
             observedSource = expected.preview().code;
+            NodeGraph.SourceBinding previous = bindings.get(graphKey);
+            if (previous != null)
+                bindings.put(graphKey, new NodeGraph.SourceBinding(observedSource, previous.metadata));
             sourceConflict = metadataConflict = false;
             refreshContent();
         }
@@ -339,8 +351,8 @@ final class NodeEditorView extends FrameLayout {
 
     private void saveGraph() {
         if (graph == null || graphKey == null || !graph.isDirty()) return;
-        if (metadataConflict) {
-            CodeLoveNotice.show(activity, R.string.cl_node_metadata_changed);
+        if (hasSourceConflict()) {
+            CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
             return;
         }
         NodeGraph.SourceBinding binding = bindings.get(graphKey);
@@ -350,7 +362,7 @@ final class NodeEditorView extends FrameLayout {
     private void updateSaveState() {
         boolean dirty = graph != null && graph.isDirty();
         boolean conflict = hasSourceConflict();
-        boolean canSave = landscapeAvailable && dirty && !metadataConflict;
+        boolean canSave = landscapeAvailable && dirty && !conflict;
         save.setEnabled(canSave);
         save.setAlpha(save.isEnabled() ? 1f : 0.45f);
         saveIcon.setAppearanceColor(canSave ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);

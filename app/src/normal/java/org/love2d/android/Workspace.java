@@ -1977,11 +1977,15 @@ public final class Workspace {
         if (disposed || nodeMode == enabled || editor == null
                 || activity.isFinishing() || activity.isDestroyed()) return;
         if ((enabled || nodeMode) && (playing || preparingPlayback || importingLove)) return;
-        if (enabled && !warningAccepted && !prefs.getBoolean("node_warning_dismissed", false)) {
+        if (enabled && editor.hasUnsavedTabs()) {
+            CodeLoveNotice.show(activity, R.string.cl_save_before_switch);
+            return;
+        }
+        if (enabled && !warningAccepted && !prefs.getBoolean("node_warning_ownership_dismissed", false)) {
             CodeLoveModal.nodeWarning(activity, remember -> {
                 if (disposed || nodeMode || playing || preparingPlayback || importingLove
                         || activity.isFinishing() || activity.isDestroyed()) return;
-                if (remember) prefs.edit().putBoolean("node_warning_dismissed", true).apply();
+                if (remember) prefs.edit().putBoolean("node_warning_ownership_dismissed", true).apply();
                 setNodeMode(true, true);
             });
             return;
@@ -3144,13 +3148,19 @@ public final class Workspace {
                 File file;
                 if (activeSafStorage != null && activeSafStorage.contains(folder)) {
                     try {
-                        file = activeSafStorage.createFile(folder, name).file;
+                        file = (nodeMode && name.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")
+                                ? activeSafStorage.createNodeFile(folder, name)
+                                : activeSafStorage.createFile(folder, name)).file;
                     } catch (IOException e) {
                         Log.w(TAG, "File operation failed", e);
             CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
                         return;
                     }
                 } else {
+                    if (nodeMode && name.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) {
+                        CodeLoveNotice.show(activity, R.string.cl_node_saf_required);
+                        return;
+                    }
                     file = FileOps.createFile(folder, name);
                 }
                 if (file == null) {
@@ -3539,21 +3549,24 @@ public final class Workspace {
             return;
         }
         if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
+        final boolean requestedNodeMode = nodeMode;
         final EditorRecoveryStore.Target previewTarget;
         final String previewLua;
         final NodeGraph.SourceBinding previewBinding;
-        if (nodeMode) {
-            if (editor == null) return;
-            editor.reconcileExternalTabs();
-            if (editor.nodeSourceConflict()) {
-                CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
-                return;
-            }
-            if (activeSafStorage == null || editor == null || editor.getFile() == null
-                    || !sameFile(editor.getFile(), new File(activeProject, "main.lua"))) {
-                toast(activity.getString(R.string.cl_node_run_main));
-                return;
-            }
+        if (nodeMode && editor != null) editor.reconcileExternalTabs();
+        final boolean previewMain = nodeMode && editor != null && editor.hasActiveNodeDiagram()
+                && activeSafStorage != null && editor.getFile() != null
+                && sameFile(editor.getFile(), new File(activeProject, "main.lua"));
+        if (nodeMode && editor != null && (editor.hasOtherUnsavedNodeGraphs()
+                || (!previewMain && editor.hasUnsavedNodeGraphs()))) {
+            CodeLoveNotice.show(activity, R.string.cl_node_save_before_close);
+            return;
+        }
+        if (nodeMode && editor != null && editor.nodeSourceConflict()) {
+            CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
+            return;
+        }
+        if (previewMain) {
             try {
                 previewTarget = activeSafStorage.recoveryTarget(editor.getFile());
             } catch (IOException e) {
@@ -3596,7 +3609,7 @@ public final class Workspace {
                         if (ready == null || disposed || currentInstance != this
                             || storage != activeSafStorage || activeProject == null
                             || !sameFile(activeProject, selected)
-                            || nodeMode != (previewTarget != null)) return;
+                            || nodeMode != requestedNodeMode) return;
                         openStandalonePlayback(ready);
                     });
                 }

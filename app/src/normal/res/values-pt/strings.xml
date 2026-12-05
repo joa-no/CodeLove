@@ -359,18 +359,17 @@
     <string name="cl_node_save_failed">Não foi possível salvar o diagrama. As alterações continuam pendentes.</string>
     <string name="cl_node_load_failed">Não foi possível abrir o diagrama. Os dados salvos foram preservados.</string>
     <string name="cl_node_save_before_close">Salve o diagrama antes de fechar ou trocar de projeto.</string>
-    <string name="cl_node_discard_warning">As alterações não salvas dos diagramas serão descartadas. Os diagramas já salvos permanecerão intactos.</string>
+    <string name="cl_node_discard_warning">As alterações não salvas dos diagramas serão descartadas. Os diagramas salvos compatíveis permanecem intactos; os incompatíveis serão reconciliados com o Lua atual.</string>
     <string name="cl_node_discard_exit">Descartar e sair</string>
     <string name="cl_node_code_dirty">Salve as alterações do código Lua existente antes de aplicar o código gerado.</string>
     <string name="cl_node_code_too_large">O código gerado excede o limite de tamanho do editor.</string>
-    <string name="cl_node_source_differs">O diagrama salvo e o Lua estão diferentes. Seu Lua foi preservado; revise antes de substituí-lo.</string>
-    <string name="cl_node_replace_source">Substituir o Lua atual de %1$s pelo código gerado por este diagrama? O conteúdo atual será sobrescrito.</string>
+    <string name="cl_node_source_differs">O Lua mudou. Seu código foi preservado. O salvamento do diagrama antigo está bloqueado; descarte as alterações visuais conflitantes para recarregar.</string>
     <string name="cl_node_metadata_changed">O diagrama foi alterado fora do CodeLove. Saia do modo Node e reabra o arquivo antes de salvar.</string>
     <string name="cl_node_partial_save">O diagrama foi gravado, mas o Lua não pôde ser salvo. As alterações continuam pendentes; tente novamente após resolver o erro.</string>
     <string name="cl_node_delete_metadata_failed">O arquivo foi excluído, mas não foi possível remover seu diagrama.</string>
     <string name="cl_node_file_indicator">Diagrama Node salvo</string>
     <string name="cl_node_warning_title">Funcionalidade experimental</string>
-    <string name="cl_node_warning_body">O Node Editor pode apresentar limitações, comportamentos inesperados e incompatibilidades.\n\nNão recomendamos sua utilização como editor principal dos seus projetos.</string>
+    <string name="cl_node_warning_body">O Node Editor pode apresentar limitações, comportamentos inesperados e incompatibilidades. Não recomendamos sua utilização como editor principal.\n\nCada arquivo Lua pertence a um editor. Os arquivos visuais utilizam um diagrama próprio do CodeLove; edite-os somente no modo Node. Alterações externas no Lua gerado podem invalidar e remover seu diagrama, mas o Lua é preservado. Os arquivos Lua tradicionais continuam editáveis no editor tradicional. Ambos podem coexistir no mesmo projeto.</string>
     <string name="cl_node_warning_remember">Não mostrar novamente</string>
     <string name="cl_node_warning_acknowledge">Entendido</string>
     <string name="cl_node_category_debug">Depuração</string>
@@ -404,7 +403,10 @@
     <string name="cl_node_conflict">Diagrama dessincronizado</string>
     <string name="cl_node_conflict_unsaved">Dessincronizado · não salvo</string>
     <string name="cl_node_run_conflict">O Lua ou o diagrama mudou. Resolva a divergência antes de executar no modo Node.</string>
-    <string name="cl_node_replace_confirm">Substituir Lua</string>
     <string name="cl_node_cleanup_failed">Não foi possível atualizar ou remover os metadados obsoletos do Node. Verifique o acesso aos arquivos ou a recuperação pendente.</string>
     <string name="cl_node_no_diagram">Sem diagrama</string>
+    <string name="cl_node_traditional_readonly">Arquivo do editor tradicional · Somente leitura no modo Node.</string>
+    <string name="cl_node_generated_readonly">Arquivo do Node Editor · Somente leitura aqui. Edite o diagrama no modo Node.</string>
+    <string name="cl_node_discard_text_draft">Descartar o rascunho de texto não salvo e fechar este arquivo de somente leitura? O Lua salvo e seu diagrama não serão sobrescritos.</string>
+    <string name="cl_node_saf_required">Crie arquivos Lua do Node dentro de um projeto SAF selecionado.</string>
 </resources>

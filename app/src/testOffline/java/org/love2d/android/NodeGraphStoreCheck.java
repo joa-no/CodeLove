@@ -114,6 +114,17 @@ public final class NodeGraphStoreCheck {
                 && NodeGraphStore.encode(varRestored).equals(varRaw) && !varRestored.isDirty(), "Variable round trip");
         reject("CLNODE3\n1\nGET_NUMBER 0.0 0.0 -1 0 0\n\n");
         reject("CLNODE2\n1\nGET_NUMBER 0.0 0.0 -1 -1 5\nvalue\n");
+        // An empty but valid saved diagram identifies a new visual Lua file.
+        String emptyVisual = NodeGraphStore.encode(new NodeGraph());
+        require(emptyVisual.equals("CLNODE1\n0\n"), "New visual file companion");
+        require(NodeGraphStore.decode(emptyVisual).nodes().isEmpty()
+                && !NodeGraphStore.obsoleteForSource(emptyVisual, ""), "Empty Lua and empty diagram match");
+        require(NodeGraphStore.obsoleteForSource(emptyVisual, "print(1)\n"),
+                "An external edit of a new visual Lua invalidates the empty companion");
+        NodeGraph.SourceBinding initial = new NodeGraph.SourceBinding("", emptyVisual);
+        require(initial.matchesSource("") && initial.matchesMetadata(emptyVisual)
+                && !initial.matchesSource("print(1)\n") && !initial.matchesMetadata(null),
+                "Visual ownership requires both unchanged documents");
         require(!NodeGraphStore.obsoleteForSource(varRaw, vars.preview().code), "Matching graph stays");
         String unrelated = "function love.draw() end\n";
         require(NodeGraphStore.obsoleteForSource(varRaw, unrelated), "Changed Lua invalidates companion");
