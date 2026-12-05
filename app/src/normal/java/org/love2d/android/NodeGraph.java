@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, EXTERNAL, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, EXTERNAL, GRAPHICS, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -24,6 +24,10 @@ final class NodeGraph {
         Input(String name, ValueType type, String fallback) {
             this.name = name; this.type = type; this.fallback = fallback;
         }
+    }
+
+    private static Input numeric(String name, String fallback) {
+        return new Input(name, ValueType.NUMBER, fallback);
     }
 
     enum Kind {
@@ -62,7 +66,22 @@ final class NodeGraph {
         REQUIRE_MODULE("require", null, Category.EXTERNAL, ValueType.TEXT, null, null),
         CALL_FUNCTION("call_function", null, Category.EXTERNAL, ValueType.TEXT, null, null),
         CALL_FUNCTION_ARG("call_function_arg", null, Category.EXTERNAL, ValueType.TEXT, null, null,
-                new Input("argument", ValueType.ANY, ""));
+                new Input("argument", ValueType.ANY, "")),
+
+        GRAPHICS_COLOR("love.graphics.setColor", null, Category.GRAPHICS, null, null, null,
+                numeric("R", "1"), numeric("G", "1"), numeric("B", "1"), numeric("A", "1")),
+        GRAPHICS_BACKGROUND("love.graphics.setBackgroundColor", null, Category.GRAPHICS, null, null, null,
+                numeric("R", "0"), numeric("G", "0"), numeric("B", "0"), numeric("A", "1")),
+        GRAPHICS_RECTANGLE("love.graphics.rectangle", null, Category.GRAPHICS, null, null, null,
+                numeric("X", "100"), numeric("Y", "100"), numeric("width", "80"), numeric("height", "80")),
+        GRAPHICS_CIRCLE("love.graphics.circle", null, Category.GRAPHICS, null, null, null,
+                numeric("X", "100"), numeric("Y", "100"), numeric("radius", "40")),
+        GRAPHICS_LINE("love.graphics.line", null, Category.GRAPHICS, null, null, null,
+                numeric("X1", "0"), numeric("Y1", "0"), numeric("X2", "100"), numeric("Y2", "100")),
+        GRAPHICS_PRINT("love.graphics.print", null, Category.GRAPHICS, null, null, null,
+                new Input("value", ValueType.ANY, "Hello"), numeric("X", "20"), numeric("Y", "20")),
+        GRAPHICS_WIDTH("love.graphics.getWidth", null, Category.GRAPHICS, null, ValueType.NUMBER, null),
+        GRAPHICS_HEIGHT("love.graphics.getHeight", null, Category.GRAPHICS, null, ValueType.NUMBER, null);
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -350,7 +369,24 @@ final class NodeGraph {
                         .append('(').append(kind.callbackParameters).append(")\n");
                 DataExpressions expressions = new DataExpressions(code);
                 for (Node action = node.next; action != null; action = action.next) {
-                    if (action.kind.isExternal()) {
+                    if (action.kind.category == Category.GRAPHICS) {
+                        // Evaluate dependencies before writing the complete statement.
+                        java.util.ArrayList<String> arguments = new java.util.ArrayList<>();
+                        if (action.kind == Kind.GRAPHICS_RECTANGLE || action.kind == Kind.GRAPHICS_CIRCLE)
+                            arguments.add(quoteLua("fill"));
+                        for (int port = 0; port < action.kind.inputCount(); port++) {
+                            String value = expressions.input(action, port);
+                            if (action.kind == Kind.GRAPHICS_PRINT && port == 0)
+                                value = "tostring(" + value + ")";
+                            arguments.add(value);
+                        }
+                        code.append("    ").append(action.kind.title).append('(');
+                        for (int i = 0; i < arguments.size(); i++) {
+                            if (i > 0) code.append(", ");
+                            code.append(arguments.get(i));
+                        }
+                        code.append(")\n");
+                    } else if (action.kind.isExternal()) {
                         if (action.kind == Kind.REQUIRE_MODULE) {
                             code.append("    require(").append(quoteLua(action.text)).append(")\n");
                         } else if (action.kind == Kind.CALL_FUNCTION || action.kind == Kind.CALL_FUNCTION_ARG) {
@@ -419,6 +455,7 @@ final class NodeGraph {
                 return "(" + variableAccess(node) + " or " + literalLua(type, defaultValue(type)) + ")";
             }
             if (node.kind.isExternal()) return externalAccess(node.text);
+            if (node.kind.category == Category.GRAPHICS) return node.kind.title + "()";
             if (node.kind.operator == null) return literalLua(node.kind.parameterType, node.text);
             int index = nodes.indexOf(node);
             String name = "_cl_values[" + (index + 1) + "]";

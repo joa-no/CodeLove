@@ -443,6 +443,8 @@ final class NodeEditorView extends FrameLayout {
             return Workspace.isLightTheme() ? 0xFF91621B : 0xFFE1BD77;
         if (category == NodeGraph.Category.EXTERNAL)
             return Workspace.isLightTheme() ? 0xFF3167A2 : 0xFF8CB8EF;
+        if (category == NodeGraph.Category.GRAPHICS)
+            return Workspace.isLightTheme() ? 0xFF9A446B : 0xFFEAA5C5;
         return category == NodeGraph.Category.VALUES ? dataColor()
                 : categoryColor(category != NodeGraph.Category.EVENTS);
     }
@@ -473,6 +475,14 @@ final class NodeEditorView extends FrameLayout {
             case REQUIRE_MODULE: return activity.getString(R.string.cl_node_require_module);
             case CALL_FUNCTION: return activity.getString(R.string.cl_node_call_function);
             case CALL_FUNCTION_ARG: return activity.getString(R.string.cl_node_call_function_arg);
+            case GRAPHICS_COLOR: return activity.getString(R.string.cl_node_graphics_color);
+            case GRAPHICS_BACKGROUND: return activity.getString(R.string.cl_node_graphics_background);
+            case GRAPHICS_RECTANGLE: return activity.getString(R.string.cl_node_graphics_rectangle);
+            case GRAPHICS_CIRCLE: return activity.getString(R.string.cl_node_graphics_circle);
+            case GRAPHICS_LINE: return activity.getString(R.string.cl_node_graphics_line);
+            case GRAPHICS_PRINT: return activity.getString(R.string.cl_node_graphics_print);
+            case GRAPHICS_WIDTH: return activity.getString(R.string.cl_node_graphics_width);
+            case GRAPHICS_HEIGHT: return activity.getString(R.string.cl_node_graphics_height);
             default: return kind.title;
         }
     }
@@ -493,6 +503,7 @@ final class NodeEditorView extends FrameLayout {
             case MATH: return R.string.cl_node_category_math;
             case DEBUG: return R.string.cl_node_category_debug;
             case EXTERNAL: return R.string.cl_node_category_external;
+            case GRAPHICS: return R.string.cl_node_category_graphics;
             default: throw new IllegalArgumentException("Unknown node category");
         }
     }
@@ -719,8 +730,14 @@ final class NodeEditorView extends FrameLayout {
 
     private String inputLabel(NodeGraph.Node node, int port) {
         String name = node.kind.inputAt(port).name;
-        return "value".equals(name) ? activity.getString(R.string.cl_node_value_input)
-                : "argument".equals(name) ? activity.getString(R.string.cl_node_external_argument) : name;
+        switch (name) {
+            case "value": return activity.getString(R.string.cl_node_value_input);
+            case "argument": return activity.getString(R.string.cl_node_external_argument);
+            case "width": return activity.getString(R.string.cl_node_graphics_width_input);
+            case "height": return activity.getString(R.string.cl_node_graphics_height_input);
+            case "radius": return activity.getString(R.string.cl_node_graphics_radius_input);
+            default: return name;
+        }
     }
 
     private void showOptions(int heading, List<String> labels, List<Runnable> actions) {
@@ -925,11 +942,13 @@ final class NodeEditorView extends FrameLayout {
 
     private void addNode(NodeGraph.Kind kind) {
         float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
-        float y = grid.worldY(grid.getHeight() * 0.5f) - GridCanvas.H / 2f;
+        float nodeHeight = grid.height(kind);
+        float y = grid.worldY(grid.getHeight() * 0.5f) - nodeHeight / 2f;
         for (int pass = 0; pass < graph.nodes().size(); pass++) {
             boolean overlap = false;
             for (NodeGraph.Node n : graph.nodes()) {
-                if (Math.abs(n.x - x) < GridCanvas.W && Math.abs(n.y - y) < GridCanvas.MAX_H) {
+                if (x < n.x + GridCanvas.W && x + GridCanvas.W > n.x
+                        && y < n.y + grid.height(n.kind) && y + nodeHeight > n.y) {
                     overlap = true; break;
                 }
             }
@@ -985,15 +1004,20 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private final class GridCanvas extends View {
-        static final float W = 132f, H = 60f, MAX_H = 94f, PORT_Y = 43f, DATA_STEP = 33f;
+        static final float W = 132f, H = 60f, PORT_Y = 43f, DATA_STEP = 33f;
 
         private float dataY(NodeGraph.Node node, int port) {
             return PORT_Y + DATA_STEP * (port + (node.kind.input ? 1 : 0));
         }
 
+        private float height(NodeGraph.Kind kind) {
+            int count = kind.inputCount();
+            return count == 0 ? H : Math.max(H,
+                    PORT_Y + DATA_STEP * (count - 1 + (kind.input ? 1 : 0)) + 18f);
+        }
+
         private float height(NodeGraph.Node node) {
-            int count = node.kind.inputCount();
-            return count == 0 ? H : Math.max(H, dataY(node, count - 1) + 18f);
+            return height(node.kind);
         }
 
         private final class InputHit {
@@ -1121,7 +1145,9 @@ final class NodeEditorView extends FrameLayout {
             paint.setColor(Workspace.COLOR_MUTED);
             paint.setTextSize(10.5f);
             if (n.kind.inputCount() == 0 || n.kind.input) {
-                String detail = n.kind.isValue() || n.kind.hasNamedParameter() ? n.text()
+                String detail = n.kind.category == NodeGraph.Category.GRAPHICS && n.kind.isValue()
+                        ? n.kind.title + "()"
+                        : n.kind.isValue() || n.kind.hasNamedParameter() ? n.text()
                         : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
                 c.save();
                 c.clipRect(x + 10, y + 28, x + W - 10, y + 58);

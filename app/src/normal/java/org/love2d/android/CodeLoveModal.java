@@ -81,6 +81,47 @@ final class CodeLoveModal {
         });
     }
 
+    /** Compact offline help available even when no visual file is open. */
+    static void nodeHelp(Activity activity) {
+        if (notReady(activity)) return;
+        LinearLayout panel = body(activity, activity.getString(R.string.cl_node_help_title),
+                activity.getString(R.string.cl_node_help_intro));
+        int[][] sections = {
+                {R.string.cl_node_help_start, R.string.cl_node_help_start_body},
+                {R.string.cl_node_help_connections, R.string.cl_node_help_connections_body},
+                {R.string.cl_node_help_edit, R.string.cl_node_help_edit_body},
+                {R.string.cl_node_help_run, R.string.cl_node_help_run_body},
+                {R.string.cl_node_help_external, R.string.cl_node_help_external_body}
+        };
+        for (int[] section : sections) {
+            TextView heading = text(activity, activity.getString(section[0]), 15, Workspace.COLOR_TEXT);
+            heading.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+            headingParams.topMargin = dp(activity, 14);
+            panel.addView(heading, headingParams);
+            TextView detail = text(activity, activity.getString(section[1]), 14, Workspace.COLOR_MUTED);
+            detail.setLineSpacing(dp(activity, 2), 1f);
+            detail.setPadding(0, dp(activity, 4), 0, 0);
+            panel.addView(detail);
+        }
+        TextView okay = button(activity, activity.getString(R.string.cl_close), true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 46));
+        params.topMargin = dp(activity, 16);
+        panel.addView(okay, params);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
+        scroll.setClipToOutline(true);
+        scroll.addView(panel, new android.widget.ScrollView.LayoutParams(-1, -2));
+        Dialog dialog = show(activity, scroll);
+        okay.setOnClickListener(v -> dialog.dismiss());
+        Window window = dialog.getWindow();
+        if (window != null) {
+            int width = activity.getResources().getDisplayMetrics().widthPixels;
+            window.setLayout(Math.min(width - dp(activity, 32), dp(activity, 600)),
+                    WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
     /** The same caution surface is used for signing and visual-file warnings. */
     static LinearLayout warningPanel(Activity activity, String title, String detail) {
         LinearLayout panel = new LinearLayout(activity);

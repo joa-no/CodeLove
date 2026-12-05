@@ -192,6 +192,52 @@ public final class NodeGraphStoreCheck {
                     && NodeGraphStore.encode(NodeGraphStore.decode(saved)).equals(saved),
                     "Round trip " + kind);
         }
+        NodeGraph graphics = new NodeGraph();
+        NodeGraph.Node draw = graphics.add(NodeGraph.Kind.DRAW, 0, 0);
+        NodeGraph.Node color = graphics.add(NodeGraph.Kind.GRAPHICS_COLOR, 0, 0);
+        NodeGraph.Node rectangle = graphics.add(NodeGraph.Kind.GRAPHICS_RECTANGLE, 0, 0);
+        NodeGraph.Node circle = graphics.add(NodeGraph.Kind.GRAPHICS_CIRCLE, 0, 0);
+        NodeGraph.Node line = graphics.add(NodeGraph.Kind.GRAPHICS_LINE, 0, 0);
+        NodeGraph.Node screenText = graphics.add(NodeGraph.Kind.GRAPHICS_PRINT, 0, 0);
+        NodeGraph.Node width = graphics.add(NodeGraph.Kind.GRAPHICS_WIDTH, 0, 0);
+        NodeGraph.Node height = graphics.add(NodeGraph.Kind.GRAPHICS_HEIGHT, 0, 0);
+        NodeGraph.Node half = graphics.add(NodeGraph.Kind.DIVIDE, 0, 0);
+        NodeGraph.Node graphicsLoad = graphics.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node background = graphics.add(NodeGraph.Kind.GRAPHICS_BACKGROUND, 0, 0);
+        require(graphics.connect(draw, color) && graphics.connect(color, rectangle)
+                && graphics.connect(rectangle, circle) && graphics.connect(circle, line)
+                && graphics.connect(line, screenText) && graphics.connect(graphicsLoad, background),
+                "Graphics execution");
+        require(graphics.setInputText(color, 1, "0.5")
+                && graphics.setInputText(half, 1, "2")
+                && graphics.connectData(width, half, 0)
+                && graphics.connectData(half, rectangle, 0)
+                && graphics.connectData(height, screenText, 0)
+                && !graphics.setInputText(rectangle, 2, "not a number"), "Graphics parameters and data");
+        String graphicsCode = graphics.preview().code;
+        require(graphics.preview().isRunnable()
+                && graphicsCode.contains("love.graphics.setBackgroundColor(0, 0, 0, 1)")
+                && graphicsCode.contains("love.graphics.setColor(1, 0.5, 1, 1)")
+                && graphicsCode.contains("_cl_values[9] = (love.graphics.getWidth()) / (2)")
+                && graphicsCode.contains("love.graphics.rectangle(\"fill\", _cl_values[9], 100, 80, 80)")
+                && graphicsCode.contains("love.graphics.circle(\"fill\", 100, 100, 40)")
+                && graphicsCode.contains("love.graphics.line(0, 0, 100, 100)")
+                && graphicsCode.contains("love.graphics.print(tostring(love.graphics.getHeight()), 20, 20)"),
+                "Graphics Lua generation");
+        String graphicsRaw = NodeGraphStore.encode(graphics);
+        NodeGraph restoredGraphics = NodeGraphStore.decode(graphicsRaw);
+        require(graphicsRaw.startsWith("CLNODE3\n")
+                && graphicsCode.equals(restoredGraphics.preview().code)
+                && graphicsRaw.equals(NodeGraphStore.encode(restoredGraphics))
+                && !restoredGraphics.isDirty(), "Graphics graph round trip");
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+            if (kind.category != NodeGraph.Category.GRAPHICS) continue;
+            NodeGraph sample = new NodeGraph();
+            require(sample.add(kind, 1, 2) != null, "Add graphics kind");
+            String savedGraphics = NodeGraphStore.encode(sample);
+            require(savedGraphics.equals(NodeGraphStore.encode(NodeGraphStore.decode(savedGraphics))),
+                    "Graphics kind round trip " + kind);
+        }
         System.out.println("Portable Node graph codec checks passed");
     }
 }

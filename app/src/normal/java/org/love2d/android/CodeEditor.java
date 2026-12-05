@@ -93,6 +93,8 @@ final class CodeEditor {
     private final LinearLayout header;
     private final TextView title;
     private final TextView nodeExperimental;
+    private final android.widget.FrameLayout nodeHelp;
+    private final WorkspaceIconView nodeHelpIcon;
     private final LinearLayout emptyState;
     private final View footerDivider;
     private final View headerDivider;
@@ -227,6 +229,17 @@ final class CodeEditor {
         nodeExperimental.setVisibility(View.GONE);
         header.addView(nodeExperimental, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        nodeHelp = new android.widget.FrameLayout(activity);
+        nodeHelpIcon = new WorkspaceIconView(activity, WorkspaceIconView.INFO, Workspace.COLOR_TEXT);
+        nodeHelpIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        nodeHelp.addView(nodeHelpIcon, new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        nodeHelp.setBackground(box(Workspace.COLOR_FIELD, 10, false));
+        nodeHelp.setContentDescription(activity.getString(R.string.cl_node_help_title));
+        nodeHelp.setFocusable(true);
+        nodeHelp.setVisibility(View.GONE);
+        nodeHelp.setOnClickListener(v -> CodeLoveModal.nodeHelp(activity));
+        addHeaderControl(nodeHelp, 36, 4);
 
         // ---- rodape: expandir e fechar (ficam perto dos dedos) ----
         footer = new LinearLayout(activity);
@@ -434,6 +447,7 @@ final class CodeEditor {
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         nodeEditor.applyLanguage();
+        nodeHelp.setContentDescription(activity.getString(R.string.cl_node_help_title));
         traditionalFileTitle.setText(R.string.cl_node_traditional_title);
         traditionalFileDetail.setText(R.string.cl_node_traditional_detail);
         viewTraditionalCode.setText(R.string.cl_node_view_source);
@@ -449,6 +463,8 @@ final class CodeEditor {
         filesMenuButton.setBackground(box(Workspace.COLOR_FIELD, 10, false));
         title.setTextColor(Workspace.COLOR_TEXT);
         nodeExperimental.setTextColor(Workspace.COLOR_FOLDER);
+        nodeHelpIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        nodeHelp.setBackground(box(Workspace.COLOR_FIELD, 10, false));
         closeButton.setTextColor(Workspace.COLOR_TEXT);
         closeButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
         tabsScroller.setBackgroundColor(Workspace.isLightTheme()
@@ -627,6 +643,7 @@ final class CodeEditor {
         int padding = dp(nodeMode ? 6 : 12);
         view.setPadding(padding, padding, padding, padding);
         nodeExperimental.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
+        nodeHelp.setVisibility(nodeMode ? View.VISIBLE : View.GONE);
         for (int i = 0; i < header.getChildCount(); i++) {
             View child = header.getChildAt(i);
             if (child == title || child == nodeExperimental) continue;
