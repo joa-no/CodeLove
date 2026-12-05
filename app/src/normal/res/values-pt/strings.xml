@@ -461,5 +461,5 @@
     <string name="cl_node_color_preview">Prévia da cor</string>
     <string name="cl_node_color_dynamic">Cor depende da execução</string>
     <string name="cl_node_color_range">Digite um número de 0 a 1.</string>
-    <string name="cl_node_color_connected">Conectado: %1$s</string>
+    <string name="cl_node_parameter_connected">Conectado: %1$s</string>
 </resources>

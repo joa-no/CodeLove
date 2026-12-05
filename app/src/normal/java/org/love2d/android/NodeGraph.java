@@ -317,10 +317,8 @@ final class NodeGraph {
 
     boolean setText(Node node, String value) {
         if (!nodes.contains(node)) return false;
-        String valid = validatedText(node.kind.parameterType, value);
+        String valid = validatedParameter(node.kind, -1, value);
         if (valid == null) return false;
-        if (node.kind.isVariable() && !VARIABLE_NAME.matcher(valid).matches()) return false;
-        if (node.kind.isExternal() && !validReference(node.kind, valid)) return false;
         if (!node.text.equals(valid)) {
             node.text = valid;
             dirty = true;
@@ -331,11 +329,40 @@ final class NodeGraph {
     boolean setInputText(Node node, int port, String value) {
         if (!nodes.contains(node) || port < 0 || port >= node.kind.inputCount()) return false;
         if (node.kind == Kind.PRINT) return setText(node, value);
-        String valid = validatedText(node.kind.inputAt(port).type, value);
+        String valid = validatedParameter(node.kind, port, value);
         if (valid == null) return false;
         if (!node.fallbacks[port].equals(valid)) {
             node.fallbacks[port] = valid;
             dirty = true;
+        }
+        return true;
+    }
+
+    /** The same validation is used by the editor draft and individual setters. */
+    static String validatedParameter(Kind kind, int port, String value) {
+        if (port < -1 || port >= kind.inputCount()) return null;
+        String valid = validatedText(port < 0 ? kind.parameterType : kind.inputAt(port).type, value);
+        if (valid == null) return null;
+        if (port < 0 && kind.isVariable() && !VARIABLE_NAME.matcher(valid).matches()) return null;
+        if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
+        return valid;
+    }
+
+    /** Validate every field before applying a non-color parameter draft. */
+    boolean setParameters(Node node, String nameOrValue, String[] inputs) {
+        if (!nodes.contains(node) || node.kind.isColor() || inputs == null
+                || inputs.length != node.kind.inputCount()) return false;
+        boolean separate = node.kind.parameterType != null && node.kind != Kind.PRINT;
+        if (separate ? validatedParameter(node.kind, -1, nameOrValue) == null
+                : nameOrValue != null) return false;
+        for (int i = 0; i < inputs.length; i++) {
+            if (node.sources[i] != null) {
+                if (!node.inputText(i).equals(inputs[i])) return false;
+            } else if (validatedParameter(node.kind, i, inputs[i]) == null) return false;
+        }
+        if (separate) setText(node, nameOrValue);
+        for (int i = 0; i < inputs.length; i++) {
+            if (node.sources[i] == null) setInputText(node, i, inputs[i]);
         }
         return true;
     }

@@ -425,7 +425,7 @@ final class CodeEditor {
         viewTraditionalCode.setText(R.string.cl_node_view_source);
         applyTraditionalFileAppearance();
 
-        nodeEditor = new NodeEditorView(activity, ui, this::renderTabStrip, this::saveNodeDiagram);
+        nodeEditor = new NodeEditorView(activity, this::renderTabStrip, this::saveNodeDiagram);
         nodeEditor.setVisibility(View.GONE);
         view.addView(nodeEditor, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));

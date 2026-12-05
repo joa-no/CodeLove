@@ -38,7 +38,6 @@ import java.util.Objects;
 /** Experimental visual editor; the selected project's SAF files own its diagrams. */
 final class NodeEditorView extends FrameLayout {
     private final Activity activity;
-    private final OverlayUi ui;
     private final TextView hint, zoomReset;
     interface SaveGraph { void save(NodeGraph graph, String previousMetadata); }
     private final Runnable dirtyChanged;
@@ -62,10 +61,9 @@ final class NodeEditorView extends FrameLayout {
     private NodeGraph.Node selected, pending;
     private boolean landscapeAvailable = true;
 
-    NodeEditorView(Activity activity, OverlayUi ui, Runnable dirtyChanged, SaveGraph saveAction) {
+    NodeEditorView(Activity activity, Runnable dirtyChanged, SaveGraph saveAction) {
         super(activity);
         this.activity = activity;
-        this.ui = ui;
         this.dirtyChanged = dirtyChanged;
         this.saveAction = saveAction;
         setFocusableInTouchMode(true);
@@ -810,27 +808,198 @@ final class NodeEditorView extends FrameLayout {
 
     private void showParameters() {
         if (!canOpenNodeDialog() || selected == null) return;
-        final NodeGraph current = graph;
-        final NodeGraph.Node node = selected;
-        if (node.kind.isColor()) {
-            showColorParameters(current, node);
-            return;
+        NodeGraph current = graph;
+        NodeGraph.Node node = selected;
+        if (node.kind.isColor()) showColorParameters(current, node);
+        else showGenericParameters(current, node);
+    }
+
+    /** One draft panel for all non-color nodes, driven by their typed metadata. */
+    private void showGenericParameters(NodeGraph current, NodeGraph.Node node) {
+        boolean separate = node.kind.parameterType != null && node.kind != NodeGraph.Kind.PRINT;
+        int count = node.kind.inputCount() + (separate ? 1 : 0);
+        if (count == 0) return;
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        TextView heading = catalogText(nodeTitle(node.kind), 16, Workspace.COLOR_TEXT);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setPadding(0, 0, 0, dp(6));
+        panel.addView(heading);
+
+        String originalText = node.text();
+        String[] original = new String[count];
+        String[] draft = new String[count];
+        int[] ports = new int[count];
+        String[] labels = new String[count];
+        NodeGraph.Node[] sources = new NodeGraph.Node[count];
+        NodeGraph.ValueType[] types = new NodeGraph.ValueType[count];
+        View[] cells = new View[count];
+        EditText[] fields = new EditText[count];
+        TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
+        error.setVisibility(View.GONE);
+        TextView apply = dialogButton(R.string.cl_node_apply_parameter, true);
+        TextView cancel = dialogButton(android.R.string.cancel, false);
+        for (int i = 0; i < count; i++) {
+            int port = i - (separate ? 1 : 0);
+            ports[i] = port;
+            types[i] = port < 0 ? node.kind.parameterType : node.kind.inputAt(port).type;
+            labels[i] = port < 0 ? activity.getString(node.kind.hasNamedParameter()
+                    ? parameterNameLabel(node.kind) : R.string.cl_node_value_input) : inputLabel(node, port);
+            original[i] = port < 0 ? originalText : node.inputText(port);
+            draft[i] = original[i];
+            sources[i] = port < 0 ? null : node.dataSource(port);
         }
-        if (node.kind.inputCount() > 1 || (node.kind.hasNamedParameter() && node.kind.inputCount() > 0)) {
-            List<String> labels = new java.util.ArrayList<>();
-            List<Runnable> actions = new java.util.ArrayList<>();
-            if (node.kind.hasNamedParameter()) {
-                labels.add(activity.getString(parameterNameLabel(node.kind)) + ": " + node.text());
-                actions.add(() -> editParameter(current, node, -1));
+        Runnable validate = () -> {
+            String problem = null;
+            for (int i = 0; i < count; i++) {
+                if (sources[i] == null && NodeGraph.validatedParameter(node.kind, ports[i], draft[i]) == null) {
+                    int message = ports[i] < 0 && node.kind.isVariable() ? R.string.cl_node_invalid_variable_name
+                            : ports[i] < 0 && node.kind.isExternal() ? R.string.cl_node_invalid_external_reference
+                            : types[i] == NodeGraph.ValueType.NUMBER ? R.string.cl_node_invalid_number
+                            : R.string.cl_node_invalid_parameter;
+                    problem = labels[i] + ": " + activity.getString(message);
+                    break;
+                }
             }
-            for (int i = 0; i < node.kind.inputCount(); i++) {
-                final int port = i;
-                labels.add(inputLabel(node, i) + ": " + node.inputText(i));
-                actions.add(() -> editParameter(current, node, port));
+            error.setText(problem);
+            error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
+            apply.setEnabled(problem == null);
+            apply.setAlpha(problem == null ? 1f : 0.45f);
+        };
+
+        LinearLayout row = null;
+        for (int i = 0; i < count; i++) {
+            final int index = i;
+            int port = ports[i];
+            NodeGraph.ValueType type = types[i];
+            boolean numeric = type == NodeGraph.ValueType.NUMBER;
+            boolean named = port < 0 && node.kind.hasNamedParameter();
+            boolean pair = numeric && row != null;
+            if (!pair) {
+                row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
-            showOptions(R.string.cl_node_parameters, labels, actions);
-        } else if (node.kind.inputCount() == 1) editParameter(current, node, 0);
-        else if (node.kind.parameterType != null) editParameter(current, node, -1);
+            LinearLayout cell = new LinearLayout(activity);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setPadding(dp(4), dp(4), dp(4), dp(4));
+            cells[i] = cell;
+            row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView label = catalogText(labels[i], 12, Workspace.COLOR_MUTED);
+            cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
+
+            if (sources[i] != null) {
+                NodeGraph.Node source = sources[i];
+                TextView connected = catalogText(activity.getString(R.string.cl_node_parameter_connected,
+                        nodeTitle(source.kind) + (source.kind.parameterType == null ? "" : " · " + source.text())),
+                        13, Workspace.COLOR_TEXT);
+                connected.setMaxLines(2);
+                connected.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                connected.setMinHeight(dp(48));
+                connected.setGravity(Gravity.CENTER_VERTICAL);
+                connected.setPadding(dp(8), dp(4), dp(8), dp(4));
+                connected.setBackground(surface(Workspace.COLOR_FIELD, 8));
+                cell.addView(connected, new LinearLayout.LayoutParams(-1, -2));
+                TextView fallback = catalogText(activity.getString(R.string.cl_node_value_fallback)
+                        + ": " + original[i], 11, Workspace.COLOR_MUTED);
+                fallback.setMaxLines(2);
+                fallback.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                cell.addView(fallback, new LinearLayout.LayoutParams(-1, -2));
+            } else if (type == NodeGraph.ValueType.BOOLEAN) {
+                LinearLayout choices = new LinearLayout(activity);
+                TextView yes = control(), no = control();
+                yes.setText("true");
+                no.setText("false");
+                choices.addView(yes, new LinearLayout.LayoutParams(0, dp(48), 1f));
+                LinearLayout.LayoutParams noParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+                noParams.leftMargin = dp(6);
+                choices.addView(no, noParams);
+                Runnable updateChoices = () -> {
+                    boolean selectedTrue = "true".equals(draft[index]);
+                    styleParameterChoice(yes, selectedTrue);
+                    styleParameterChoice(no, !selectedTrue);
+                };
+                yes.setOnClickListener(v -> { draft[index] = "true"; updateChoices.run(); validate.run(); });
+                no.setOnClickListener(v -> { draft[index] = "false"; updateChoices.run(); validate.run(); });
+                updateChoices.run();
+                cell.addView(choices, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                boolean multiline = !numeric && !named;
+                EditText value = new EditText(activity);
+                fields[i] = value;
+                value.setSingleLine(!multiline);
+                value.setTextSize(14);
+                value.setTextColor(Workspace.COLOR_TEXT);
+                value.setGravity(numeric ? Gravity.CENTER : Gravity.TOP | Gravity.START);
+                value.setPadding(dp(10), dp(6), dp(10), dp(6));
+                value.setBackground(surface(Workspace.COLOR_FIELD, 8));
+                value.setHighlightColor(Workspace.accent().selection(Workspace.isLightTheme()));
+                value.setRawInputType(numeric
+                        ? android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                        : android.text.InputType.TYPE_CLASS_TEXT
+                            | (multiline ? android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+                value.setImeOptions((multiline ? EditorInfo.IME_ACTION_NONE : EditorInfo.IME_ACTION_DONE)
+                        | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+                int max = named ? node.kind.isVariable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
+                        : NodeGraph.MAX_REFERENCE_LENGTH : NodeGraph.MAX_TEXT_LENGTH;
+                value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
+                value.setContentDescription(labels[i]);
+                value.setText(original[i]);
+                value.setMinHeight(dp(48));
+                if (multiline) {
+                    value.setMinLines(2);
+                    value.setMaxLines(3);
+                }
+                cell.addView(value, new LinearLayout.LayoutParams(-1, -2));
+                value.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                    @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                        draft[index] = numeric ? text.toString().replace(',', '.') : text.toString();
+                        validate.run();
+                    }
+                    @Override public void afterTextChanged(Editable text) {}
+                });
+            }
+            // Pair only consecutive numeric parameters; names and text take a full row.
+            row = numeric && !pair && i + 1 < count && types[i + 1] == NodeGraph.ValueType.NUMBER
+                    ? row : null;
+        }
+        panel.addView(error);
+        LinearLayout actions = parameterActions(panel, cancel, apply);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        apply.setOnClickListener(v -> {
+            if (graph != current || !current.nodes().contains(node) || !node.text().equals(originalText)) {
+                dialog.dismiss();
+                CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+                return;
+            }
+            for (int i = 0; i < count; i++) {
+                int port = ports[i];
+                if (port >= 0 && (node.dataSource(port) != sources[i]
+                        || !node.inputText(port).equals(original[i]))) {
+                    dialog.dismiss();
+                    CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+                    return;
+                }
+            }
+            String[] inputs = new String[node.kind.inputCount()];
+            System.arraycopy(draft, separate ? 1 : 0, inputs, 0, inputs.length);
+            if (!current.setParameters(node, separate ? draft[0] : null, inputs)) {
+                validate.run();
+                return;
+            }
+            dialog.dismiss();
+            refreshContent();
+        });
+        validate.run();
+        openAdaptiveParameters(dialog, panel, heading, actions, cells, fields);
+    }
+
+    private void styleParameterChoice(TextView choice, boolean selected) {
+        choice.setSelected(selected);
+        choice.setTextColor(selected ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_TEXT);
+        choice.setBackground(surface(selected ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 8));
     }
 
     /** Edit a detached RGBA draft. Only Apply changes the graph. */
@@ -903,7 +1072,7 @@ final class NodeEditorView extends FrameLayout {
                 boolean literal = source.kind == NodeGraph.Kind.NUMBER;
                 String name = literal ? source.text()
                         : source.kind.hasNamedParameter() ? source.text() : nodeTitle(source.kind);
-                TextView connected = catalogText(activity.getString(R.string.cl_node_color_connected, name),
+                TextView connected = catalogText(activity.getString(R.string.cl_node_parameter_connected, name),
                         12, Workspace.COLOR_MUTED);
                 connected.setMaxLines(2);
                 connected.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -956,17 +1125,7 @@ final class NodeEditorView extends FrameLayout {
             panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         panel.addView(error);
-        LinearLayout actions = new LinearLayout(activity);
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(44), 1f);
-        left.rightMargin = dp(8);
-        actions.addView(cancel, left);
-        actions.addView(apply, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        panel.addView(actions);
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFocusableInTouchMode(true);
-        scroll.setBackground(surface(Workspace.COLOR_PANEL, 16));
-        scroll.setClipToOutline(true);
-        scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout actions = parameterActions(panel, cancel, apply);
         cancel.setOnClickListener(v -> dialog.dismiss());
         apply.setOnClickListener(v -> {
             if (graph != current || !current.nodes().contains(node)) {
@@ -988,6 +1147,26 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         updatePreview.run();
+        openAdaptiveParameters(dialog, panel, heading, actions, rows, fields);
+    }
+
+    private LinearLayout parameterActions(LinearLayout panel, TextView cancel, TextView apply) {
+        LinearLayout actions = new LinearLayout(activity);
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        left.rightMargin = dp(8);
+        actions.addView(cancel, left);
+        actions.addView(apply, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        panel.addView(actions);
+        return actions;
+    }
+
+    private void openAdaptiveParameters(Dialog dialog, LinearLayout panel, View heading,
+                                        View actions, View[] rows, EditText[] fields) {
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFocusableInTouchMode(true);
+        scroll.setBackground(surface(Workspace.COLOR_PANEL, 16));
+        scroll.setClipToOutline(true);
+        scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
 
         // As in the workspace, use IME insets on current Android and the visible
         // window frame on older versions. Keep the same views and detached draft.
@@ -1037,7 +1216,7 @@ final class NodeEditorView extends FrameLayout {
             actions.setVisibility(compact ? View.GONE : View.VISIBLE);
             for (int i = 0; i < rows.length; i++)
                 rows[i].setVisibility(!compact || i == active ? View.VISIBLE : View.GONE);
-            // Restore the full dialog without changing field focus or values.
+            // Keep focus and draft values when switching the visible fields.
             scroll.post(() -> {
                 if (dialog.isShowing()) scroll.scrollTo(0, 0);
             });
@@ -1086,40 +1265,6 @@ final class NodeEditorView extends FrameLayout {
     private int parameterNameLabel(NodeGraph.Kind kind) {
         if (kind == NodeGraph.Kind.REQUIRE_MODULE) return R.string.cl_node_module_name;
         return kind.isExternal() ? R.string.cl_node_external_reference : R.string.cl_node_variable_name;
-    }
-
-    private void editParameter(NodeGraph current, NodeGraph.Node node, int port) {
-        if (!canOpenNodeDialog() || graph != current || !current.nodes().contains(node)) return;
-        NodeGraph.ValueType type = port < 0 ? node.kind.parameterType : node.kind.inputAt(port).type;
-        String initial = port < 0 ? node.text() : node.inputText(port);
-        String title = activity.getString(R.string.cl_node_parameters) + " — " + nodeTitle(node.kind);
-        boolean variableName = port < 0 && node.kind.isVariable();
-        boolean externalName = port < 0 && node.kind.isExternal();
-        if (variableName || externalName) title += " / " + activity.getString(parameterNameLabel(node.kind));
-        if (port >= 0) {
-            title += " / " + inputLabel(node, port);
-            if (node.dataSource(port) != null)
-                title += " (" + activity.getString(R.string.cl_node_value_fallback) + ")";
-        }
-        if (type == NodeGraph.ValueType.BOOLEAN) {
-            CodeLoveModal.choose(activity, title, activity.getString(R.string.cl_node_value_current, initial),
-                    "true", () -> { if (graph == current && setParameter(current, node, port, "true")) refreshContent(); },
-                    "false", () -> { if (graph == current && setParameter(current, node, port, "false")) refreshContent(); });
-            return;
-        }
-        ui.askNodeParameter(title, initial, activity.getString(R.string.cl_node_apply_parameter),
-                variableName ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
-                        : externalName ? NodeGraph.MAX_REFERENCE_LENGTH : NodeGraph.MAX_TEXT_LENGTH,
-                value -> graph == current && setParameter(current, node, port, value)
-                        ? null : activity.getString(variableName ? R.string.cl_node_invalid_variable_name
-                                : externalName ? R.string.cl_node_invalid_external_reference
-                                : type == NodeGraph.ValueType.NUMBER
-                                ? R.string.cl_node_invalid_number : R.string.cl_node_invalid_parameter),
-                value -> refreshContent());
-    }
-
-    private boolean setParameter(NodeGraph current, NodeGraph.Node node, int port, String value) {
-        return port < 0 ? current.setText(node, value) : current.setInputText(node, port, value);
     }
 
     private void showPreview() {

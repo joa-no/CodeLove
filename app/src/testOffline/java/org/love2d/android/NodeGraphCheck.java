@@ -50,6 +50,46 @@ public final class NodeGraphCheck {
         orphan = sample.add(NodeGraph.Kind.PRINT, 0, 0);
         sample.remove(event);
         require(sample.preview().disconnectedActions == 2, "Detached action count");
+        // The generic panel applies a detached draft atomically, including the named parameter.
+        NodeGraph parameters = new NodeGraph();
+        NodeGraph.Node assignment = parameters.add(NodeGraph.Kind.SET_NUMBER, 0, 0);
+        parameters.markSaved();
+        require(!parameters.setParameters(assignment, "score", new String[]{"bad"})
+                && assignment.text().equals("value") && !parameters.isDirty(), "Invalid input cannot change name");
+        require(!parameters.setParameters(assignment, "bad name", new String[]{"10"})
+                && assignment.inputText(0).equals("0") && !parameters.isDirty(), "Invalid name cannot change input");
+        require(parameters.setParameters(assignment, "score", new String[]{" 10.5 "})
+                && assignment.text().equals("score") && assignment.inputText(0).equals("10.5")
+                && parameters.isDirty(), "Apply and normalize complete draft");
+        parameters.markSaved();
+        require(parameters.setParameters(assignment, "score", new String[]{"10.5"})
+                && !parameters.isDirty(), "Unchanged draft stays clean");
+        NodeGraph.Node number = parameters.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(parameters.connectData(number, assignment, 0), "Connected draft fixture");
+        parameters.markSaved();
+        require(!parameters.setParameters(assignment, "other", new String[]{"12"})
+                && assignment.text().equals("score") && !parameters.isDirty(), "Connected fallback is protected");
+        require(parameters.setParameters(assignment, "other", new String[]{"10.5"})
+                && assignment.dataSource(0) == number, "Name remains editable with connected input");
+        NodeGraph.Node line = parameters.add(NodeGraph.Kind.GRAPHICS_LINE, 0, 0);
+        parameters.markSaved();
+        require(!parameters.setParameters(line, null, new String[]{"1", "2", "invalid", "4"})
+                && line.inputText(0).equals("0") && !parameters.isDirty(), "No partial multi-port edits");
+        require(parameters.setParameters(line, null, new String[]{"1", "2", "3", "4"})
+                && line.inputText(3).equals("4"), "Apply numeric grid");
+        NodeGraph.Node literal = parameters.add(NodeGraph.Kind.TEXT, 0, 0);
+        require(parameters.setParameters(literal, "  a\nb  ", new String[0])
+                && literal.text().equals("  a\nb  "), "Literal whitespace preserved");
+        NodeGraph.Node printer = parameters.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(parameters.setParameters(printer, null, new String[]{" text "})
+                && printer.text().equals(" text "), "Print uses its single aliased port");
+        NodeGraph.Node bool = parameters.add(NodeGraph.Kind.SET_BOOLEAN, 0, 0);
+        require(parameters.setParameters(bool, "alive", new String[]{"true"})
+                && bool.inputText(0).equals("true"), "Boolean draft");
+        NodeGraph.Node external = parameters.add(NodeGraph.Kind.CALL_FUNCTION_ARG, 0, 0);
+        require(!parameters.setParameters(external, "not a path", new String[]{"argument"})
+                && parameters.setParameters(external, "farm:draw", new String[]{"argument"}),
+                "External reference validation");
         // Verify exact callback signatures, ordering, unique roots and action chaining.
         NodeGraph inputs = new NodeGraph();
         NodeGraph.Kind[] callbacks = {

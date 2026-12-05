@@ -230,18 +230,7 @@ final class OverlayUi {
 
     void askText(String title, String initial, String confirmLabel, boolean fitToViewport,
                  final Validator validator, final TextDone done) {
-        askTextInternal(title, initial, confirmLabel, fitToViewport, false, 0, validator, done);
-    }
 
-    /** Node parameters are literal multiline text, not filenames: never trim them. */
-    void askNodeParameter(String title, String initial, String confirmLabel, int maxLength,
-                          Validator validator, TextDone done) {
-        askTextInternal(title, initial, confirmLabel, true, true, maxLength, validator, done);
-    }
-
-    private void askTextInternal(String title, String initial, String confirmLabel,
-                                 boolean fitToViewport, boolean multiline, int maxLength,
-                                 final Validator validator, final TextDone done) {
         FrameLayout scrim = openScrim(0x99000000);
         fitTextToViewport = fitToViewport;
         applyTextViewportInsets();
@@ -265,36 +254,10 @@ final class OverlayUi {
         field.setSelection(initial.length());
         field.setTextColor(Workspace.COLOR_TEXT);
         field.setTextSize(15);
-        field.setSingleLine(!multiline);
+        field.setSingleLine(true);
         field.setBackground(box(Workspace.COLOR_FIELD, 12, true));
-        field.setPadding(dp(12), dp(multiline ? 6 : 10), dp(12), dp(multiline ? 6 : 10));
-        if (multiline) {
-            field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                    | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-            field.setGravity(Gravity.TOP | Gravity.START);
-            field.setMinLines(2);
-            field.setMaxLines(3);
-            field.setFilters(new android.text.InputFilter[]{
-                    new android.text.InputFilter.LengthFilter(maxLength)});
-            field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            field.setHighlightColor(Workspace.accent().selection(Workspace.isLightTheme()));
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                android.graphics.drawable.Drawable cursor = field.getTextCursorDrawable();
-                if (cursor != null) {
-                    cursor = cursor.mutate();
-                    cursor.setTint(Workspace.COLOR_FOLDER);
-                    field.setTextCursorDrawable(cursor);
-                }
-                android.graphics.drawable.Drawable left = field.getTextSelectHandleLeft();
-                if (left != null) { left = left.mutate(); left.setTint(Workspace.COLOR_FOLDER); field.setTextSelectHandleLeft(left); }
-                android.graphics.drawable.Drawable right = field.getTextSelectHandleRight();
-                if (right != null) { right = right.mutate(); right.setTint(Workspace.COLOR_FOLDER); field.setTextSelectHandleRight(right); }
-                android.graphics.drawable.Drawable center = field.getTextSelectHandle();
-                if (center != null) { center = center.mutate(); center.setTint(Workspace.COLOR_FOLDER); field.setTextSelectHandle(center); }
-            }
-        } else {
-            field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
-        }
+        field.setPadding(dp(12), dp(10), dp(12), dp(10));
+        field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
         LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fieldLp.setMargins(0, dp(fitToViewport ? 6 : 12), 0, 0);
@@ -310,8 +273,7 @@ final class OverlayUi {
         final Runnable confirm = new Runnable() {
             @Override
             public void run() {
-                String raw = field.getText().toString();
-                String text = multiline ? raw : raw.trim();
+                String text = field.getText().toString().trim();
                 String problem = validator == null ? null : validator.check(text);
                 if (problem != null) {
                     error.setText(problem);
@@ -322,12 +284,10 @@ final class OverlayUi {
                 done.accept(text);
             }
         };
-        if (!multiline) {
-            field.setOnEditorActionListener((v, actionId, event) -> {
-                confirm.run();
-                return true;
-            });
-        }
+        field.setOnEditorActionListener((v, actionId, event) -> {
+            confirm.run();
+            return true;
+        });
 
         LinearLayout.LayoutParams actions = buttonsParams();
         if (fitToViewport) actions.topMargin = dp(6);
