@@ -447,7 +447,7 @@
     <string name="cl_node_help_connections">Conexiones</string>
     <string name="cl_node_help_connections_body">Los puertos y líneas grises controlan el orden de ejecución. Los de color siguen el color de acento de la aplicación y transmiten valores compatibles. Toca una salida y después una entrada, o arrastra entre ellas. Inicia las acciones desde un evento.</string>
     <string name="cl_node_help_edit">Edición</string>
-    <string name="cl_node_help_edit_body">Arrastra los nodos para moverlos, arrastra el fondo para desplazarte y usa dos dedos para ajustar el zoom. Selecciona un nodo para editar sus parámetros. Las entradas sin conexión usan el valor configurado. Los nodos de color muestran una vista previa para canales fijos; un signo de interrogación indica que el color depende de cálculos o valores en ejecución.</string>
+    <string name="cl_node_help_edit_body">Arrastra los nodos para moverlos, arrastra el fondo para desplazarte y usa dos dedos para ajustar el zoom. Selecciona un nodo para editar sus parámetros. Las entradas sin conexión usan los valores configurados. En los nodos de color, usa las barras RGBA o introduce números precisos y pulsa Aplicar. Los canales conectados son de solo lectura. Un signo de interrogación indica que el color depende de valores en ejecución.</string>
     <string name="cl_node_help_run">Guardar y ejecutar</string>
     <string name="cl_node_help_run_body">Usa el icono de guardar para conservar los nodos y el Lua. El icono de código muestra el Lua generado. Usa Play para probar el proyecto. Dibuja formas y texto desde love.draw; los colores usan valores de 0 a 1.</string>
     <string name="cl_node_help_external">Integración con archivos Lua</string>
@@ -460,4 +460,6 @@
     <string name="cl_node_help_play">Ejecutar</string>
     <string name="cl_node_color_preview">Vista previa del color</string>
     <string name="cl_node_color_dynamic">El color depende de la ejecución</string>
+    <string name="cl_node_color_range">Introduce un número de 0 a 1.</string>
+    <string name="cl_node_color_connected">Conectado: %1$s</string>
 </resources>

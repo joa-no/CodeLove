@@ -447,7 +447,7 @@
     <string name="cl_node_help_connections">Conexões</string>
     <string name="cl_node_help_connections_body">Portas e linhas cinza controlam a ordem de execução. As coloridas seguem a cor de destaque do aplicativo e passam valores compatíveis. Toque em uma saída e depois em uma entrada, ou arraste entre elas. Inicie as ações a partir de um evento.</string>
     <string name="cl_node_help_edit">Edição</string>
-    <string name="cl_node_help_edit_body">Arraste os nós para movê-los, arraste o fundo para navegar e use dois dedos para ajustar o zoom. Selecione um nó para editar seus parâmetros. Entradas sem conexão usam o valor definido. Os nós de cor mostram uma prévia para canais fixos; um ponto de interrogação indica que a cor depende de cálculos ou valores em execução.</string>
+    <string name="cl_node_help_edit_body">Arraste os nós para movê-los, arraste o fundo para navegar e use dois dedos para ajustar o zoom. Selecione um nó para editar seus parâmetros. Entradas sem conexão usam os valores definidos. Nos nós de cor, use as barras RGBA ou digite números precisos e toque em Aplicar. Canais conectados são somente leitura. Um ponto de interrogação indica que a cor depende de valores em execução.</string>
     <string name="cl_node_help_run">Salvar e executar</string>
     <string name="cl_node_help_run_body">Use o ícone de salvar para guardar os nós e o Lua. O ícone de código mostra o Lua gerado. Use Play para testar o projeto. Desenhe formas e textos a partir de love.draw; as cores usam valores de 0 a 1.</string>
     <string name="cl_node_help_external">Integração com arquivos Lua</string>
@@ -460,4 +460,6 @@
     <string name="cl_node_help_play">Executar</string>
     <string name="cl_node_color_preview">Prévia da cor</string>
     <string name="cl_node_color_dynamic">Cor depende da execução</string>
+    <string name="cl_node_color_range">Digite um número de 0 a 1.</string>
+    <string name="cl_node_color_connected">Conectado: %1$s</string>
 </resources>

@@ -149,13 +149,17 @@ final class NodeGraph {
         String inputText(int port) { return kind == Kind.PRINT ? text : fallbacks[port]; }
 
         /** Pure editor preview: only fixed numeric inputs are evaluated, never Lua. */
-        Integer previewColor() {
-            if (!kind.isColor()) return null;
+        Integer previewColor() { return previewColor(fallbacks); }
+
+        Integer previewColor(String[] values) {
+            if (!kind.isColor() || values == null || values.length != 4) return null;
             int rgba = 0;
             for (int i = 0; i < 4; i++) {
                 Node source = sources[i];
                 if (source != null && source.kind != Kind.NUMBER) return null;
-                double value = Double.parseDouble(source == null ? fallbacks[i] : source.text);
+                String literal = source == null ? values[i] : source.text;
+                if (literal == null || !validNumber(literal)) return null;
+                double value = Double.parseDouble(literal);
                 int channel = (int) Math.round(Math.max(0, Math.min(1, value)) * 255);
                 rgba = (rgba << 8) | channel;
             }
@@ -332,6 +336,31 @@ final class NodeGraph {
         if (!node.fallbacks[port].equals(valid)) {
             node.fallbacks[port] = valid;
             dirty = true;
+        }
+        return true;
+    }
+
+    /** A color edit is normalized; an unchanged legacy fallback is preserved exactly. */
+    static boolean validColorEdit(String previous, String value) {
+        if (value == null) return false;
+        if (value.equals(previous)) return true;
+        String valid = validatedText(ValueType.NUMBER, value);
+        if (valid == null) return false;
+        double number = Double.parseDouble(valid);
+        return number >= 0 && number <= 1;
+    }
+
+    /** Validate the entire draft before changing any channel. Connected fallbacks stay intact. */
+    boolean setColorInputs(Node node, String[] values) {
+        if (!nodes.contains(node) || !node.kind.isColor() || values == null || values.length != 4)
+            return false;
+        for (int i = 0; i < 4; i++) {
+            if (node.sources[i] != null) {
+                if (!node.fallbacks[i].equals(values[i])) return false;
+            } else if (!validColorEdit(node.fallbacks[i], values[i])) return false;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (node.sources[i] == null) setInputText(node, i, values[i]);
         }
         return true;
     }

@@ -257,6 +257,28 @@ public final class NodeGraphCheck {
         swatches.markSaved();
         swatchColor.previewColor();
         require(!swatches.isDirty(), "Color preview must not modify graph");
+        String[] colorDraft = {"0.5", "0.2", "0.3", "0.4"};
+        require(swatchColor.previewColor(colorDraft) == 0x66BF334D,
+                "Draft uses connected literal, with unconnected values previewed");
+        require(!swatches.isDirty() && swatchColor.inputText(1).equals("2"),
+                "Preview does not mutate stored channels");
+        require(!swatches.setColorInputs(swatchColor, new String[]{"0.9", "0.2", "0.3", "0.4"})
+                && !swatches.isDirty(), "Connected fallback is protected");
+        require(!swatches.setColorInputs(swatchColor, new String[]{"0.5", "0.2", "invalid", "0.4"})
+                && swatchColor.inputText(1).equals("2") && !swatches.isDirty(),
+                "Invalid draft does not partially apply");
+        require(!swatches.setColorInputs(swatchColor, new String[]{"0.5", "1.01", "0.3", "0.4"})
+                && !swatches.isDirty(), "New channels must be within normalized range");
+        require(swatches.setColorInputs(swatchColor, new String[]{"0.5", "2", "-1", "0.5"})
+                && !swatches.isDirty(), "Opening and applying preserves legacy values");
+        require(swatches.setColorInputs(swatchColor, colorDraft)
+                && swatches.isDirty() && swatchColor.previewColor() == 0x66BF334D
+                && swatchColor.inputText(0).equals("0.5"), "Apply all editable channels together");
+        swatches.markSaved();
+        require(swatches.setColorInputs(swatchColor, colorDraft) && !swatches.isDirty(),
+                "Unchanged color draft is a no-op");
+        require(swatches.setColorInputs(swatchBackground, new String[]{"0.075", "0.125", "0.105", "1"})
+                && swatchBackground.inputText(0).equals("0.075"), "Preserve precise channel values");
         System.out.println("Node graph and Lua preview checks passed");
     }
 }

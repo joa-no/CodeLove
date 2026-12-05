@@ -26,6 +26,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.io.File;
@@ -740,33 +741,11 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
-    private void showOptions(int heading, List<String> labels, List<Runnable> actions,
-                             NodeGraph.Node colorNode) {
+    private void showOptions(int heading, List<String> labels, List<Runnable> actions) {
         if (!canOpenNodeDialog() || labels.isEmpty()) return;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
         addDialogHeading(panel, heading);
-        if (colorNode != null && colorNode.kind.isColor()) {
-            Integer color = colorNode.previewColor();
-            LinearLayout sample = new LinearLayout(activity);
-            sample.setGravity(Gravity.CENTER_VERTICAL);
-            TextView label = catalogText(activity.getString(color == null
-                    ? R.string.cl_node_color_dynamic : R.string.cl_node_color_preview),
-                    13, Workspace.COLOR_MUTED);
-            sample.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-            View swatch = new View(activity) {
-                private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-                @Override protected void onDraw(Canvas canvas) {
-                    drawColorSwatch(canvas, brush, dp(1), dp(1),
-                            getWidth() - dp(1), getHeight() - dp(1), color);
-                }
-            };
-            swatch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            sample.addView(swatch, new LinearLayout.LayoutParams(dp(54), dp(24)));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.bottomMargin = dp(8);
-            panel.addView(sample, params);
-        }
         // Measure the actual rows, including wrapped parameter values.
         // Scroll the entire dialog on short screens instead of clipping the
         // last row against a fixed footer inside an estimated-height window.
@@ -826,13 +805,17 @@ final class NodeEditorView extends FrameLayout {
             });
         }
         if (actions.size() == 1) actions.get(0).run();
-        else showOptions(R.string.cl_node_disconnect, labels, actions, null);
+        else showOptions(R.string.cl_node_disconnect, labels, actions);
     }
 
     private void showParameters() {
         if (!canOpenNodeDialog() || selected == null) return;
         final NodeGraph current = graph;
         final NodeGraph.Node node = selected;
+        if (node.kind.isColor()) {
+            showColorParameters(current, node);
+            return;
+        }
         if (node.kind.inputCount() > 1 || (node.kind.hasNamedParameter() && node.kind.inputCount() > 0)) {
             List<String> labels = new java.util.ArrayList<>();
             List<Runnable> actions = new java.util.ArrayList<>();
@@ -845,9 +828,163 @@ final class NodeEditorView extends FrameLayout {
                 labels.add(inputLabel(node, i) + ": " + node.inputText(i));
                 actions.add(() -> editParameter(current, node, port));
             }
-            showOptions(R.string.cl_node_parameters, labels, actions, node);
+            showOptions(R.string.cl_node_parameters, labels, actions);
         } else if (node.kind.inputCount() == 1) editParameter(current, node, 0);
         else if (node.kind.parameterType != null) editParameter(current, node, -1);
+    }
+
+    /** Edit a detached RGBA draft. Only Apply changes the graph. */
+    private void showColorParameters(NodeGraph current, NodeGraph.Node node) {
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        addDialogHeading(panel, R.string.cl_node_parameters);
+        String[] original = new String[4];
+        NodeGraph.Node[] sources = new NodeGraph.Node[4];
+        for (int i = 0; i < 4; i++) {
+            original[i] = node.inputText(i);
+            sources[i] = node.dataSource(i);
+        }
+        String[] draft = original.clone();
+        LinearLayout sample = new LinearLayout(activity);
+        sample.setGravity(Gravity.CENTER_VERTICAL);
+        TextView previewLabel = catalogText("", 13, Workspace.COLOR_MUTED);
+        sample.addView(previewLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        View swatch = new View(activity) {
+            private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                drawColorSwatch(canvas, brush, dp(1), dp(1),
+                        getWidth() - dp(1), getHeight() - dp(1), node.previewColor(draft));
+            }
+        };
+        swatch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        sample.addView(swatch, new LinearLayout.LayoutParams(dp(90), dp(32)));
+        panel.addView(sample, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
+        error.setPadding(0, dp(4), 0, dp(4));
+        error.setVisibility(View.GONE);
+        TextView apply = dialogButton(R.string.cl_node_apply_parameter, true);
+        TextView cancel = dialogButton(android.R.string.cancel, false);
+        Runnable updatePreview = () -> {
+            boolean valid = true;
+            for (int i = 0; i < 4; i++)
+                if (sources[i] == null && !NodeGraph.validColorEdit(original[i], draft[i])) valid = false;
+            previewLabel.setText(!valid ? R.string.cl_node_color_range
+                    : node.previewColor(draft) == null ? R.string.cl_node_color_dynamic
+                    : R.string.cl_node_color_preview);
+            error.setText(R.string.cl_node_color_range);
+            error.setVisibility(valid ? View.GONE : View.VISIBLE);
+            apply.setEnabled(valid);
+            apply.setAlpha(valid ? 1f : 0.45f);
+            swatch.invalidate();
+        };
+
+        for (int i = 0; i < 4; i++) {
+            final int port = i;
+            NodeGraph.Node source = sources[i];
+            String channel = inputLabel(node, i);
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = catalogText(channel, 14, Workspace.COLOR_TEXT);
+            label.setTypeface(Typeface.DEFAULT_BOLD);
+            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            SeekBar slider = new SeekBar(activity);
+            slider.setMax(100);
+            slider.setProgressTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
+            slider.setThumbTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
+            slider.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_BORDER));
+            slider.setContentDescription(channel);
+            slider.setPadding(dp(6), 0, dp(6), 0);
+            if (source != null) {
+                boolean literal = source.kind == NodeGraph.Kind.NUMBER;
+                String name = literal ? source.text()
+                        : source.kind.hasNamedParameter() ? source.text() : nodeTitle(source.kind);
+                TextView connected = catalogText(activity.getString(R.string.cl_node_color_connected, name),
+                        12, Workspace.COLOR_MUTED);
+                row.addView(connected, new LinearLayout.LayoutParams(-2, -2));
+                slider.setEnabled(false);
+                slider.setAlpha(0.45f);
+                slider.setContentDescription(channel + " — " + connected.getText());
+                if (literal) slider.setProgress(colorProgress(source.text()));
+                else slider.setThumb(null);
+            } else {
+                EditText value = new EditText(activity);
+                value.setSingleLine(true);
+                value.setTextSize(14);
+                value.setTextColor(Workspace.COLOR_TEXT);
+                value.setGravity(Gravity.CENTER);
+                value.setPadding(dp(6), 0, dp(6), 0);
+                value.setBackground(surface(Workspace.COLOR_FIELD, 8));
+                // Keep existing decimal/exponent literals intact while requesting a numeric keyboard.
+                value.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                        | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                value.setImeOptions(EditorInfo.IME_ACTION_DONE);
+                value.setFilters(new android.text.InputFilter[]{
+                        new android.text.InputFilter.LengthFilter(NodeGraph.MAX_TEXT_LENGTH)});
+                value.setContentDescription(channel);
+                value.setText(original[i]);
+                row.addView(value, new LinearLayout.LayoutParams(dp(90), dp(36)));
+                slider.setProgress(colorProgress(original[i]));
+                value.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        draft[port] = s.toString().trim().replace(',', '.');
+                        if (NodeGraph.validColorEdit(original[port], draft[port]))
+                            slider.setProgress(colorProgress(draft[port]));
+                        updatePreview.run();
+                    }
+                    @Override public void afterTextChanged(Editable s) {}
+                });
+                slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                    @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                        if (fromUser) value.setText(String.format(Locale.ROOT, "%.2f", progress / 100.0));
+                    }
+                    @Override public void onStartTrackingTouch(SeekBar bar) {}
+                    @Override public void onStopTrackingTouch(SeekBar bar) {}
+                });
+            }
+            panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            panel.addView(slider, new LinearLayout.LayoutParams(-1, dp(36)));
+        }
+        panel.addView(error);
+        LinearLayout actions = new LinearLayout(activity);
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        left.rightMargin = dp(8);
+        actions.addView(cancel, left);
+        actions.addView(apply, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        panel.addView(actions);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFocusableInTouchMode(true);
+        scroll.setBackground(surface(Workspace.COLOR_PANEL, 16));
+        scroll.setClipToOutline(true);
+        scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        apply.setOnClickListener(v -> {
+            if (graph != current || !current.nodes().contains(node)) {
+                dialog.dismiss();
+                return;
+            }
+            for (int i = 0; i < 4; i++) {
+                if (node.dataSource(i) != sources[i] || !node.inputText(i).equals(original[i])) {
+                    dialog.dismiss();
+                    CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+                    return;
+                }
+            }
+            if (!current.setColorInputs(node, draft)) {
+                updatePreview.run();
+                return;
+            }
+            dialog.dismiss();
+            refreshContent();
+        });
+        updatePreview.run();
+        openNodeDialog(dialog, scroll, 420, WindowManager.LayoutParams.WRAP_CONTENT, null);
+    }
+
+    private static int colorProgress(String value) {
+        return (int) Math.round(Math.max(0, Math.min(1, Double.parseDouble(value))) * 100);
     }
 
     private int parameterNameLabel(NodeGraph.Kind kind) {

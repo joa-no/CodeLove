@@ -447,7 +447,7 @@
     <string name="cl_node_help_connections">Connections</string>
     <string name="cl_node_help_connections_body">Gray ports and lines control execution order. Colored ports and lines follow the app accent and pass compatible values. Tap an output and then an input, or drag between them. Start actions from an event.</string>
     <string name="cl_node_help_edit">Editing</string>
-    <string name="cl_node_help_edit_body">Drag nodes to move them, drag the background to pan and pinch to zoom. Select a node to edit its parameters. Unconnected inputs use the configured value. Color nodes show a preview for fixed channels; a question mark means the color depends on other calculations or runtime values.</string>
+    <string name="cl_node_help_edit_body">Drag nodes to move them, drag the background to pan and pinch to zoom. Select a node to edit its parameters. Unconnected inputs use their configured values. Use the RGBA sliders or enter precise numbers in color nodes, then tap Apply. Connected channels are read-only. A question mark means the color depends on runtime values.</string>
     <string name="cl_node_help_run">Save and run</string>
     <string name="cl_node_help_run_body">Use the save icon to store both the nodes and the Lua. The code icon shows generated Lua. Use Play to test the project. Draw shapes and text from love.draw; colors use values from 0 to 1.</string>
     <string name="cl_node_help_external">Working with Lua files</string>
@@ -460,4 +460,6 @@
     <string name="cl_node_help_play">Run</string>
     <string name="cl_node_color_preview">Color preview</string>
     <string name="cl_node_color_dynamic">Color depends on runtime</string>
+    <string name="cl_node_color_range">Enter a number from 0 to 1.</string>
+    <string name="cl_node_color_connected">Connected: %1$s</string>
 </resources>
