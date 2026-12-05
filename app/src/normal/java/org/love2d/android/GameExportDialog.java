@@ -468,7 +468,7 @@ final class GameExportDialog {
         final int savedPermissions = prefs.getInt(key + "permissions", OfflineBinaryManifest.DEFAULT_PERMISSIONS);
         final CheckBox[] checks = new CheckBox[bits.length];
         for (int i = 0; i < bits.length; i++) {
-            checks[i] = permissionRow(activity, body, labels[i], (savedPermissions & bits[i]) != 0);
+            checks[i] = CodeLoveModal.checkboxRow(activity, body, labels[i], (savedPermissions & bits[i]) != 0);
         }
         Runnable saveAndroidOptions = () -> {
             SharedPreferences.Editor settings = prefs.edit();
@@ -817,46 +817,6 @@ final class GameExportDialog {
         });
 
         return popup;
-    }
-
-    private static CheckBox permissionRow(Activity activity, LinearLayout body, int label,
-                                          boolean enabled) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 44));
-        CheckBox check = new CheckBox(activity);
-        check.setButtonDrawable(android.R.color.transparent);
-        check.setPadding(0, 0, 0, 0);
-        check.setMinWidth(0);
-        check.setMinHeight(0);
-        check.setContentDescription(activity.getString(label));
-        GradientDrawable background = rounded(activity, Color.TRANSPARENT, Workspace.COLOR_FOLDER, 4);
-        check.setBackground(background);
-        FrameLayout frame = new FrameLayout(activity);
-        frame.addView(check, new FrameLayout.LayoutParams(-1, -1));
-        WorkspaceIconView mark = new WorkspaceIconView(activity, WorkspaceIconView.CHECK,
-            Workspace.COLOR_ACCENT_TEXT);
-        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        frame.addView(mark, new FrameLayout.LayoutParams(dp(activity, 16), dp(activity, 16), Gravity.CENTER));
-        Runnable refresh = () -> {
-            background.setColor(check.isChecked() ? Workspace.COLOR_FOLDER : Color.TRANSPARENT);
-            mark.setVisibility(check.isChecked() ? View.VISIBLE : View.INVISIBLE);
-        };
-        check.setOnCheckedChangeListener((button, checked) -> refresh.run());
-        check.setChecked(enabled);
-        refresh.run();
-        LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22));
-        checkParams.rightMargin = dp(activity, 12);
-        row.addView(frame, checkParams);
-        TextView text = new TextView(activity);
-        text.setText(label);
-        text.setTextSize(15);
-        text.setTextColor(Workspace.COLOR_TEXT);
-        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        row.setOnClickListener(v -> check.setChecked(!check.isChecked()));
-        row.setFocusable(true);
-        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        return check;
     }
 
     private static int permissionMask(CheckBox[] checks, int[] bits) {

@@ -38,7 +38,6 @@ final class WorkspaceIconView extends View {
     static final int CODE = 24;
     static final int NODE_DELETE = 25;
     static final int NODE_UNLINK = 26;
-    static final int WARNING = 27;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -218,16 +217,6 @@ final class WorkspaceIconView extends View {
                 }
                 path.close();
                 path.addCircle(12f, 12f, 3.2f, Path.Direction.CW);
-                break;
-            case WARNING:
-                path.moveTo(12f, 3f);
-                path.lineTo(22f, 20f);
-                path.lineTo(2f, 20f);
-                path.close();
-                path.moveTo(12f, 9f);
-                path.lineTo(12f, 13.5f);
-                path.moveTo(12f, 16.5f);
-                path.lineTo(12f, 16.7f);
                 break;
             case INFO:
                 path.addCircle(12f, 12f, 9f, Path.Direction.CW);

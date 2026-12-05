@@ -264,25 +264,9 @@ final class GameSigningKeyUi {
         content.addView(info);
 
         if (creating) {
-            LinearLayout warningPanel = new LinearLayout(activity);
-            warningPanel.setOrientation(LinearLayout.VERTICAL);
-            warningPanel.setPadding((int)(14*density), (int)(14*density),
-                (int)(14*density), (int)(14*density));
-            GradientDrawable warningBg = new GradientDrawable();
-            warningBg.setColor(0xFF30291D);
-            warningBg.setStroke(Math.max(1, (int)density), 0xFFB78B42);
-            warningBg.setCornerRadius(12 * density);
-            warningPanel.setBackground(warningBg);
-            TextView warningTitle = text(activity, activity.getString(R.string.cl_locale_sign_12), 15, 0xFFFFCB78);
-            warningTitle.setTypeface(Typeface.DEFAULT_BOLD);
-            warningPanel.addView(warningTitle);
-            TextView warningBody = text(activity,
-                activity.getString(R.string.cl_locale_sign_55),
-                // The warning stays dark in both themes: always use a readable
-                // light foreground instead of the theme-dependent COLOR_TEXT.
-                14, 0xFFFFEED7);
-            warningBody.setPadding(0, (int)(10*density), 0, 0);
-            warningPanel.addView(warningBody);
+            LinearLayout warningPanel = CodeLoveModal.warningPanel(activity,
+                activity.getString(R.string.cl_locale_sign_12),
+                activity.getString(R.string.cl_locale_sign_55));
             LinearLayout.LayoutParams warningParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             warningParams.bottomMargin = (int)(18*density);
