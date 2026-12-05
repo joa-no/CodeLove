@@ -671,7 +671,7 @@ final class NodeEditorView extends FrameLayout {
         panel.addView(heading);
     }
 
-    private void openNodeDialog(Dialog dialog, LinearLayout panel, int widthDp, int heightDp,
+    private void openNodeDialog(Dialog dialog, View panel, int widthDp, int heightDp,
                                 Runnable onDismiss) {
         catalogDialog = dialog;
         dialog.setContentView(panel);
@@ -693,7 +693,9 @@ final class NodeEditorView extends FrameLayout {
             int availableHeight = Math.min(metrics.heightPixels, getRootView().getHeight());
             if (availableHeight <= 0) availableHeight = metrics.heightPixels;
             window.setLayout(Math.min(dp(widthDp), Math.max(1, metrics.widthPixels - dp(24))),
-                    Math.min(dp(heightDp), Math.max(1, availableHeight - dp(24))));
+                    heightDp == WindowManager.LayoutParams.WRAP_CONTENT
+                            ? WindowManager.LayoutParams.WRAP_CONTENT
+                            : Math.min(dp(heightDp), Math.max(1, availableHeight - dp(24))));
         }
     }
 
@@ -713,20 +715,24 @@ final class NodeEditorView extends FrameLayout {
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
         addDialogHeading(panel, heading);
+        // Measure the actual rows, including wrapped parameter values.
+        // Scroll the entire dialog on short screens instead of clipping the
+        // last row against a fixed footer inside an estimated-height window.
         ScrollView scroll = new ScrollView(activity);
-        LinearLayout list = new LinearLayout(activity);
-        list.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
-        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        scroll.setFillViewport(false);
+        scroll.setBackground(surface(Workspace.COLOR_PANEL, 16));
+        scroll.setClipToOutline(true);
+        scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
         for (int i = 0; i < labels.size(); i++) {
             TextView row = control();
             row.setText(labels.get(i));
             row.setTextColor(Workspace.COLOR_TEXT);
-            row.setMinHeight(dp(40));
+            row.setMinHeight(dp(44));
+            row.setPadding(dp(10), dp(8), dp(10), dp(8));
             row.setBackground(surface(Workspace.COLOR_FIELD, 9));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.bottomMargin = dp(4);
-            list.addView(row, params);
+            params.bottomMargin = dp(6);
+            panel.addView(row, params);
             Runnable action = actions.get(i);
             row.setOnClickListener(v -> {
                 dialog.dismiss();
@@ -735,8 +741,8 @@ final class NodeEditorView extends FrameLayout {
         }
         TextView close = dialogButton(android.R.string.cancel, false);
         close.setOnClickListener(v -> dialog.dismiss());
-        panel.addView(close, new LinearLayout.LayoutParams(-1, dp(40)));
-        openNodeDialog(dialog, panel, 380, Math.min(340, 112 + labels.size() * 48), null);
+        panel.addView(close, new LinearLayout.LayoutParams(-1, dp(44)));
+        openNodeDialog(dialog, scroll, 380, WindowManager.LayoutParams.WRAP_CONTENT, null);
     }
 
     private void showDisconnectOptions() {
