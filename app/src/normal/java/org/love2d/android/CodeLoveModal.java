@@ -38,6 +38,38 @@ final class CodeLoveModal {
         okay.setOnClickListener(v -> dialog.dismiss());
     }
 
+    /** Shown only on entry to Node mode; opting out requires explicit acknowledgement. */
+    static void nodeWarning(Activity activity, java.util.function.Consumer<Boolean> onConfirm) {
+        if (notReady(activity)) return;
+        LinearLayout panel = body(activity, activity.getString(R.string.cl_node_warning_title),
+                activity.getString(R.string.cl_node_warning_body));
+        android.widget.CheckBox remember = new android.widget.CheckBox(activity);
+        remember.setText(R.string.cl_node_warning_remember);
+        remember.setTextColor(Workspace.COLOR_TEXT);
+        remember.setTextSize(14);
+        remember.setChecked(false);
+        remember.setButtonTintList(new android.content.res.ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{Workspace.COLOR_FOLDER, Workspace.COLOR_MUTED}));
+        LinearLayout.LayoutParams rememberParams = new LinearLayout.LayoutParams(-1, -2);
+        rememberParams.topMargin = dp(activity, 12);
+        panel.addView(remember, rememberParams);
+        TextView okay = button(activity, activity.getString(R.string.cl_node_warning_acknowledge), true);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(activity, 46));
+        actionParams.topMargin = dp(activity, 12);
+        panel.addView(okay, actionParams);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
+        scroll.setClipToOutline(true);
+        scroll.addView(panel, new android.widget.ScrollView.LayoutParams(-1, -2));
+        Dialog dialog = show(activity, scroll);
+        okay.setOnClickListener(v -> {
+            boolean suppress = remember.isChecked();
+            dialog.dismiss();
+            onConfirm.accept(suppress);
+        });
+    }
+
     static void confirm(Activity activity, String title, String detail,
                         String label, Runnable onConfirm, Runnable onCancel) {
         if (notReady(activity)) return;

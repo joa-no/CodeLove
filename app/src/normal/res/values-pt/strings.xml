@@ -367,4 +367,9 @@
     <string name="cl_node_partial_save">O diagrama foi gravado, mas o Lua não pôde ser salvo. As alterações continuam pendentes; tente novamente após resolver o erro.</string>
     <string name="cl_node_delete_metadata_failed">O arquivo foi excluído, mas não foi possível remover seu diagrama.</string>
     <string name="cl_node_file_indicator">Diagrama Node salvo</string>
+    <string name="cl_node_warning_title">Funcionalidade experimental</string>
+    <string name="cl_node_warning_body">O Node Editor pode apresentar limitações, comportamentos inesperados e incompatibilidades.\n\nNão recomendamos sua utilização como editor principal dos seus projetos.</string>
+    <string name="cl_node_warning_remember">Não mostrar novamente</string>
+    <string name="cl_node_warning_acknowledge">Entendido</string>
+    <string name="cl_node_category_debug">Depuração</string>
 </resources>

@@ -6,6 +6,8 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
+    enum Category { EVENTS, DEBUG }
+
     enum Kind {
         LOAD("love.load", ""), UPDATE("love.update", "dt"),
         DRAW("love.draw", ""),
@@ -18,14 +20,19 @@ final class NodeGraph {
         TOUCH_RELEASED("love.touchreleased", "id, x, y, dx, dy, pressure"),
         FOCUS("love.focus", "focus"),
         RESIZE("love.resize", "w, h"),
-        PRINT("print", null);
+        PRINT("print", null, Category.DEBUG);
         final String title;
         final boolean input;
         final String callbackParameters;
+        final Category category;
         Kind(String title, String callbackParameters) {
+            this(title, callbackParameters, Category.EVENTS);
+        }
+        Kind(String title, String callbackParameters, Category category) {
             this.title = title;
             this.callbackParameters = callbackParameters;
             this.input = callbackParameters == null;
+            this.category = category;
         }
     }
     static final int MAX_NODES = 200;

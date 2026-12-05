@@ -1967,8 +1967,22 @@ public final class Workspace {
     }
 
     private void setNodeMode(boolean enabled) {
-        if (disposed || nodeMode == enabled || editor == null) return;
+        setNodeMode(enabled, false);
+    }
+
+    private void setNodeMode(boolean enabled, boolean warningAccepted) {
+        if (disposed || nodeMode == enabled || editor == null
+                || activity.isFinishing() || activity.isDestroyed()) return;
         if ((enabled || nodeMode) && (playing || preparingPlayback || importingLove)) return;
+        if (enabled && !warningAccepted && !prefs.getBoolean("node_warning_dismissed", false)) {
+            CodeLoveModal.nodeWarning(activity, remember -> {
+                if (disposed || nodeMode || playing || preparingPlayback || importingLove
+                        || activity.isFinishing() || activity.isDestroyed()) return;
+                if (remember) prefs.edit().putBoolean("node_warning_dismissed", true).apply();
+                setNodeMode(true, true);
+            });
+            return;
+        }
         if (!enabled && editor.hasUnsavedNodeGraphs()) {
             CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_unsaved),
                     activity.getString(R.string.cl_node_discard_warning),

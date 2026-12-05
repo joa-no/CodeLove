@@ -367,4 +367,9 @@
     <string name="cl_node_partial_save">Diagram written, but Lua could not be saved. Changes remain pending; retry after resolving the error.</string>
     <string name="cl_node_delete_metadata_failed">Source deleted, but its diagram could not be removed.</string>
     <string name="cl_node_file_indicator">Saved Node diagram</string>
+    <string name="cl_node_warning_title">Experimental feature</string>
+    <string name="cl_node_warning_body">The Node Editor may have limitations, unexpected behavior and incompatibilities.\n\nWe do not recommend using it as the primary editor for your projects.</string>
+    <string name="cl_node_warning_remember">Do not show again</string>
+    <string name="cl_node_warning_acknowledge">Understood</string>
+    <string name="cl_node_category_debug">Debugging</string>
 </resources>

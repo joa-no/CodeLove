@@ -323,6 +323,14 @@ final class NodeEditorView extends FrameLayout {
         return label;
     }
 
+    private int catalogCategoryLabel(NodeGraph.Category category) {
+        switch (category) {
+            case EVENTS: return R.string.cl_node_events;
+            case DEBUG: return R.string.cl_node_category_debug;
+            default: throw new IllegalArgumentException("Unknown node category");
+        }
+    }
+
     private void showCatalog() {
         if (!landscapeAvailable || graph == null || catalogDialog != null
                 || activity.isFinishing() || activity.isDestroyed()) return;
@@ -370,24 +378,63 @@ final class NodeEditorView extends FrameLayout {
         list.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        java.util.EnumSet<NodeGraph.Category> expanded = java.util.EnumSet.noneOf(NodeGraph.Category.class);
         Runnable filter = () -> {
             list.removeAllViews();
             String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
             boolean any = false;
-            for (boolean action : new boolean[]{false, true}) {
-                String category = activity.getString(action ? R.string.cl_node_actions : R.string.cl_node_events);
-                boolean addedHeading = false;
+            for (NodeGraph.Category group : NodeGraph.Category.values()) {
+                boolean action = group != NodeGraph.Category.EVENTS;
+                String category = activity.getString(catalogCategoryLabel(group));
+                java.util.ArrayList<NodeGraph.Kind> matches = new java.util.ArrayList<>();
                 for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
-                    if (kind.input != action || (!kind.title.toLowerCase(Locale.ROOT).contains(query)
-                            && !category.toLowerCase(Locale.ROOT).contains(query))) continue;
-                    if (!addedHeading) {
-                        TextView section = catalogText(category, 11, categoryColor(action));
-                        section.setTypeface(Typeface.DEFAULT_BOLD);
-                        section.setPadding(dp(4), dp(5), 0, dp(4));
-                        list.addView(section);
-                        addedHeading = true;
-                    }
-                    any = true;
+                    if (kind.category == group && (kind.title.toLowerCase(Locale.ROOT).contains(query)
+                            || category.toLowerCase(Locale.ROOT).contains(query))) matches.add(kind);
+                }
+                if (matches.isEmpty()) continue;
+                any = true;
+                boolean open = !query.isEmpty() || expanded.contains(group);
+                LinearLayout section = new LinearLayout(activity);
+                section.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout header = new LinearLayout(activity);
+                header.setGravity(Gravity.CENTER_VERTICAL);
+                header.setPadding(dp(10), 0, dp(10), 0);
+                header.setBackground(surface(Workspace.COLOR_FIELD, 9));
+                WorkspaceIconView categoryIcon = new WorkspaceIconView(activity,
+                        action ? WorkspaceIconView.CODE : WorkspaceIconView.NODE, categoryColor(action));
+                LinearLayout.LayoutParams categoryIconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
+                categoryIconParams.rightMargin = dp(9);
+                header.addView(categoryIcon, categoryIconParams);
+                TextView label = catalogText(category, 13, categoryColor(action));
+                label.setTypeface(Typeface.DEFAULT_BOLD);
+                header.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView count = catalogText(Integer.toString(matches.size()), 12, Workspace.COLOR_MUTED);
+                header.addView(count);
+                WorkspaceIconView arrow = new WorkspaceIconView(activity,
+                        open ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT,
+                        Workspace.COLOR_MUTED);
+                LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(dp(18), dp(18));
+                arrowParams.leftMargin = dp(8);
+                header.addView(arrow, arrowParams);
+                LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, dp(40));
+                headerParams.bottomMargin = dp(4);
+                section.addView(header, headerParams);
+                LinearLayout children = new LinearLayout(activity);
+                children.setOrientation(LinearLayout.VERTICAL);
+                children.setPadding(dp(10), 0, 0, 0);
+                children.setVisibility(open ? View.VISIBLE : View.GONE);
+                section.addView(children, new LinearLayout.LayoutParams(-1, -2));
+                list.addView(section, new LinearLayout.LayoutParams(-1, -2));
+                header.setFocusable(query.isEmpty());
+                if (query.isEmpty()) header.setOnClickListener(v -> {
+                    boolean nextOpen = !expanded.contains(group);
+                    if (nextOpen) expanded.add(group); else expanded.remove(group);
+                    children.setVisibility(nextOpen ? View.VISIBLE : View.GONE);
+                    arrow.setKind(nextOpen ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT);
+                    header.setSelected(nextOpen);
+                });
+                header.setSelected(open);
+                for (NodeGraph.Kind kind : matches) {
                     LinearLayout row = new LinearLayout(activity);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(10), 0, dp(10), 0);
@@ -406,7 +453,7 @@ final class NodeEditorView extends FrameLayout {
                     });
                     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(40));
                     p.bottomMargin = dp(4);
-                    list.addView(row, p);
+                    children.addView(row, p);
                 }
             }
             if (!any) {
@@ -417,7 +464,10 @@ final class NodeEditorView extends FrameLayout {
         };
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { filter.run(); }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                filter.run();
+                scroll.scrollTo(0, 0);
+            }
             @Override public void afterTextChanged(Editable text) {}
         });
         filter.run();

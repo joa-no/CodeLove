@@ -367,4 +367,9 @@
     <string name="cl_node_partial_save">Se escribió el diagrama, pero no se pudo guardar Lua. Los cambios siguen pendientes; vuelve a intentarlo tras resolver el error.</string>
     <string name="cl_node_delete_metadata_failed">El archivo fue eliminado, pero no se pudo eliminar su diagrama.</string>
     <string name="cl_node_file_indicator">Diagrama Node guardado</string>
+    <string name="cl_node_warning_title">Función experimental</string>
+    <string name="cl_node_warning_body">El Node Editor puede presentar limitaciones, comportamientos inesperados e incompatibilidades.\n\nNo recomendamos utilizarlo como editor principal de tus proyectos.</string>
+    <string name="cl_node_warning_remember">No volver a mostrar</string>
+    <string name="cl_node_warning_acknowledge">Entendido</string>
+    <string name="cl_node_category_debug">Depuración</string>
 </resources>
