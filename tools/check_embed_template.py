@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Verify that the exported-game runtime does not include CodeLove editor code.
 
 This checks the unsigned embed APK before it is bundled with CodeLove.

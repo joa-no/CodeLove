@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 joa-no (original CodeLove contributions)
+     SPDX-License-Identifier: Zlib -->
 <resources>
     <!-- Keep the existing five raster densities on Android versions before 26. -->
     <item name="game_launcher" type="drawable">@drawable/love</item>

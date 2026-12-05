@@ -123,7 +123,7 @@ See the [dependency inventory and validation](docs/dependency-audit.md) for tech
 
 ## Licenses & credits
 
-Original CodeLove editor and tooling contributions: [GPL-3.0-only](LICENSE). Original CodeLove contributions to the standalone game runtime: [zlib](LICENSE-runtime.txt). LÖVE and all third-party components retain their respective terms and credits. See [licensing scope](LICENSING.md), [original notices](license.txt), and the documents available offline under **Settings → Licenses and credits → Licenses**. See also the [Terms of service](TERMS.md) for the GitHub edition.
+Copyright (c) 2026 joa-no (original CodeLove contributions only). Original CodeLove editor and tooling contributions: [GPL-3.0-only](LICENSE). Original CodeLove contributions to the standalone game runtime: [zlib](LICENSE-runtime.txt). LÖVE and all third-party components retain their respective terms and credits. See [licensing scope](LICENSING.md), [original notices](license.txt), and the documents available offline under **Settings → Licenses and credits → Licenses**. See also the [Terms of service](TERMS.md) for the GitHub edition.
 
 The corresponding source, SHA-256 checksums and revision inventory are available in `codelove-source.zip` alongside the official APK on [GitHub Releases](https://github.com/joa-no/CodeLove/releases). See [rebuild and relink instructions](docs/rebuild-and-relink.md).
 

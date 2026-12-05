@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Offline APK repackaging fixture generator for CodeLove development tests.
 
 Replaces only assets/game.love in a previously built LÖVE Android embed APK.

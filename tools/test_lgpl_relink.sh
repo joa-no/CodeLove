@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Test replacement of LGPL libraries from the extracted candidate, never official release.
 set -euo pipefail
 root=$(realpath "$1")

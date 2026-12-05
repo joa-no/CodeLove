@@ -1,3 +1,6 @@
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Independent protobuf fixture tests for the production Java manifest editor."""
 from pathlib import Path
 import subprocess

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Verify the actual game bundle payload and decoded manifest in manual CI."""
 import argparse
 from pathlib import Path

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 joa-no (original CodeLove contributions)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // CodeLove editor-only diagnostic bridge, GPL-3.0-only.
 #include <jni.h>
 #include <cstddef>

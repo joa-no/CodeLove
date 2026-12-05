@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 joa-no (original CodeLove contributions)
+     SPDX-License-Identifier: GPL-3.0-only -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/codelove_icon_bg" />
     <foreground android:drawable="@drawable/codelove_brand_fg" />

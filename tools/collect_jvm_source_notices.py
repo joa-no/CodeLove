@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Collect verbatim copyright/license headers from the exact Maven source JARs."""
 import hashlib
 from pathlib import Path

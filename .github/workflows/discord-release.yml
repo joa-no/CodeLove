@@ -1,3 +1,6 @@
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 name: Discord release notification
 run-name: "Discord — ${{ github.event.release.tag_name || inputs.tag || inputs.target }}"
 

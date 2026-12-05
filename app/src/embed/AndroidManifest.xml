@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified for CodeLove; copyright (c) 2026 joa-no (original modifications only).
+     CodeLove contributions: Zlib. Existing third-party notices and licenses remain applicable. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application

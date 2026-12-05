@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Prepare an internal AAB template without duplicating APK native libraries."""
 import argparse
 import hashlib

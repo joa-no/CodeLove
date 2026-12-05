@@ -1,3 +1,6 @@
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 from pathlib import Path
 import tempfile
 import unittest

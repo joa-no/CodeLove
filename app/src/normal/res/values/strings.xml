@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 joa-no (original CodeLove additions and translations only).
+     CodeLove contributions: GPL-3.0-only. Existing upstream terms remain applicable. -->
 <resources>
     <string name="cl_run_project">Run project</string>
     <string name="cl_settings">Settings</string>

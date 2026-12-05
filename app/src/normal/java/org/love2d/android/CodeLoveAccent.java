@@ -1,3 +1,6 @@
+// Copyright (c) 2026 joa-no (original CodeLove contributions)
+// SPDX-License-Identifier: GPL-3.0-only
+
 package org.love2d.android;
 
 /** Named accent colors, independent of the light/dark theme and syntax colors. */

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Preserve the exact NDK LLVM notice collected in build 553."""
 import hashlib
 from pathlib import Path

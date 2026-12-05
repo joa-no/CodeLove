@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 joa-no (original CodeLove contributions)
+     SPDX-License-Identifier: GPL-3.0-only -->
 <resources>
     <string name="cl_export_android_settings">Configurações Android</string>
     <string name="cl_export_architecture">Arquitetura</string>

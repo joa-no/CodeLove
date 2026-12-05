@@ -1,3 +1,6 @@
+// Copyright (c) 2026 joa-no (original CodeLove contributions)
+// SPDX-License-Identifier: GPL-3.0-only
+
 /*
  * CodeLove - menus e janelinhas (nome, confirmacao) desenhados DENTRO da tela
  * do app, por cima de tudo. Assim nao abrem outra janela do Android e o jogo

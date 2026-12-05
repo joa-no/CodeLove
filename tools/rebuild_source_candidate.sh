@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 joa-no (original CodeLove contributions)
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Independently compile the extracted archive, without the original checkout.
 set -euo pipefail
 candidate=$(realpath "$1")

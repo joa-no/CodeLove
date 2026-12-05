@@ -1,3 +1,6 @@
+// Modified for CodeLove; copyright (c) 2026 joa-no (original modifications only).
+// CodeLove contributions: GPL-3.0-only. Original notices and licenses below remain applicable.
+
 /*
  * Copyright (c) 2006-2024 LOVE Development Team
  *

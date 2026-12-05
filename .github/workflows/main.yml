@@ -1,3 +1,6 @@
+# Modified for CodeLove; copyright (c) 2026 joa-no (original modifications only).
+# CodeLove contributions: GPL-3.0-only. Existing third-party notices and licenses remain applicable.
+
 name: build
 run-name: "${{ inputs.mode == 'release' && 'Release' || 'Development' }} — ${{ inputs.build_name || 'CodeLove' }}"
 

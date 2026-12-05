@@ -1,3 +1,6 @@
+// Modified for CodeLove; copyright (c) 2026 joa-no (original modifications only).
+// CodeLove contribution scope: see LICENSING.md (editor/tooling GPL-3.0-only; standalone runtime Zlib).
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
