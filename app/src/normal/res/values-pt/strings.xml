@@ -368,8 +368,8 @@
     <string name="cl_node_partial_save">O diagrama foi gravado, mas o Lua não pôde ser salvo. As alterações continuam pendentes; tente novamente após resolver o erro.</string>
     <string name="cl_node_delete_metadata_failed">O arquivo foi excluído, mas não foi possível remover seu diagrama.</string>
     <string name="cl_node_file_indicator">Diagrama Node salvo</string>
-    <string name="cl_node_warning_title">Atenção — Node Editor experimental</string>
-    <string name="cl_node_warning_body">O Node Editor é experimental e não é recomendado como editor principal. Arquivos Lua visuais e tradicionais podem coexistir no mesmo projeto.</string>
+    <string name="cl_node_warning_title">Node Editor experimental</string>
+    <string name="cl_node_warning_body">O Node Editor permite criar código Lua utilizando nós conectados. Por enquanto, não recomendamos sua utilização como editor principal.</string>
     <string name="cl_node_warning_remember">Não mostrar novamente</string>
     <string name="cl_node_warning_acknowledge">Entendido</string>
     <string name="cl_node_category_debug">Depuração</string>
@@ -409,8 +409,8 @@
     <string name="cl_node_generated_readonly">Arquivo do Node Editor · Somente leitura aqui. Edite o diagrama no modo Node.</string>
     <string name="cl_node_discard_text_draft">Descartar o rascunho de texto não salvo e fechar este arquivo de somente leitura? O Lua salvo e seu diagrama não serão sobrescritos.</string>
     <string name="cl_node_saf_required">Crie arquivos Lua do Node dentro de um projeto SAF selecionado.</string>
-    <string name="cl_node_warning_external_title">Risco de perder o diagrama</string>
-    <string name="cl_node_warning_external_body">Edite arquivos visuais somente no Node Editor do CodeLove. Alterações externas no Lua gerado podem invalidar e remover o diagrama associado. O código Lua é preservado.</string>
+    <string name="cl_node_warning_external_title">Atenção às alterações externas</string>
+    <string name="cl_node_warning_external_body">Arquivos Lua criados pelo Node Editor devem ser editados exclusivamente nele. Modificá-los em outros aplicativos fará com que percam seus nós associados, mas o código Lua será preservado.\n\nEssa restrição não se aplica aos arquivos criados pelo editor tradicional, que podem ser modificados livremente em outros aplicativos.</string>
     <string name="cl_node_traditional_title">Arquivo do editor tradicional</string>
     <string name="cl_node_traditional_detail">Este arquivo pertence ao editor tradicional e não possui um diagrama associado. Você pode visualizar o código aqui, mas não editá-lo.</string>
     <string name="cl_node_view_source">Visualizar código</string>
