@@ -190,16 +190,9 @@ public final class Workspace {
     private int splitStartWidth;
     private boolean splitStartOnLeft;
     private boolean fileDrawerOpen;
-    // 0 = fora da tela; 1 = totalmente aberto. Independente de fileDrawerOpen
-    // enquanto o usuario arrasta o painel ou a animacao termina.
+    // 0 = fora da tela; 1 = totalmente aberto durante a animacao do menu.
     private float drawerProgress;
     private ValueAnimator drawerAnimator;
-    private boolean swipeCandidate;
-    private boolean swipeCaptured;
-    private float swipeDownX;
-    private float swipeDownY;
-    private float swipeStartProgress;
-    private long swipeDownTime;
     private LinearLayout panel;
     private View movePanelButton;
     private View projectExportButton;
@@ -1694,7 +1687,7 @@ public final class Workspace {
     // Posicao do painel, do botao e da area do jogo
     // ------------------------------------------------------------------
 
-    /** Animacao unica para o menu, o toque externo e os gestos. */
+    /** Animacao unica para o menu e o toque externo. */
     private void setDrawerOpen(boolean opened) {
         if (opened && !fileDrawerOpen) {
             InputMethodManager imm = (InputMethodManager)
@@ -1760,88 +1753,6 @@ public final class Workspace {
             }
         });
         animation.start();
-    }
-
-    /**
-     * 0 = toque normal, 1 = gesto capturado (cancelar toque filho),
-     * 2 = continuar consumindo ate levantar. Apenas editor vertical.
-     */
-    static int handleEditorSwipe(Activity activity, MotionEvent event) {
-        Workspace w = currentInstance;
-        if (w == null || w.activity != activity || w.disposed
-            || w.root.getWidth() <= 0
-            || w.nodeMode || !w.isVerticalEditor()) return 0;
-        return w.handleDrawerTouch(event);
-    }
-
-    private int handleDrawerTouch(MotionEvent event) {
-        int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            swipeCaptured = false;
-            swipeDownX = event.getX();
-            swipeDownY = event.getY();
-            swipeDownTime = event.getEventTime();
-            swipeStartProgress = drawerProgress;
-            float left = insetLeft;
-            float width = currentDrawerWidth();
-            swipeCandidate = fileDrawerOpen || drawerProgress > 0.001f
-                ? swipeDownX >= left && swipeDownX <= left + width * drawerProgress
-                : swipeDownX >= left && swipeDownX <= left + dp(44);
-            return 0;
-        }
-        if (action == MotionEvent.ACTION_POINTER_DOWN) {
-            if (swipeCaptured) {
-                swipeCaptured = false;
-                swipeCandidate = false;
-                setDrawerOpen(drawerProgress >= 0.5f);
-                return 2;
-            }
-            swipeCandidate = false;
-            return 0;
-        }
-        if (action == MotionEvent.ACTION_MOVE) {
-            if (!swipeCandidate && !swipeCaptured) return 0;
-            if (event.getPointerCount() != 1) return swipeCaptured ? 2 : 0;
-            float dx = event.getX() - swipeDownX;
-            float dy = event.getY() - swipeDownY;
-            boolean justCaptured = !swipeCaptured;
-            if (!swipeCaptured) {
-                // Nao capturar rolagem vertical na arvore nem no editor.
-                if (Math.abs(dy) > dp(12) && Math.abs(dy) >= Math.abs(dx)) {
-                    swipeCandidate = false;
-                    return 0;
-                }
-                if (Math.abs(dx) < dp(12)
-                    || Math.abs(dx) < Math.abs(dy) * 1.4f) return 0;
-                if ((!fileDrawerOpen && dx <= 0) || (fileDrawerOpen && dx >= 0)) {
-                    swipeCandidate = false;
-                    return 0;
-                }
-                cancelDrawerAnimation();
-                swipeCaptured = true;
-                swipeStartProgress = fileDrawerOpen ? 1f : 0f;
-            }
-            updateDrawerProgress(swipeStartProgress + dx / currentDrawerWidth());
-            return justCaptured ? 1 : 2;
-        }
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            boolean consumed = swipeCaptured;
-            if (consumed) {
-                float dx = event.getX() - swipeDownX;
-                long elapsed = Math.max(1L, event.getEventTime() - swipeDownTime);
-                float speed = Math.abs(dx) * 1000f / elapsed;
-                boolean fling = action != MotionEvent.ACTION_CANCEL
-                    && Math.abs(dx) >= dp(45) && speed >= dp(550);
-                boolean open = action == MotionEvent.ACTION_CANCEL
-                    ? fileDrawerOpen
-                    : fling ? dx > 0 : drawerProgress >= 0.5f;
-                setDrawerOpen(open);
-            }
-            swipeCaptured = false;
-            swipeCandidate = false;
-            return consumed ? 2 : 0;
-        }
-        return swipeCaptured ? 2 : 0;
     }
 
     private void buildSplitDivider() {
@@ -2004,8 +1915,6 @@ public final class Workspace {
         cancelDrawerAnimation();
         fileDrawerOpen = false;
         drawerProgress = 0f;
-        swipeCandidate = false;
-        swipeCaptured = false;
         if (enabled) {
             orientationBeforeNode = activity.getRequestedOrientation();
             nodeMode = true;
@@ -2056,8 +1965,6 @@ public final class Workspace {
             fileDrawerOpen = false;
             cancelDrawerAnimation();
             drawerProgress = 0f;
-            swipeCandidate = false;
-            swipeCaptured = false;
         }
         boolean panelShown = !overlayDrawer || fileDrawerOpen;
         if (movePanelButton != null) {

@@ -7,7 +7,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.MotionEvent;
 import android.widget.RelativeLayout;
 
 /** Editor CodeLove independente da superficie SDL. */
@@ -89,27 +88,6 @@ public final class EditorActivity extends Activity {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused && updater != null) updater.onEditorFocus();
-    }
-
-    /**
-     * Ao detectar o deslize, envia CANCEL ao componente tocado para nao
-     * disparar cliques ou selecao de texto por acidente.
-     */
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent event) {
-        int result = Workspace.handleEditorSwipe(this, event);
-        if (result == 1) {
-            MotionEvent cancel = MotionEvent.obtain(event);
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
-            try {
-                super.dispatchTouchEvent(cancel);
-            } finally {
-                cancel.recycle();
-            }
-            return true;
-        }
-        if (result == 2) return true;
-        return super.dispatchTouchEvent(event);
     }
 
     @Override

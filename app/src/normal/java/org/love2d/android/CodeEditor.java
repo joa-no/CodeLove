@@ -26,6 +26,8 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
@@ -297,7 +299,7 @@ final class CodeEditor {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Sora gerencia a edicao, os numeros de linha, a selecao e a rolagem.
-        soraInput = new io.github.rosemoe.sora.widget.CodeEditor(activity);
+        soraInput = new TabSwipeInput(activity);
         // Keep blinking, but move the caret immediately with each edit.
         soraInput.setCursorAnimationEnabled(false);
         soraInput.setTypefaceText(Typeface.MONOSPACE);
@@ -950,6 +952,114 @@ final class CodeEditor {
         activateTab(tab);
         listener.onEdited();
         return null;
+    }
+
+    /**
+     * Only gestures starting in the upper half of the actual text viewport
+     * may switch tabs. Sora keeps ownership of selection handles and scrolling.
+     */
+    private final class TabSwipeInput extends io.github.rosemoe.sora.widget.CodeEditor {
+        private final int slop;
+        private boolean candidate;
+        private boolean captured;
+        private boolean aborted;
+        private float downX, downY;
+        private int direction;
+        private File startFile;
+
+        TabSwipeInput(Activity context) {
+            super(context);
+            slop = Math.max(dp(12), ViewConfiguration.get(context).getScaledTouchSlop());
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                captured = false;
+                aborted = false;
+                downX = event.getX();
+                downY = event.getY();
+                startFile = file;
+                candidate = !nodeMode && startFile != null && openTabs.size() > 1
+                        && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+                        && downY < getHeight() / 2f && !getCursor().isSelected();
+                boolean handled = super.dispatchTouchEvent(event);
+                // Sora detects scrollbar and cursor-handle grabs on DOWN.
+                if (!handled || getEventHandler().handlingMotions()) candidate = false;
+                return handled;
+            }
+
+            if (captured) {
+                if (action == MotionEvent.ACTION_POINTER_DOWN) aborted = true;
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    captured = false;
+                    candidate = false;
+                    float dx = event.getX() - downX;
+                    float dy = event.getY() - downY;
+                    if (!aborted && action == MotionEvent.ACTION_UP && !nodeMode
+                            && startFile != null && startFile.equals(file)
+                            && dx * direction >= dp(48) && Math.abs(dx) >= 1.5f * Math.abs(dy)) {
+                        switchAdjacentTab(direction < 0 ? 1 : -1);
+                    }
+                    startFile = null;
+                }
+                return true;
+            }
+
+            if (action == MotionEvent.ACTION_POINTER_DOWN
+                    || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                candidate = false;
+                startFile = null;
+            } else if (candidate && action == MotionEvent.ACTION_MOVE) {
+                if (nodeMode || startFile == null || !startFile.equals(file)
+                        || event.getPointerCount() != 1 || getCursor().isSelected()
+                        || getEventHandler().handlingMotions()
+                        || event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
+                    candidate = false;
+                } else {
+                    float dx = event.getX() - downX;
+                    float dy = event.getY() - downY;
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) >= slop) {
+                        // Lock the axis once; a vertical/diagonal scroll cannot
+                        // turn into a tab swipe later in the same gesture.
+                        candidate = false;
+                        if (Math.abs(dx) >= 1.5f * Math.abs(dy)) {
+                            captured = true;
+                            direction = dx < 0 ? -1 : 1;
+                            MotionEvent cancel = MotionEvent.obtain(event);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            try {
+                                super.dispatchTouchEvent(cancel);
+                            } finally {
+                                cancel.recycle();
+                            }
+                            return true;
+                        }
+                    }
+                }
+            }
+            return super.dispatchTouchEvent(event);
+        }
+    }
+
+    private void switchAdjacentTab(int delta) {
+        ArrayList<TabState> tabs = new ArrayList<>(openTabs.values());
+        for (int i = 0; i < tabs.size(); i++) {
+            if (!tabs.get(i).file.equals(file)) continue;
+            int next = i + delta;
+            if (next < 0 || next >= tabs.size()) return;
+            TabState target = tabs.get(next);
+            activateTab(target);
+            // Reveal the selected tab even when the strip is horizontally scrolled.
+            tabsScroller.post(() -> {
+                if (!target.file.equals(file) || next >= tabsRow.getChildCount()) return;
+                View cell = tabsRow.getChildAt(next);
+                cell.requestRectangleOnScreen(new android.graphics.Rect(
+                        0, 0, cell.getWidth(), cell.getHeight()), false);
+            });
+            return;
+        }
     }
 
     private void activateTab(TabState tab) {
