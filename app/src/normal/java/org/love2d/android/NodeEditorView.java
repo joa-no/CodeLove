@@ -102,7 +102,9 @@ final class NodeEditorView extends FrameLayout {
         });
         unlink.setOnClickListener(v -> {
             if (graph != null && selected != null) {
-                graph.disconnect(selected);
+                if (selected.kind.isValue()) graph.disconnectDataOutput(selected);
+                else if (selected.dataSource() != null) graph.disconnectDataInput(selected);
+                else graph.disconnect(selected);
                 pending = null;
                 refreshContent();
             }
@@ -300,10 +302,11 @@ final class NodeEditorView extends FrameLayout {
                 : loadFailed ? R.string.cl_node_load_failed
                 : graph == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
         delete.setEnabled(active && selected != null);
-        unlink.setEnabled(active && selected != null && selected.next != null);
+        unlink.setEnabled(active && selected != null && (selected.next != null
+                || selected.dataSource() != null || graph.hasDataConsumers(selected)));
         delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
         unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
-        parameters.setEnabled(active && selected != null && selected.kind == NodeGraph.Kind.PRINT);
+        parameters.setEnabled(active && selected != null && selected.kind.parameterType != null);
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
         preview.setEnabled(active);
         updateSaveState();
@@ -313,6 +316,24 @@ final class NodeEditorView extends FrameLayout {
     private int categoryColor(boolean action) {
         return action ? (Workspace.isLightTheme() ? 0xFF247958 : 0xFF79C5A2)
                 : Workspace.COLOR_LUA;
+    }
+
+    private int dataColor() {
+        return Workspace.isLightTheme() ? 0xFF7047A6 : 0xFFBB9CEB;
+    }
+
+    private int categoryColor(NodeGraph.Category category) {
+        return category == NodeGraph.Category.VALUES ? dataColor()
+                : categoryColor(category != NodeGraph.Category.EVENTS);
+    }
+
+    private String nodeTitle(NodeGraph.Kind kind) {
+        switch (kind) {
+            case TEXT: return activity.getString(R.string.cl_node_value_text);
+            case NUMBER: return activity.getString(R.string.cl_node_value_number);
+            case BOOLEAN: return activity.getString(R.string.cl_node_value_boolean);
+            default: return kind.title;
+        }
     }
 
     private TextView catalogText(String text, int size, int color) {
@@ -326,6 +347,7 @@ final class NodeEditorView extends FrameLayout {
     private int catalogCategoryLabel(NodeGraph.Category category) {
         switch (category) {
             case EVENTS: return R.string.cl_node_events;
+            case VALUES: return R.string.cl_node_category_values;
             case DEBUG: return R.string.cl_node_category_debug;
             default: throw new IllegalArgumentException("Unknown node category");
         }
@@ -389,6 +411,7 @@ final class NodeEditorView extends FrameLayout {
                 java.util.ArrayList<NodeGraph.Kind> matches = new java.util.ArrayList<>();
                 for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
                     if (kind.category == group && (kind.title.toLowerCase(Locale.ROOT).contains(query)
+                            || nodeTitle(kind).toLowerCase(Locale.ROOT).contains(query)
                             || category.toLowerCase(Locale.ROOT).contains(query))) matches.add(kind);
                 }
                 if (matches.isEmpty()) continue;
@@ -401,11 +424,11 @@ final class NodeEditorView extends FrameLayout {
                 header.setPadding(dp(10), 0, dp(10), 0);
                 header.setBackground(surface(Workspace.COLOR_FIELD, 9));
                 WorkspaceIconView categoryIcon = new WorkspaceIconView(activity,
-                        action ? WorkspaceIconView.CODE : WorkspaceIconView.NODE, categoryColor(action));
+                        action ? WorkspaceIconView.CODE : WorkspaceIconView.NODE, categoryColor(group));
                 LinearLayout.LayoutParams categoryIconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
                 categoryIconParams.rightMargin = dp(9);
                 header.addView(categoryIcon, categoryIconParams);
-                TextView label = catalogText(category, 13, categoryColor(action));
+                TextView label = catalogText(category, 13, categoryColor(group));
                 label.setTypeface(Typeface.DEFAULT_BOLD);
                 header.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
                 TextView count = catalogText(Integer.toString(matches.size()), 12, Workspace.COLOR_MUTED);
@@ -440,11 +463,11 @@ final class NodeEditorView extends FrameLayout {
                     row.setPadding(dp(10), 0, dp(10), 0);
                     row.setBackground(surface(Workspace.COLOR_FIELD, 9));
                     WorkspaceIconView icon = new WorkspaceIconView(activity,
-                            action ? WorkspaceIconView.CODE : WorkspaceIconView.NODE, categoryColor(action));
+                            action ? WorkspaceIconView.CODE : WorkspaceIconView.NODE, categoryColor(group));
                     LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
                     iconParams.rightMargin = dp(9);
                     row.addView(icon, iconParams);
-                    TextView name = catalogText(kind.title, 13, Workspace.COLOR_TEXT);
+                    TextView name = catalogText(nodeTitle(kind), 13, Workspace.COLOR_TEXT);
                     row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                     row.setFocusable(true);
                     row.setOnClickListener(view -> {
@@ -548,14 +571,22 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private void showParameters() {
-        if (!canOpenNodeDialog() || selected == null || selected.kind != NodeGraph.Kind.PRINT) return;
+        if (!canOpenNodeDialog() || selected == null || selected.kind.parameterType == null) return;
         final NodeGraph current = graph;
         final NodeGraph.Node node = selected;
-        ui.askNodeParameter(activity.getString(R.string.cl_node_parameters) + " — print",
-                node.text(), activity.getString(R.string.cl_node_apply_parameter),
+        String title = activity.getString(R.string.cl_node_parameters) + " — " + nodeTitle(node.kind);
+        if (node.kind.parameterType == NodeGraph.ValueType.BOOLEAN) {
+            CodeLoveModal.choose(activity, title, activity.getString(R.string.cl_node_value_current, node.text()),
+                    "true", () -> { if (graph == current && current.setText(node, "true")) refreshContent(); },
+                    "false", () -> { if (graph == current && current.setText(node, "false")) refreshContent(); });
+            return;
+        }
+        if (node.dataSource() != null) title += " (" + activity.getString(R.string.cl_node_value_fallback) + ")";
+        ui.askNodeParameter(title, node.text(), activity.getString(R.string.cl_node_apply_parameter),
                 NodeGraph.MAX_TEXT_LENGTH,
                 value -> graph == current && current.setText(node, value)
-                        ? null : activity.getString(R.string.cl_node_invalid_parameter),
+                        ? null : activity.getString(node.kind.parameterType == NodeGraph.ValueType.NUMBER
+                                ? R.string.cl_node_invalid_number : R.string.cl_node_invalid_parameter),
                 value -> refreshContent());
     }
 
@@ -638,7 +669,7 @@ final class NodeEditorView extends FrameLayout {
         for (int pass = 0; pass < graph.nodes().size(); pass++) {
             boolean overlap = false;
             for (NodeGraph.Node n : graph.nodes()) {
-                if (Math.abs(n.x - x) < GridCanvas.W && Math.abs(n.y - y) < GridCanvas.H) {
+                if (Math.abs(n.x - x) < GridCanvas.W && Math.abs(n.y - y) < GridCanvas.MAX_H) {
                     overlap = true; break;
                 }
             }
@@ -694,7 +725,11 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private final class GridCanvas extends View {
-        static final float W = 132f, H = 60f, PORT_Y = 43f;
+        static final float W = 132f, H = 60f, MAX_H = 94f, PORT_Y = 43f, DATA_Y = 76f;
+
+        private float height(NodeGraph.Node node) {
+            return node.kind.dataInputType != null ? MAX_H : H;
+        }
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path line = new Path();
         private final RectF rect = new RectF();
@@ -727,7 +762,7 @@ final class NodeEditorView extends FrameLayout {
 
         void center(NodeGraph.Node n) {
             offsetX = getWidth() / 2f - (n.x + W / 2f) * scale();
-            offsetY = getHeight() / 2f - (n.y + H / 2f) * scale();
+            offsetY = getHeight() / 2f - (n.y + height(n) / 2f) * scale();
             invalidate();
         }
 
@@ -756,8 +791,13 @@ final class NodeEditorView extends FrameLayout {
             c.scale(scale(), scale());
             for (NodeGraph.Node n : graph.nodes()) if (n.next != null)
                 edge(c, n.x + W, n.y + PORT_Y, n.next.x, n.next.y + PORT_Y, Workspace.COLOR_MUTED);
+            for (NodeGraph.Node n : graph.nodes()) if (n.dataSource() != null) {
+                NodeGraph.Node source = n.dataSource();
+                edge(c, source.x + W, source.y + PORT_Y, n.x, n.y + DATA_Y, dataColor());
+            }
             if (pending != null && connecting)
-                edge(c, pending.x + W, pending.y + PORT_Y, worldX(lastX), worldY(lastY), Workspace.COLOR_FOLDER);
+                edge(c, pending.x + W, pending.y + PORT_Y, worldX(lastX), worldY(lastY),
+                        pending.kind.isValue() ? dataColor() : Workspace.COLOR_FOLDER);
             for (NodeGraph.Node n : graph.nodes()) drawNode(c, n);
             c.restore();
         }
@@ -776,10 +816,11 @@ final class NodeEditorView extends FrameLayout {
 
         private void drawNode(Canvas c, NodeGraph.Node n) {
             float x = n.x, y = n.y;
-            int accent = categoryColor(n.kind.input);
+            int accent = categoryColor(n.kind.category);
+            float height = height(n);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Workspace.COLOR_PANEL);
-            rect.set(x, y, x + W, y + H);
+            rect.set(x, y, x + W, y + height);
             c.drawRoundRect(rect, 9, 9, paint);
             // Tint only the header, keeping category labels readable on both themes.
             c.save();
@@ -801,32 +842,47 @@ final class NodeEditorView extends FrameLayout {
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setTextSize(12);
             paint.setColor(accent);
-            c.drawText(n.kind.title, x + 11, y + 17, paint);
+            c.save();
+            c.clipRect(x + 10, y, x + W - 5, y + 26);
+            c.drawText(nodeTitle(n.kind), x + 11, y + 17, paint);
+            c.restore();
             paint.setTypeface(Typeface.DEFAULT);
             paint.setColor(Workspace.COLOR_MUTED);
             paint.setTextSize(10.5f);
-            String detail = n.kind == NodeGraph.Kind.PRINT && !n.text().isEmpty()
-                    ? n.text().replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
+            String detail = n.kind.isValue() ? n.text()
                     : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
             c.save();
-            c.clipRect(x + 10, y + 28, x + W - 10, y + H - 3);
-            c.drawText(detail, x + 11, y + 43, paint);
+            c.clipRect(x + 10, y + 28, x + W - 10, y + 58);
+            c.drawText(detail.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
+                    x + 11, y + 43, paint);
             c.restore();
+            if (n.kind.dataInputType != null) {
+                String value = n.dataSource() == null ? n.text() : nodeTitle(n.dataSource().kind);
+                String label = activity.getString(R.string.cl_node_value_input) + ": " + value;
+                paint.setColor(dataColor());
+                c.save();
+                c.clipRect(x + 10, y + 59, x + W - 10, y + height - 3);
+                c.drawText(label.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
+                        x + 11, y + DATA_Y, paint);
+                c.restore();
+                port(c, x, y + DATA_Y, n.dataSource() != null, false, dataColor());
+            }
             boolean incoming = false;
             if (n.kind.input) {
                 for (NodeGraph.Node other : graph.nodes()) if (other.next == n) { incoming = true; break; }
-                port(c, x, y + PORT_Y, incoming, false);
+                port(c, x, y + PORT_Y, incoming, false, Workspace.COLOR_MUTED);
             }
-            port(c, x + W, y + PORT_Y, n.next != null, n == pending);
+            port(c, x + W, y + PORT_Y, n.kind.isValue() ? graph.hasDataConsumers(n) : n.next != null,
+                    n == pending, n.kind.isValue() ? dataColor() : Workspace.COLOR_MUTED);
         }
 
-        private void port(Canvas c, float x, float y, boolean linked, boolean active) {
+        private void port(Canvas c, float x, float y, boolean linked, boolean active, int color) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Workspace.COLOR_OUTER);
             c.drawCircle(x, y, 4.6f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.3f);
-            paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
+            paint.setColor(active ? Workspace.COLOR_FOLDER : color);
             c.drawCircle(x, y, 4.6f, paint);
             if (linked || active) {
                 paint.setStyle(Paint.Style.FILL);
@@ -839,10 +895,15 @@ final class NodeEditorView extends FrameLayout {
             if (graph == null) return null;
             List<NodeGraph.Node> nodes = graph.nodes();
             float radius = Math.max(10, dp(16) / scale());
+            boolean data = input && pending != null && pending.kind.isValue();
             for (int i = nodes.size() - 1; i >= 0; i--) {
                 NodeGraph.Node n = nodes.get(i);
-                if (input && !n.kind.input) continue;
-                if (Math.hypot(x - (n.x + (input ? 0 : W)), y - n.y - PORT_Y) <= radius) return n;
+                if (input && (data ? n.kind.dataInputType == null : !n.kind.input)) continue;
+                float portY = data ? DATA_Y : PORT_Y;
+                // Keep the adjacent execution/data rows distinct, including at minimum zoom.
+                float verticalRadius = input && n.kind.dataInputType != null ? Math.min(15, radius) : radius;
+                if (Math.abs(y - n.y - portY) <= verticalRadius
+                        && Math.hypot(x - (n.x + (input ? 0 : W)), y - n.y - portY) <= radius) return n;
             }
             return null;
         }
@@ -851,14 +912,17 @@ final class NodeEditorView extends FrameLayout {
             List<NodeGraph.Node> nodes = graph.nodes();
             for (int i = nodes.size() - 1; i >= 0; i--) {
                 NodeGraph.Node n = nodes.get(i);
-                if (x >= n.x && x <= n.x + W && y >= n.y && y <= n.y + H) return n;
+                if (x >= n.x && x <= n.x + W && y >= n.y && y <= n.y + height(n)) return n;
             }
             return null;
         }
 
         private void finishConnection(NodeGraph.Node target) {
-            if (pending != null && target != null && !graph.connect(pending, target))
-                CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
+            if (pending != null && target != null) {
+                boolean linked = pending.kind.isValue() ? graph.connectData(pending, target)
+                        : graph.connect(pending, target);
+                if (!linked) CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
+            }
             pending = null;
             connecting = false;
             refreshContent();

@@ -372,4 +372,12 @@
     <string name="cl_node_warning_remember">Do not show again</string>
     <string name="cl_node_warning_acknowledge">Understood</string>
     <string name="cl_node_category_debug">Debugging</string>
+    <string name="cl_node_category_values">Values</string>
+    <string name="cl_node_value_text">Text</string>
+    <string name="cl_node_value_number">Number</string>
+    <string name="cl_node_value_boolean">Boolean</string>
+    <string name="cl_node_value_input">Value</string>
+    <string name="cl_node_value_fallback">fallback</string>
+    <string name="cl_node_value_current">Current value: %1$s</string>
+    <string name="cl_node_invalid_number">Enter a finite decimal number (for example 12.5 or -2).</string>
 </resources>

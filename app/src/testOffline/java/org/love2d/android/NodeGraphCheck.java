@@ -85,6 +85,39 @@ public final class NodeGraphCheck {
         }
         require(inputs.preview().isRunnable(), "New callback graph can run");
         require(inputs.preview().code.equals(expected.toString()), "New callback Lua signatures/order");
+        NodeGraph data = new NodeGraph();
+        NodeGraph.Node start = data.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node first = data.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node second = data.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node numeric = data.add(NodeGraph.Kind.NUMBER, 0, 0);
+        NodeGraph.Node logical = data.add(NodeGraph.Kind.BOOLEAN, 0, 0);
+        NodeGraph.Node literal = data.add(NodeGraph.Kind.TEXT, 0, 0);
+        require(data.add(NodeGraph.Kind.NUMBER, 0, 0) != null, "Multiple literal nodes");
+        require(numeric.text().equals("0") && logical.text().equals("false"), "Typed defaults");
+        require(data.setText(numeric, "12.5e-2"), "Number parameter");
+        require(!data.setText(numeric, "1; print(2)") && !data.setText(numeric, "1e999")
+                && !data.setText(numeric, "NaN") && !data.setText(numeric, "+1"), "Invalid numbers");
+        require(data.setText(logical, "true") && !data.setText(logical, "yes"), "Boolean parameter");
+        require(data.setText(literal, "a\"b") && data.setText(first, "fallback"), "Text parameter");
+        require(data.connect(start, first) && data.connect(first, second), "Execution chain");
+        require(!data.connect(start, numeric) && !data.connect(numeric, first), "Separate execution ports");
+        require(!data.connectData(start, first) && !data.connectData(numeric, logical)
+                && !data.connectData(numeric, numeric), "Invalid data ports");
+        require(data.connectData(numeric, first) && data.connectData(numeric, second), "Data fanout");
+        require(!data.connectData(logical, first), "Occupied data input");
+        data.markSaved();
+        require(data.connectData(numeric, first) && !data.isDirty(), "Repeated connection is unchanged");
+        require(data.preview().isRunnable() && data.preview().disconnectedActions == 0, "Unused values are not actions");
+        require(data.preview().code.equals("function love.load()\n    print(12.5e-2)\n    print(12.5e-2)\nend\n"), "Numeric Lua");
+        data.disconnectDataInput(first);
+        require(first.dataSource() == null && second.dataSource() == numeric, "Independent data inputs");
+        require(data.preview().code.contains("print(\"fallback\")"), "Fallback restored");
+        require(data.connectData(logical, first) && data.preview().code.contains("print(true)"), "Boolean Lua");
+        data.remove(numeric);
+        require(second.dataSource() == null && first.next == second, "Delete clears only relevant data links");
+        data.disconnectDataOutput(logical);
+        require(data.connectData(literal, first) && data.preview().code.contains("print(\"a\\\"b\")"), "Escaped linked text");
+        require(!data.connectData(new NodeGraph().add(NodeGraph.Kind.NUMBER, 0, 0), second), "Foreign data source");
         System.out.println("Node graph and Lua preview checks passed");
     }
 }

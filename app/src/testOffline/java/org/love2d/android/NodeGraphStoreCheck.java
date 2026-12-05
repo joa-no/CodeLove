@@ -39,7 +39,7 @@ public final class NodeGraphStoreCheck {
         // Every event kind must survive the existing CLNODE1 format unchanged.
         NodeGraph expanded = new NodeGraph();
         for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
-            if (kind.input) continue;
+            if (!kind.isEvent()) continue;
             NodeGraph.Node event = expanded.add(kind, 12, 34);
             NodeGraph.Node action = expanded.add(NodeGraph.Kind.PRINT, 90, 34);
             require(expanded.setText(action, kind.title), "Expanded event parameter");
@@ -50,6 +50,25 @@ public final class NodeGraphStoreCheck {
         require(expandedRestored.preview().code.equals(expanded.preview().code), "Expanded callback source");
         require(expandedRestored.preview().isRunnable(), "Restored callbacks runnable");
         require(NodeGraphStore.encode(expandedRestored).equals(expandedEncoded), "Expanded event round trip");
+        require(encoded.startsWith("CLNODE1\n"), "Legacy diagrams keep the original format");
+        NodeGraph values = new NodeGraph();
+        NodeGraph.Node number = values.add(NodeGraph.Kind.NUMBER, 1, 2);
+        NodeGraph.Node action = values.add(NodeGraph.Kind.PRINT, 3, 4);
+        NodeGraph.Node root = values.add(NodeGraph.Kind.LOAD, 5, 6);
+        require(values.setText(number, "-0.25") && values.setText(action, "fallback"), "Typed values");
+        require(values.connect(root, action) && values.connectData(number, action), "Both link kinds");
+        String raw = NodeGraphStore.encode(values);
+        require(raw.startsWith("CLNODE2\n"), "Data format");
+        NodeGraph decoded = NodeGraphStore.decode(raw);
+        require(decoded.nodes().get(1).dataSource() == decoded.nodes().get(0), "Restored source reference");
+        require(decoded.nodes().get(1).text().equals("fallback"), "Preserved fallback");
+        require(decoded.preview().code.equals(values.preview().code) && !decoded.isDirty(), "Same generated source");
+        require(NodeGraphStore.encode(decoded).equals(raw), "Deterministic data round trip");
+        reject("CLNODE1\n1\nNUMBER 0.0 0.0 -1 1\n0\n");
+        reject("CLNODE2\n1\nPRINT 0.0 0.0 -1 0 0\n\n");
+        reject("CLNODE2\n1\nNUMBER 0.0 0.0 -1 -1 3\nNaN\n");
+        reject("CLNODE2\n1\nBOOLEAN 0.0 0.0 -1 -1 3\nyes\n");
+        reject("CLNODE2\n1\nPRINT 0.0 0.0 -1 4 0\n\n");
         System.out.println("Portable Node graph codec checks passed");
     }
 }
