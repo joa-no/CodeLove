@@ -14,6 +14,26 @@ final class NodeGraphStore {
 
     private NodeGraphStore() {}
 
+    static final class OpenDiagram {
+        final NodeGraph graph;
+        final NodeGraph.SourceBinding binding;
+        OpenDiagram(NodeGraph graph, NodeGraph.SourceBinding binding) {
+            this.graph = graph;
+            this.binding = binding;
+        }
+    }
+
+    /** Never activate a saved diagram whose generated source differs from the current Lua. */
+    static OpenDiagram openForSource(String metadata, String current) throws IOException {
+        if (metadata == null)
+            return new OpenDiagram(new NodeGraph(), new NodeGraph.SourceBinding(current, null));
+        NodeGraph saved = decode(metadata);
+        String source = saved.preview().code;
+        boolean detached = current != null && !source.equals(current);
+        return new OpenDiagram(detached ? new NodeGraph() : saved,
+                new NodeGraph.SourceBinding(source, metadata, detached));
+    }
+
     static String encode(NodeGraph graph) throws IOException {
         List<NodeGraph.Node> nodes = graph.nodes();
         int version = 1;

@@ -111,6 +111,24 @@ public final class NodeGraphStoreCheck {
                 && NodeGraphStore.encode(varRestored).equals(varRaw) && !varRestored.isDirty(), "Variable round trip");
         reject("CLNODE3\n1\nGET_NUMBER 0.0 0.0 -1 0 0\n\n");
         reject("CLNODE2\n1\nGET_NUMBER 0.0 0.0 -1 -1 5\nvalue\n");
+        NodeGraphStore.OpenDiagram associated = NodeGraphStore.openForSource(varRaw, vars.preview().code);
+        require(!associated.binding.detached && !associated.graph.isDirty()
+                && associated.graph.preview().code.equals(vars.preview().code), "Matching saved graph opens normally");
+        String unrelated = "function love.draw() end\n";
+        NodeGraphStore.OpenDiagram replaced = NodeGraphStore.openForSource(varRaw, unrelated);
+        require(replaced.binding.detached && replaced.graph.nodes().isEmpty()
+                && !replaced.graph.isDirty() && !replaced.graph.preview().isRunnable(), "External replacement opens empty clean graph");
+        require(replaced.binding.matchesMetadata(varRaw) && !replaced.binding.matchesSource(unrelated),
+                "Original metadata and source baseline preserved");
+        NodeGraphStore.OpenDiagram restored = NodeGraphStore.openForSource(replaced.binding.metadata, vars.preview().code);
+        require(!restored.binding.detached && restored.graph.preview().code.equals(vars.preview().code),
+                "Restore original Lua restores its matching saved diagram");
+        NodeGraphStore.OpenDiagram fresh = NodeGraphStore.openForSource(null, unrelated);
+        require(!fresh.binding.detached && fresh.graph.nodes().isEmpty()
+                && fresh.binding.matchesSource(unrelated), "Unassociated manual Lua");
+        require(NodeGraphStore.openForSource(varRaw, "").binding.detached, "Empty replacement is still a replacement");
+        require(replaced.graph.add(NodeGraph.Kind.LOAD, 0, 0) != null && replaced.graph.isDirty()
+                && replaced.binding.matchesMetadata(varRaw), "New local edits do not change saved metadata");
         System.out.println("Portable Node graph codec checks passed");
     }
 }

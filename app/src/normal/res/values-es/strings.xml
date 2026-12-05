@@ -403,4 +403,9 @@
     <string name="cl_node_conflict_unsaved">Desincronizado · sin guardar</string>
     <string name="cl_node_run_conflict">El Lua o el diagrama cambió. Resuelve la diferencia antes de ejecutar en modo Node.</string>
     <string name="cl_node_replace_confirm">Reemplazar Lua</string>
+    <string name="cl_node_detached_notice">El Lua cambió. El diagrama anterior se conserva y ya no está activo.</string>
+    <string name="cl_node_detached_status">Diagrama desvinculado</string>
+    <string name="cl_node_detached_hint">Ningún diagrama coincide con el Lua actual. Se conserva el anterior. Pulsa + para crear uno nuevo.</string>
+    <string name="cl_node_replace_detached">Guardar también reemplaza el diagrama anterior.</string>
+    <string name="cl_node_replace_diagram_confirm">Reemplazar diagrama</string>
 </resources>

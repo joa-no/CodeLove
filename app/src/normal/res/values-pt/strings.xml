@@ -403,4 +403,9 @@
     <string name="cl_node_conflict_unsaved">Dessincronizado · não salvo</string>
     <string name="cl_node_run_conflict">O Lua ou o diagrama mudou. Resolva a divergência antes de executar no modo Node.</string>
     <string name="cl_node_replace_confirm">Substituir Lua</string>
+    <string name="cl_node_detached_notice">O Lua mudou. O diagrama anterior foi preservado e não está mais ativo.</string>
+    <string name="cl_node_detached_status">Diagrama desassociado</string>
+    <string name="cl_node_detached_hint">Nenhum diagrama correspondente ao Lua atual. O anterior foi preservado. Toque em + para criar um novo.</string>
+    <string name="cl_node_replace_detached">Salvar também substitui o diagrama anterior.</string>
+    <string name="cl_node_replace_diagram_confirm">Substituir diagrama</string>
 </resources>

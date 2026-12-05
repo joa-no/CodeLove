@@ -128,9 +128,14 @@ final class NodeGraph {
     /** The persisted association is independent of in-memory diagram edits. */
     static final class SourceBinding {
         final String source, metadata;
+        final boolean detached;
         SourceBinding(String source, String metadata) {
+            this(source, metadata, false);
+        }
+        SourceBinding(String source, String metadata, boolean detached) {
             this.source = source;
             this.metadata = metadata;
+            this.detached = detached;
         }
 
         boolean matchesSource(String current) {

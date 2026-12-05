@@ -652,13 +652,19 @@ final class CodeEditor {
                         || (!current.isEmpty() && !previouslyGenerated));
         if (replacing)
             warning = activity.getString(R.string.cl_node_replace_source, expectedFile.getName());
+        boolean replacingDiagram = nodeEditor.isDetached();
+        if (replacingDiagram) {
+            String diagramWarning = activity.getString(R.string.cl_node_replace_detached);
+            warning = warning == null ? diagramWarning : warning + "\n\n" + diagramWarning;
+        }
         if (preview.disconnectedActions > 0) {
             String detached = activity.getString(R.string.cl_node_unconnected, preview.disconnectedActions);
             warning = warning == null ? detached : warning + "\n\n" + detached;
         }
         if (warning != null) {
             CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_save),
-                    warning, activity.getString(replacing ? R.string.cl_node_replace_confirm
+                    warning, activity.getString(replacingDiagram ? R.string.cl_node_replace_diagram_confirm
+                            : replacing ? R.string.cl_node_replace_confirm
                             : R.string.cl_node_save), commit, () -> {});
         } else commit.run();
     }

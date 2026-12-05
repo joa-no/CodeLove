@@ -177,10 +177,7 @@ final class NodeEditorView extends FrameLayout {
             if (graph == null || !graph.isDirty()) {
                 try {
                     String raw = storage.readNodeMetadata(file);
-                    graph = raw == null ? new NodeGraph() : NodeGraphStore.decode(raw);
-                    graphs.put(graphKey, graph);
-                    bindings.put(graphKey, new NodeGraph.SourceBinding(
-                            raw == null ? originalLua : graph.preview().code, raw));
+                    installDiagram(NodeGraphStore.openForSource(raw, originalLua));
                 } catch (java.io.IOException | RuntimeException error) {
                     android.util.Log.w("CodeLove", "Cannot load project Node diagram", error);
                     graph = null;
@@ -195,6 +192,19 @@ final class NodeEditorView extends FrameLayout {
 
     boolean isCurrentGraph(NodeGraph expected) { return graph == expected && graphKey != null; }
 
+    private void installDiagram(NodeGraphStore.OpenDiagram opened) {
+        graph = opened.graph;
+        graphs.put(graphKey, graph);
+        bindings.put(graphKey, opened.binding);
+        selected = pending = null;
+        grid.reset();
+    }
+
+    boolean isDetached() {
+        NodeGraph.SourceBinding binding = bindings.get(graphKey);
+        return binding != null && binding.detached;
+    }
+
     private void observeSource(String current) {
         observedSource = current;
         NodeGraph.SourceBinding binding = bindings.get(graphKey);
@@ -204,9 +214,22 @@ final class NodeEditorView extends FrameLayout {
             binding = new NodeGraph.SourceBinding(current, null);
             bindings.put(graphKey, binding);
         }
-        boolean differs = graph != null && (binding == null || !binding.matchesSource(current));
-        if (differs && !sourceConflict)
-            CodeLoveNotice.show(activity, R.string.cl_node_source_differs);
+        boolean wasDetached = binding != null && binding.detached;
+        // Only clean graphs can be replaced. Keep actual pending edits on conflict.
+        if (graph != null && !graph.isDirty() && binding != null && binding.metadata != null
+                && current != null && binding.detached == binding.matchesSource(current)) {
+            try {
+                installDiagram(NodeGraphStore.openForSource(binding.metadata, current));
+                binding = bindings.get(graphKey);
+            } catch (java.io.IOException error) {
+                android.util.Log.w("CodeLove", "Cannot reassociate saved diagram", error);
+                metadataConflict = true;
+            }
+        }
+        boolean detached = binding != null && binding.detached;
+        boolean differs = graph != null && (binding == null || detached || !binding.matchesSource(current));
+        if (differs && (!sourceConflict || (!wasDetached && detached)))
+            CodeLoveNotice.show(activity, detached ? R.string.cl_node_detached_notice : R.string.cl_node_source_differs);
         sourceConflict = differs;
     }
 
@@ -308,7 +331,8 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private void saveGraph() {
-        if (graph == null || graphKey == null || (!graph.isDirty() && !sourceConflict)) return;
+        if (graph == null || graphKey == null || !graph.isDirty()
+                || (isDetached() && graph.nodes().isEmpty())) return;
         if (metadataConflict) {
             CodeLoveNotice.show(activity, R.string.cl_node_metadata_changed);
             return;
@@ -320,13 +344,16 @@ final class NodeEditorView extends FrameLayout {
     private void updateSaveState() {
         boolean dirty = graph != null && graph.isDirty();
         boolean conflict = hasSourceConflict();
-        boolean canSave = landscapeAvailable && graph != null && !metadataConflict && (dirty || sourceConflict);
+        boolean detached = isDetached();
+        boolean canSave = landscapeAvailable && dirty && !metadataConflict
+                && (!detached || !graph.nodes().isEmpty());
         save.setEnabled(canSave);
         save.setAlpha(save.isEnabled() ? 1f : 0.45f);
         saveIcon.setAppearanceColor(canSave ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
         saveStatus.setVisibility(landscapeAvailable && graph != null ? VISIBLE : GONE);
         saveStatus.setText(conflict
-                ? (dirty ? R.string.cl_node_conflict_unsaved : R.string.cl_node_conflict)
+                ? (dirty ? R.string.cl_node_conflict_unsaved
+                        : detached ? R.string.cl_node_detached_status : R.string.cl_node_conflict)
                 : dirty ? R.string.cl_node_unsaved : R.string.cl_node_saved);
         saveStatus.setTextColor(conflict ? Workspace.COLOR_DANGER
                 : dirty ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
@@ -368,7 +395,8 @@ final class NodeEditorView extends FrameLayout {
         hint.setVisibility(!active || graph.nodes().isEmpty() ? VISIBLE : GONE);
         hint.setText(!landscapeAvailable ? R.string.cl_node_landscape_required
                 : loadFailed ? R.string.cl_node_load_failed
-                : graph == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
+                : graph == null ? R.string.cl_node_choose_lua
+                : isDetached() ? R.string.cl_node_detached_hint : R.string.cl_node_empty);
         delete.setEnabled(active && selected != null);
         unlink.setEnabled(active && selected != null && (selected.next != null
                 || graph.hasDataInputs(selected) || graph.hasDataConsumers(selected)));
