@@ -6,11 +6,20 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, DEBUG }
+    enum Category { EVENTS, VALUES, MATH, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
             return output != null && (this == ANY || this == output);
+        }
+    }
+
+    static final class Input {
+        final String name;
+        final ValueType type;
+        final String fallback;
+        Input(String name, ValueType type, String fallback) {
+            this.name = name; this.type = type; this.fallback = fallback;
         }
     }
 
@@ -28,29 +37,44 @@ final class NodeGraph {
         RESIZE("love.resize", "w, h"),
         TEXT("string", ValueType.TEXT), NUMBER("number", ValueType.NUMBER),
         BOOLEAN("boolean", ValueType.BOOLEAN),
-        PRINT("print", null, Category.DEBUG, ValueType.TEXT, ValueType.ANY, null);
+
+        ADD("add", "+", "0"), SUBTRACT("subtract", "-", "0"),
+        MULTIPLY("multiply", "*", "0"), DIVIDE("divide", "/", "1"),
+        MODULO("modulo", "%", "1"), POWER("power", "^", "1"),
+        PRINT("print", null, Category.DEBUG, ValueType.TEXT, null, null,
+                new Input("value", ValueType.ANY, ""));
         final String title;
         final boolean input;
         final String callbackParameters;
         final Category category;
-        final ValueType parameterType, dataInputType, dataOutputType;
+        final ValueType parameterType, dataOutputType;
+        final String operator;
+        private final Input[] inputs;
 
         Kind(String title, String callbackParameters) {
             this(title, callbackParameters, Category.EVENTS, null, null, null);
         }
         Kind(String title, ValueType type) {
-            this(title, null, Category.VALUES, type, null, type);
+            this(title, null, Category.VALUES, type, type, null);
+        }
+        Kind(String title, String operator, String rightDefault) {
+            this(title, null, Category.MATH, null, ValueType.NUMBER, operator,
+                    new Input("A", ValueType.NUMBER, "0"),
+                    new Input("B", ValueType.NUMBER, rightDefault));
         }
         Kind(String title, String callbackParameters, Category category,
-                ValueType parameterType, ValueType dataInputType, ValueType dataOutputType) {
+                ValueType parameterType, ValueType dataOutputType, String operator, Input... inputs) {
             this.title = title;
             this.callbackParameters = callbackParameters;
             this.input = callbackParameters == null && dataOutputType == null;
             this.category = category;
             this.parameterType = parameterType;
-            this.dataInputType = dataInputType;
             this.dataOutputType = dataOutputType;
+            this.operator = operator;
+            this.inputs = inputs;
         }
+        int inputCount() { return inputs.length; }
+        Input inputAt(int index) { return inputs[index]; }
 
         boolean isEvent() { return callbackParameters != null; }
         boolean isValue() { return dataOutputType != null; }
@@ -61,12 +85,19 @@ final class NodeGraph {
         final Kind kind;
         float x, y;
         Node next;
-        private Node dataSource;
+
+        private final Node[] sources;
+        private final String[] fallbacks;
         private String text;
-        Node dataSource() { return dataSource; }
+        Node dataSource() { return sources.length == 0 ? null : sources[0]; }
+        Node dataSource(int port) { return sources[port]; }
         String text() { return text; }
+        String inputText(int port) { return kind == Kind.PRINT ? text : fallbacks[port]; }
         Node(Kind kind, float x, float y) {
             this.kind = kind; this.x = x; this.y = y;
+            sources = new Node[kind.inputCount()];
+            fallbacks = new String[kind.inputCount()];
+            for (int i = 0; i < fallbacks.length; i++) fallbacks[i] = kind.inputAt(i).fallback;
             text = kind.parameterType == ValueType.NUMBER ? "0"
                     : kind.parameterType == ValueType.BOOLEAN ? "false" : "";
         }
@@ -114,37 +145,51 @@ final class NodeGraph {
         return true;
     }
 
-    // A data output may feed multiple inputs; each input accepts one typed source.
-    // The initial sources are literals, so no data cycle or execution ordering is possible.
-    boolean connectData(Node from, Node to) {
+
+    // Data links form an acyclic graph independent of the execution chain.
+    boolean connectData(Node from, Node to) { return connectData(from, to, 0); }
+
+    boolean connectData(Node from, Node to, int port) {
         if (from == null || to == null || from == to || !nodes.contains(from)
-                || !nodes.contains(to) || to.kind.dataInputType == null
-                || !to.kind.dataInputType.accepts(from.kind.dataOutputType)) return false;
-        if (to.dataSource == from) return true;
-        if (to.dataSource != null) return false;
-        to.dataSource = from;
+                || !nodes.contains(to) || port < 0 || port >= to.kind.inputCount()
+                || !to.kind.inputAt(port).type.accepts(from.kind.dataOutputType)) return false;
+        if (to.sources[port] == from) return true;
+        if (to.sources[port] != null || dependsOn(from, to, new java.util.HashSet<>())) return false;
+        to.sources[port] = from;
         dirty = true;
         return true;
     }
 
-    boolean hasDataConsumers(Node from) {
-        for (Node n : nodes) if (n.dataSource == from) return true;
+    private boolean dependsOn(Node node, Node target, java.util.Set<Node> visited) {
+        if (node == target) return true;
+        if (!visited.add(node)) return false;
+        for (Node source : node.sources)
+            if (source != null && dependsOn(source, target, visited)) return true;
         return false;
     }
 
-    void disconnectDataInput(Node node) {
-        if (nodes.contains(node) && node.dataSource != null) {
-            node.dataSource = null;
+    boolean hasDataConsumers(Node from) {
+        for (Node n : nodes) for (Node source : n.sources) if (source == from) return true;
+        return false;
+    }
+
+    boolean hasDataInputs(Node node) {
+        for (Node source : node.sources) if (source != null) return true;
+        return false;
+    }
+
+    void disconnectDataInput(Node node) { disconnectDataInput(node, 0); }
+    void disconnectDataInput(Node node, int port) {
+        if (nodes.contains(node) && port >= 0 && port < node.sources.length && node.sources[port] != null) {
+            node.sources[port] = null;
             dirty = true;
         }
     }
 
     void disconnectDataOutput(Node node) {
         if (!nodes.contains(node)) return;
-        for (Node n : nodes) if (n.dataSource == node) {
-            n.dataSource = null;
-            dirty = true;
-        }
+        for (Node n : nodes) for (int i = 0; i < n.sources.length; i++)
+            if (n.sources[i] == node) disconnectDataInput(n, i);
     }
 
     static final int MAX_TEXT_LENGTH = 1024;
@@ -159,27 +204,44 @@ final class NodeGraph {
         } catch (NumberFormatException error) { return false; }
     }
 
+
     boolean setText(Node node, String value) {
-        if (!nodes.contains(node) || node.kind.parameterType == null || value == null
-                || value.length() > MAX_TEXT_LENGTH) return false;
-        if (node.kind.parameterType != ValueType.TEXT) {
-            value = value.trim();
-            if (node.kind.parameterType == ValueType.NUMBER && !validNumber(value)) return false;
-            if (node.kind.parameterType == ValueType.BOOLEAN
-                    && !"true".equals(value) && !"false".equals(value)) return false;
-        }
-        // Reject malformed UTF-16 rather than producing a corrupted Lua source file.
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
-            if (Character.isHighSurrogate(ch)) {
-                if (++i == value.length() || !Character.isLowSurrogate(value.charAt(i))) return false;
-            } else if (Character.isLowSurrogate(ch)) return false;
-        }
-        if (!node.text.equals(value)) {
-            node.text = value;
+        if (!nodes.contains(node)) return false;
+        String valid = validatedText(node.kind.parameterType, value);
+        if (valid == null) return false;
+        if (!node.text.equals(valid)) {
+            node.text = valid;
             dirty = true;
         }
         return true;
+    }
+
+    boolean setInputText(Node node, int port, String value) {
+        if (!nodes.contains(node) || port < 0 || port >= node.kind.inputCount()) return false;
+        if (node.kind == Kind.PRINT) return setText(node, value);
+        String valid = validatedText(node.kind.inputAt(port).type, value);
+        if (valid == null) return false;
+        if (!node.fallbacks[port].equals(valid)) {
+            node.fallbacks[port] = valid;
+            dirty = true;
+        }
+        return true;
+    }
+
+    private static String validatedText(ValueType type, String value) {
+        if (type == null || value == null || value.length() > MAX_TEXT_LENGTH) return null;
+        if (type == ValueType.NUMBER || type == ValueType.BOOLEAN) {
+            value = value.trim();
+            if (type == ValueType.NUMBER && !validNumber(value)) return null;
+            if (type == ValueType.BOOLEAN && !"true".equals(value) && !"false".equals(value)) return null;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (Character.isHighSurrogate(ch)) {
+                if (++i == value.length() || !Character.isLowSurrogate(value.charAt(i))) return null;
+            } else if (Character.isLowSurrogate(ch)) return null;
+        }
+        return value;
     }
 
     static final class Preview {
@@ -207,9 +269,10 @@ final class NodeGraph {
                 if (code.length() > 0) code.append('\n');
                 code.append("function ").append(kind.title)
                         .append('(').append(kind.callbackParameters).append(")\n");
+                DataExpressions expressions = new DataExpressions(code);
                 for (Node action = node.next; action != null; action = action.next) {
-                    Node source = action.dataSource == null ? action : action.dataSource;
-                    code.append("    print(").append(literalLua(source)).append(")\n");
+                    String value = expressions.input(action, 0);
+                    code.append("    print(").append(value).append(")\n");
                     disconnected--;
                 }
                 code.append("end\n");
@@ -218,8 +281,41 @@ final class NodeGraph {
         return new Preview(code.toString(), disconnected);
     }
 
-    private static String literalLua(Node node) {
-        return node.kind.parameterType == ValueType.TEXT ? quoteLua(node.text) : node.text;
+
+    // Emit each reachable calculation once per callback in dependency order.
+    // A single local table avoids exponential expression expansion and Lua's local limit.
+    private final class DataExpressions {
+        final StringBuilder code;
+        final boolean[] emitted = new boolean[nodes.size()];
+        boolean tableCreated;
+        DataExpressions(StringBuilder code) { this.code = code; }
+
+        String input(Node node, int port) {
+            Node source = node.sources[port];
+            if (source != null) return output(source);
+            return literalLua(node.kind.inputAt(port).type, node.inputText(port));
+        }
+
+        String output(Node node) {
+            if (node.kind.operator == null) return literalLua(node.kind.parameterType, node.text);
+            int index = nodes.indexOf(node);
+            String name = "_cl_values[" + (index + 1) + "]";
+            if (!emitted[index]) {
+                String left = input(node, 0), right = input(node, 1);
+                if (!tableCreated) {
+                    code.append("    local _cl_values = {}\n");
+                    tableCreated = true;
+                }
+                code.append("    ").append(name).append(" = (").append(left).append(") ")
+                        .append(node.kind.operator).append(" (").append(right).append(")\n");
+                emitted[index] = true;
+            }
+            return name;
+        }
+    }
+
+    private static String literalLua(ValueType type, String value) {
+        return type == ValueType.TEXT || type == ValueType.ANY ? quoteLua(value) : value;
     }
 
     /** Lua 5.1/LuaJIT short-string literal; never interpret parameters as code. */
@@ -251,13 +347,12 @@ final class NodeGraph {
     }
 
     void remove(Node node) {
-        if (!nodes.remove(node)) return;
-        for (Node n : nodes) {
-            if (n.next == node) n.next = null;
-            if (n.dataSource == node) n.dataSource = null;
-        }
+        if (!nodes.contains(node)) return;
+        disconnectDataOutput(node);
+        nodes.remove(node);
+        for (Node n : nodes) if (n.next == node) n.next = null;
         node.next = null;
-        node.dataSource = null;
+        java.util.Arrays.fill(node.sources, null);
         dirty = true;
     }
 }

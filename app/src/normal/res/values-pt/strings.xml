@@ -380,4 +380,14 @@
     <string name="cl_node_value_fallback">valor alternativo</string>
     <string name="cl_node_value_current">Valor atual: %1$s</string>
     <string name="cl_node_invalid_number">Digite um número decimal finito (por exemplo, 12.5 ou -2).</string>
+    <string name="cl_node_category_math">Matemática</string>
+    <string name="cl_node_math_add">Somar</string>
+    <string name="cl_node_math_subtract">Subtrair</string>
+    <string name="cl_node_math_multiply">Multiplicar</string>
+    <string name="cl_node_math_divide">Dividir</string>
+    <string name="cl_node_math_modulo">Módulo</string>
+    <string name="cl_node_math_power">Potência</string>
+    <string name="cl_node_disconnect_input">Desconectar entrada %1$s</string>
+    <string name="cl_node_disconnect_data_output">Desconectar saída de dados</string>
+    <string name="cl_node_disconnect_execution">Desconectar saída de execução</string>
 </resources>

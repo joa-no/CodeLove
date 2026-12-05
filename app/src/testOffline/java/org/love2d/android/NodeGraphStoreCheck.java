@@ -69,6 +69,28 @@ public final class NodeGraphStoreCheck {
         reject("CLNODE2\n1\nNUMBER 0.0 0.0 -1 -1 3\nNaN\n");
         reject("CLNODE2\n1\nBOOLEAN 0.0 0.0 -1 -1 3\nyes\n");
         reject("CLNODE2\n1\nPRINT 0.0 0.0 -1 4 0\n\n");
+        NodeGraph math = new NodeGraph();
+        NodeGraph.Node numberA = math.add(NodeGraph.Kind.NUMBER, 0, 0);
+        NodeGraph.Node operation = math.add(NodeGraph.Kind.DIVIDE, 20, 30);
+        NodeGraph.Node eventRoot = math.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node printResult = math.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(operation.inputText(1).equals("1"), "Safe divisor default");
+        require(math.setInputText(operation, 1, "2.5") && math.setText(numberA, "10"), "Port fallback");
+        require(math.setText(printResult, "old print text"), "Print fallback");
+        require(math.connectData(numberA, operation, 0) && math.connectData(operation, printResult)
+                && math.connect(eventRoot, printResult), "Indexed data and execution");
+        String v3 = NodeGraphStore.encode(math);
+        require(v3.startsWith("CLNODE3\n"), "Multi-port format");
+        NodeGraph restoredMath = NodeGraphStore.decode(v3);
+        require(restoredMath.nodes().get(1).dataSource(0) == restoredMath.nodes().get(0)
+                && restoredMath.nodes().get(1).inputText(1).equals("2.5"), "Independent port state");
+        require(restoredMath.nodes().get(3).text().equals("old print text"), "Print fallback preserved");
+        require(!restoredMath.isDirty() && restoredMath.preview().code.equals(math.preview().code)
+                && NodeGraphStore.encode(restoredMath).equals(v3), "Multi-port deterministic round trip");
+        reject("CLNODE3\n1\nADD 0.0 0.0 -1 1 0\n\n-1 1\n0\n");
+        reject("CLNODE3\n1\nADD 0.0 0.0 -1 2 0\n\n0 1\n0\n-1 1\n0\n");
+        reject("CLNODE3\n1\nADD 0.0 0.0 -1 2 0\n\n-1 3\nbad\n-1 1\n0\n");
+        reject("CLNODE3\n2\nADD 0.0 0.0 -1 2 0\n\n1 1\n0\n-1 1\n0\nADD 0.0 0.0 -1 2 0\n\n0 1\n0\n-1 1\n0\n");
         System.out.println("Portable Node graph codec checks passed");
     }
 }

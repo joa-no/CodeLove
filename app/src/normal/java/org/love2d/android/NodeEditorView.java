@@ -100,15 +100,8 @@ final class NodeEditorView extends FrameLayout {
                 refreshContent();
             }
         });
-        unlink.setOnClickListener(v -> {
-            if (graph != null && selected != null) {
-                if (selected.kind.isValue()) graph.disconnectDataOutput(selected);
-                else if (selected.dataSource() != null) graph.disconnectDataInput(selected);
-                else graph.disconnect(selected);
-                pending = null;
-                refreshContent();
-            }
-        });
+
+        unlink.setOnClickListener(v -> showDisconnectOptions());
 
         parameters.setOnClickListener(v -> showParameters());
         preview.setOnClickListener(v -> showPreview());
@@ -303,10 +296,11 @@ final class NodeEditorView extends FrameLayout {
                 : graph == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
         delete.setEnabled(active && selected != null);
         unlink.setEnabled(active && selected != null && (selected.next != null
-                || selected.dataSource() != null || graph.hasDataConsumers(selected)));
+                || graph.hasDataInputs(selected) || graph.hasDataConsumers(selected)));
         delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
         unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
-        parameters.setEnabled(active && selected != null && selected.kind.parameterType != null);
+        parameters.setEnabled(active && selected != null
+                && (selected.kind.parameterType != null || selected.kind.inputCount() > 0));
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
         preview.setEnabled(active);
         updateSaveState();
@@ -323,6 +317,8 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private int categoryColor(NodeGraph.Category category) {
+        if (category == NodeGraph.Category.MATH)
+            return Workspace.isLightTheme() ? 0xFF91621B : 0xFFE1BD77;
         return category == NodeGraph.Category.VALUES ? dataColor()
                 : categoryColor(category != NodeGraph.Category.EVENTS);
     }
@@ -332,6 +328,12 @@ final class NodeEditorView extends FrameLayout {
             case TEXT: return activity.getString(R.string.cl_node_value_text);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
             case BOOLEAN: return activity.getString(R.string.cl_node_value_boolean);
+            case ADD: return activity.getString(R.string.cl_node_math_add);
+            case SUBTRACT: return activity.getString(R.string.cl_node_math_subtract);
+            case MULTIPLY: return activity.getString(R.string.cl_node_math_multiply);
+            case DIVIDE: return activity.getString(R.string.cl_node_math_divide);
+            case MODULO: return activity.getString(R.string.cl_node_math_modulo);
+            case POWER: return activity.getString(R.string.cl_node_math_power);
             default: return kind.title;
         }
     }
@@ -348,6 +350,7 @@ final class NodeEditorView extends FrameLayout {
         switch (category) {
             case EVENTS: return R.string.cl_node_events;
             case VALUES: return R.string.cl_node_category_values;
+            case MATH: return R.string.cl_node_category_math;
             case DEBUG: return R.string.cl_node_category_debug;
             default: throw new IllegalArgumentException("Unknown node category");
         }
@@ -570,24 +573,118 @@ final class NodeEditorView extends FrameLayout {
                 && !activity.isFinishing() && !activity.isDestroyed();
     }
 
-    private void showParameters() {
-        if (!canOpenNodeDialog() || selected == null || selected.kind.parameterType == null) return;
+
+    private String inputLabel(NodeGraph.Node node, int port) {
+        String name = node.kind.inputAt(port).name;
+        return "value".equals(name) ? activity.getString(R.string.cl_node_value_input) : name;
+    }
+
+    private void showOptions(int heading, List<String> labels, List<Runnable> actions) {
+        if (!canOpenNodeDialog() || labels.isEmpty()) return;
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        addDialogHeading(panel, heading);
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        for (int i = 0; i < labels.size(); i++) {
+            TextView row = control();
+            row.setText(labels.get(i));
+            row.setTextColor(Workspace.COLOR_TEXT);
+            row.setMinHeight(dp(40));
+            row.setBackground(surface(Workspace.COLOR_FIELD, 9));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = dp(4);
+            list.addView(row, params);
+            Runnable action = actions.get(i);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                post(() -> { if (canOpenNodeDialog()) action.run(); });
+            });
+        }
+        TextView close = dialogButton(android.R.string.cancel, false);
+        close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(close, new LinearLayout.LayoutParams(-1, dp(40)));
+        openNodeDialog(dialog, panel, 380, Math.min(340, 112 + labels.size() * 48), null);
+    }
+
+    private void showDisconnectOptions() {
+        if (!canOpenNodeDialog() || selected == null) return;
         final NodeGraph current = graph;
         final NodeGraph.Node node = selected;
+        List<String> labels = new java.util.ArrayList<>();
+        List<Runnable> actions = new java.util.ArrayList<>();
+        for (int i = 0; i < node.kind.inputCount(); i++) if (node.dataSource(i) != null) {
+            final int port = i;
+            labels.add(activity.getString(R.string.cl_node_disconnect_input, inputLabel(node, i)));
+            actions.add(() -> current.disconnectDataInput(node, port));
+        }
+        if (current.hasDataConsumers(node)) {
+            labels.add(activity.getString(R.string.cl_node_disconnect_data_output));
+            actions.add(() -> current.disconnectDataOutput(node));
+        }
+        if (node.next != null) {
+            labels.add(activity.getString(R.string.cl_node_disconnect_execution));
+            actions.add(() -> current.disconnect(node));
+        }
+        for (int i = 0; i < actions.size(); i++) {
+            Runnable action = actions.get(i);
+            actions.set(i, () -> {
+                if (graph != current || !current.nodes().contains(node)) return;
+                action.run();
+                pending = null;
+                refreshContent();
+            });
+        }
+        if (actions.size() == 1) actions.get(0).run();
+        else showOptions(R.string.cl_node_disconnect, labels, actions);
+    }
+
+    private void showParameters() {
+        if (!canOpenNodeDialog() || selected == null) return;
+        final NodeGraph current = graph;
+        final NodeGraph.Node node = selected;
+        if (node.kind.inputCount() > 1) {
+            List<String> labels = new java.util.ArrayList<>();
+            List<Runnable> actions = new java.util.ArrayList<>();
+            for (int i = 0; i < node.kind.inputCount(); i++) {
+                final int port = i;
+                labels.add(inputLabel(node, i) + ": " + node.inputText(i));
+                actions.add(() -> editParameter(current, node, port));
+            }
+            showOptions(R.string.cl_node_parameters, labels, actions);
+        } else if (node.kind.inputCount() == 1) editParameter(current, node, 0);
+        else if (node.kind.parameterType != null) editParameter(current, node, -1);
+    }
+
+    private void editParameter(NodeGraph current, NodeGraph.Node node, int port) {
+        if (!canOpenNodeDialog() || graph != current || !current.nodes().contains(node)) return;
+        NodeGraph.ValueType type = port < 0 ? node.kind.parameterType : node.kind.inputAt(port).type;
+        String initial = port < 0 ? node.text() : node.inputText(port);
         String title = activity.getString(R.string.cl_node_parameters) + " — " + nodeTitle(node.kind);
-        if (node.kind.parameterType == NodeGraph.ValueType.BOOLEAN) {
-            CodeLoveModal.choose(activity, title, activity.getString(R.string.cl_node_value_current, node.text()),
-                    "true", () -> { if (graph == current && current.setText(node, "true")) refreshContent(); },
-                    "false", () -> { if (graph == current && current.setText(node, "false")) refreshContent(); });
+        if (port >= 0) {
+            title += " / " + inputLabel(node, port);
+            if (node.dataSource(port) != null)
+                title += " (" + activity.getString(R.string.cl_node_value_fallback) + ")";
+        }
+        if (type == NodeGraph.ValueType.BOOLEAN) {
+            CodeLoveModal.choose(activity, title, activity.getString(R.string.cl_node_value_current, initial),
+                    "true", () -> { if (graph == current && setParameter(current, node, port, "true")) refreshContent(); },
+                    "false", () -> { if (graph == current && setParameter(current, node, port, "false")) refreshContent(); });
             return;
         }
-        if (node.dataSource() != null) title += " (" + activity.getString(R.string.cl_node_value_fallback) + ")";
-        ui.askNodeParameter(title, node.text(), activity.getString(R.string.cl_node_apply_parameter),
+        ui.askNodeParameter(title, initial, activity.getString(R.string.cl_node_apply_parameter),
                 NodeGraph.MAX_TEXT_LENGTH,
-                value -> graph == current && current.setText(node, value)
-                        ? null : activity.getString(node.kind.parameterType == NodeGraph.ValueType.NUMBER
+                value -> graph == current && setParameter(current, node, port, value)
+                        ? null : activity.getString(type == NodeGraph.ValueType.NUMBER
                                 ? R.string.cl_node_invalid_number : R.string.cl_node_invalid_parameter),
                 value -> refreshContent());
+    }
+
+    private boolean setParameter(NodeGraph current, NodeGraph.Node node, int port, String value) {
+        return port < 0 ? current.setText(node, value) : current.setInputText(node, port, value);
     }
 
     private void showPreview() {
@@ -725,10 +822,21 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private final class GridCanvas extends View {
-        static final float W = 132f, H = 60f, MAX_H = 94f, PORT_Y = 43f, DATA_Y = 76f;
+        static final float W = 132f, H = 60f, MAX_H = 94f, PORT_Y = 43f, DATA_STEP = 33f;
+
+        private float dataY(NodeGraph.Node node, int port) {
+            return PORT_Y + DATA_STEP * (port + (node.kind.input ? 1 : 0));
+        }
 
         private float height(NodeGraph.Node node) {
-            return node.kind.dataInputType != null ? MAX_H : H;
+            int count = node.kind.inputCount();
+            return count == 0 ? H : Math.max(H, dataY(node, count - 1) + 18f);
+        }
+
+        private final class InputHit {
+            final NodeGraph.Node node;
+            final int port;
+            InputHit(NodeGraph.Node node, int port) { this.node = node; this.port = port; }
         }
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path line = new Path();
@@ -791,9 +899,9 @@ final class NodeEditorView extends FrameLayout {
             c.scale(scale(), scale());
             for (NodeGraph.Node n : graph.nodes()) if (n.next != null)
                 edge(c, n.x + W, n.y + PORT_Y, n.next.x, n.next.y + PORT_Y, Workspace.COLOR_MUTED);
-            for (NodeGraph.Node n : graph.nodes()) if (n.dataSource() != null) {
-                NodeGraph.Node source = n.dataSource();
-                edge(c, source.x + W, source.y + PORT_Y, n.x, n.y + DATA_Y, dataColor());
+            for (NodeGraph.Node n : graph.nodes()) for (int i = 0; i < n.kind.inputCount(); i++) {
+                NodeGraph.Node source = n.dataSource(i);
+                if (source != null) edge(c, source.x + W, source.y + PORT_Y, n.x, n.y + dataY(n, i), dataColor());
             }
             if (pending != null && connecting)
                 edge(c, pending.x + W, pending.y + PORT_Y, worldX(lastX), worldY(lastY),
@@ -849,23 +957,27 @@ final class NodeEditorView extends FrameLayout {
             paint.setTypeface(Typeface.DEFAULT);
             paint.setColor(Workspace.COLOR_MUTED);
             paint.setTextSize(10.5f);
-            String detail = n.kind.isValue() ? n.text()
-                    : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
-            c.save();
-            c.clipRect(x + 10, y + 28, x + W - 10, y + 58);
-            c.drawText(detail.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
-                    x + 11, y + 43, paint);
-            c.restore();
-            if (n.kind.dataInputType != null) {
-                String value = n.dataSource() == null ? n.text() : nodeTitle(n.dataSource().kind);
-                String label = activity.getString(R.string.cl_node_value_input) + ": " + value;
+            if (n.kind.inputCount() == 0 || n.kind.input) {
+                String detail = n.kind.isValue() ? n.text()
+                        : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
+                c.save();
+                c.clipRect(x + 10, y + 28, x + W - 10, y + 58);
+                c.drawText(detail.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
+                        x + 11, y + 43, paint);
+                c.restore();
+            }
+            for (int i = 0; i < n.kind.inputCount(); i++) {
+                NodeGraph.Node source = n.dataSource(i);
+                String value = source == null ? n.inputText(i) : nodeTitle(source.kind);
+                String label = inputLabel(n, i) + ": " + value;
+                float rowY = dataY(n, i);
                 paint.setColor(dataColor());
                 c.save();
-                c.clipRect(x + 10, y + 59, x + W - 10, y + height - 3);
+                c.clipRect(x + 10, y + rowY - 14, x + W - 10, y + rowY + 10);
                 c.drawText(label.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
-                        x + 11, y + DATA_Y, paint);
+                        x + 11, y + rowY, paint);
                 c.restore();
-                port(c, x, y + DATA_Y, n.dataSource() != null, false, dataColor());
+                port(c, x, y + rowY, source != null, false, dataColor());
             }
             boolean incoming = false;
             if (n.kind.input) {
@@ -891,19 +1003,30 @@ final class NodeEditorView extends FrameLayout {
             }
         }
 
-        private NodeGraph.Node hitPort(float x, float y, boolean input) {
-            if (graph == null) return null;
+
+        private InputHit hitInput(float x, float y) {
+            if (graph == null || pending == null) return null;
             List<NodeGraph.Node> nodes = graph.nodes();
             float radius = Math.max(10, dp(16) / scale());
-            boolean data = input && pending != null && pending.kind.isValue();
             for (int i = nodes.size() - 1; i >= 0; i--) {
                 NodeGraph.Node n = nodes.get(i);
-                if (input && (data ? n.kind.dataInputType == null : !n.kind.input)) continue;
-                float portY = data ? DATA_Y : PORT_Y;
-                // Keep the adjacent execution/data rows distinct, including at minimum zoom.
-                float verticalRadius = input && n.kind.dataInputType != null ? Math.min(15, radius) : radius;
-                if (Math.abs(y - n.y - portY) <= verticalRadius
-                        && Math.hypot(x - (n.x + (input ? 0 : W)), y - n.y - portY) <= radius) return n;
+                if (pending.kind.isValue()) {
+                    for (int port = 0; port < n.kind.inputCount(); port++)
+                        if (Math.abs(y - n.y - dataY(n, port)) <= Math.min(15, radius)
+                                && Math.hypot(x - n.x, y - n.y - dataY(n, port)) <= radius)
+                            return new InputHit(n, port);
+                } else if (n.kind.input && Math.abs(y - n.y - PORT_Y) <= Math.min(15, radius)
+                        && Math.hypot(x - n.x, y - n.y - PORT_Y) <= radius) return new InputHit(n, -1);
+            }
+            return null;
+        }
+
+        private NodeGraph.Node hitOutput(float x, float y) {
+            List<NodeGraph.Node> nodes = graph.nodes();
+            float radius = Math.max(10, dp(16) / scale());
+            for (int i = nodes.size() - 1; i >= 0; i--) {
+                NodeGraph.Node n = nodes.get(i);
+                if (Math.hypot(x - n.x - W, y - n.y - PORT_Y) <= radius) return n;
             }
             return null;
         }
@@ -917,10 +1040,10 @@ final class NodeEditorView extends FrameLayout {
             return null;
         }
 
-        private void finishConnection(NodeGraph.Node target) {
+        private void finishConnection(InputHit target) {
             if (pending != null && target != null) {
-                boolean linked = pending.kind.isValue() ? graph.connectData(pending, target)
-                        : graph.connect(pending, target);
+                boolean linked = pending.kind.isValue() ? graph.connectData(pending, target.node, target.port)
+                        : graph.connect(pending, target.node);
                 if (!linked) CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
             }
             pending = null;
@@ -938,8 +1061,8 @@ final class NodeEditorView extends FrameLayout {
                     startX = lastX = x; startY = lastY = y;
                     panning = connecting = moved = multiTouch = false;
                     drag = null;
-                    NodeGraph.Node input = hitPort(worldX(x), worldY(y), true);
-                    NodeGraph.Node output = hitPort(worldX(x), worldY(y), false);
+                    InputHit input = hitInput(worldX(x), worldY(y));
+                    NodeGraph.Node output = hitOutput(worldX(x), worldY(y));
                     if (pending != null && input != null) finishConnection(input);
                     else if (output != null) {
                         selected = pending = output;
@@ -972,7 +1095,7 @@ final class NodeEditorView extends FrameLayout {
                     break;
                 case MotionEvent.ACTION_UP:
                     if (connecting) {
-                        NodeGraph.Node target = hitPort(worldX(x), worldY(y), true);
+                        InputHit target = hitInput(worldX(x), worldY(y));
                         if (target != null) finishConnection(target);
                         else if (moved) pending = null;
                     }

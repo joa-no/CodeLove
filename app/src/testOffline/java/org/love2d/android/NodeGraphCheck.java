@@ -118,6 +118,50 @@ public final class NodeGraphCheck {
         data.disconnectDataOutput(logical);
         require(data.connectData(literal, first) && data.preview().code.contains("print(\"a\\\"b\")"), "Escaped linked text");
         require(!data.connectData(new NodeGraph().add(NodeGraph.Kind.NUMBER, 0, 0), second), "Foreign data source");
+        NodeGraph math = new NodeGraph();
+        NodeGraph.Node root = math.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node result = math.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node sum = math.add(NodeGraph.Kind.ADD, 0, 0);
+        NodeGraph.Node product = math.add(NodeGraph.Kind.MULTIPLY, 0, 0);
+        NodeGraph.Node number = math.add(NodeGraph.Kind.NUMBER, 0, 0);
+        NodeGraph.Node text = math.add(NodeGraph.Kind.TEXT, 0, 0);
+        require(math.setText(number, "100") && math.setInputText(sum, 1, "50"), "Math parameters");
+        require(!math.setInputText(sum, 1, "bad") && !math.setInputText(sum, -1, "0"), "Invalid fallback");
+        require(!math.connectData(text, sum, 0) && !math.connectData(number, sum, 2), "Typed indexed ports");
+        require(math.connectData(number, sum, 0) && math.connectData(sum, product, 0)
+                && math.connectData(sum, product, 1), "Multi-input and shared source");
+        require(!math.connectData(product, sum, 1), "Reject transitive data cycle");
+        require(math.connect(root, result) && math.connectData(product, result), "Math output into print");
+        require(math.preview().code.equals("function love.load()\n    local _cl_values = {}\n"
+                + "    _cl_values[3] = (100) + (50)\n    _cl_values[4] = (_cl_values[3]) * (_cl_values[3])\n"
+                + "    print(_cl_values[4])\nend\n"), "Dependency-ordered generated Lua");
+        math.markSaved();
+        require(math.connectData(sum, product, 1) && !math.isDirty(), "Unchanged data link");
+        math.disconnectDataInput(product, 0);
+        require(product.dataSource(0) == null && product.dataSource(1) == sum, "Independent ports");
+        math.remove(sum);
+        require(product.dataSource(1) == null && result.dataSource() == product, "Selective deletion cleanup");
+        for (NodeGraph.Kind kind : new NodeGraph.Kind[]{NodeGraph.Kind.ADD, NodeGraph.Kind.SUBTRACT,
+                NodeGraph.Kind.MULTIPLY, NodeGraph.Kind.DIVIDE, NodeGraph.Kind.MODULO, NodeGraph.Kind.POWER}) {
+            NodeGraph graph = new NodeGraph();
+            NodeGraph.Node eventRoot = graph.add(NodeGraph.Kind.LOAD, 0, 0);
+            NodeGraph.Node op = graph.add(kind, 0, 0);
+            NodeGraph.Node out = graph.add(NodeGraph.Kind.PRINT, 0, 0);
+            require(graph.connect(eventRoot, out) && graph.connectData(op, out), "Operator connection");
+            require(graph.setInputText(op, 0, "-2") && graph.setInputText(op, 1, "3"), "Operator operands");
+            require(graph.preview().code.contains("(-2) " + kind.operator + " (3)"), "Operator precedence");
+        }
+        NodeGraph bounded = new NodeGraph();
+        NodeGraph.Node entry = bounded.add(NodeGraph.Kind.UPDATE, 0, 0);
+        NodeGraph.Node printResult = bounded.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node previous = bounded.add(NodeGraph.Kind.NUMBER, 0, 0);
+        for (int i = 0; i < 180; i++) {
+            NodeGraph.Node op = bounded.add(NodeGraph.Kind.ADD, 0, 0);
+            require(bounded.connectData(previous, op, 0) && bounded.connectData(previous, op, 1), "Shared dependency");
+            previous = op;
+        }
+        require(bounded.connect(entry, printResult) && bounded.connectData(previous, printResult), "Large DAG");
+        require(bounded.preview().code.length() < 20000, "Bounded Lua output for repeated dependencies");
         System.out.println("Node graph and Lua preview checks passed");
     }
 }
