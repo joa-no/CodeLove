@@ -127,6 +127,7 @@ final class NodeGraph {
 
         boolean isVariable() { return category == Category.VARIABLES; }
         boolean isExternal() { return category == Category.EXTERNAL; }
+        boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
         boolean hasNamedParameter() { return isVariable() || isExternal(); }
         ValueType variableType() { return input ? inputAt(0).type : dataOutputType; }
         boolean isEvent() { return callbackParameters != null; }
@@ -146,6 +147,20 @@ final class NodeGraph {
         Node dataSource(int port) { return sources[port]; }
         String text() { return text; }
         String inputText(int port) { return kind == Kind.PRINT ? text : fallbacks[port]; }
+
+        /** Pure editor preview: only fixed numeric inputs are evaluated, never Lua. */
+        Integer previewColor() {
+            if (!kind.isColor()) return null;
+            int rgba = 0;
+            for (int i = 0; i < 4; i++) {
+                Node source = sources[i];
+                if (source != null && source.kind != Kind.NUMBER) return null;
+                double value = Double.parseDouble(source == null ? fallbacks[i] : source.text);
+                int channel = (int) Math.round(Math.max(0, Math.min(1, value)) * 255);
+                rgba = (rgba << 8) | channel;
+            }
+            return (rgba >>> 8) | (rgba << 24);
+        }
         Node(Kind kind, float x, float y) {
             this.kind = kind; this.x = x; this.y = y;
             sources = new Node[kind.inputCount()];

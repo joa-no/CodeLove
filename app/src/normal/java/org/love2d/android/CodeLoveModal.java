@@ -81,44 +81,190 @@ final class CodeLoveModal {
         });
     }
 
-    /** Compact offline help available even when no visual file is open. */
+    /** Offline visual guide, with one short section per page. */
     static void nodeHelp(Activity activity) {
         if (notReady(activity)) return;
-        LinearLayout panel = body(activity, activity.getString(R.string.cl_node_help_title),
-                activity.getString(R.string.cl_node_help_intro));
         int[][] sections = {
+                {R.string.cl_node_help_intro_title, R.string.cl_node_help_intro},
                 {R.string.cl_node_help_start, R.string.cl_node_help_start_body},
                 {R.string.cl_node_help_connections, R.string.cl_node_help_connections_body},
                 {R.string.cl_node_help_edit, R.string.cl_node_help_edit_body},
                 {R.string.cl_node_help_run, R.string.cl_node_help_run_body},
                 {R.string.cl_node_help_external, R.string.cl_node_help_external_body}
         };
-        for (int[] section : sections) {
-            TextView heading = text(activity, activity.getString(section[0]), 15, Workspace.COLOR_TEXT);
-            heading.setTypeface(Typeface.DEFAULT_BOLD);
-            LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-            headingParams.topMargin = dp(activity, 14);
-            panel.addView(heading, headingParams);
-            TextView detail = text(activity, activity.getString(section[1]), 14, Workspace.COLOR_MUTED);
-            detail.setLineSpacing(dp(activity, 2), 1f);
-            detail.setPadding(0, dp(activity, 4), 0, 0);
-            panel.addView(detail);
-        }
-        TextView okay = button(activity, activity.getString(R.string.cl_close), true);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 46));
-        params.topMargin = dp(activity, 16);
-        panel.addView(okay, params);
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14));
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(activity, activity.getString(R.string.cl_node_help_title),
+                18, Workspace.COLOR_TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = button(activity, "×", false);
+        close.setContentDescription(activity.getString(R.string.cl_close));
+        header.addView(close, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 36)));
+        panel.addView(header);
+        TextView progress = text(activity, "", 12, Workspace.COLOR_FOLDER);
+        progress.setPadding(0, dp(activity, 6), 0, 0);
+        panel.addView(progress);
+        TextView heading = text(activity, "", 16, Workspace.COLOR_TEXT);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setPadding(0, dp(activity, 8), 0, dp(activity, 6));
+        panel.addView(heading);
+        LinearLayout illustration = new LinearLayout(activity);
+        illustration.setOrientation(LinearLayout.VERTICAL);
+        illustration.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+        illustration.setBackground(background(activity, Workspace.COLOR_OUTER, 10, true));
+        illustration.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        panel.addView(illustration, new LinearLayout.LayoutParams(-1, -2));
+        TextView detail = text(activity, "", 14, Workspace.COLOR_TEXT);
+        detail.setLineSpacing(dp(activity, 2), 1f);
+        detail.setPadding(0, dp(activity, 10), 0, dp(activity, 10));
+        panel.addView(detail);
+
+        LinearLayout actions = new LinearLayout(activity);
+        TextView back = button(activity, activity.getString(R.string.cl_node_help_back), false);
+        TextView next = button(activity, activity.getString(R.string.cl_node_help_next), true);
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(activity, 44), 1f);
+        left.rightMargin = dp(activity, 8);
+        actions.addView(back, left);
+        actions.addView(next, new LinearLayout.LayoutParams(0, dp(activity, 44), 1f));
+        panel.addView(actions);
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
         scroll.setClipToOutline(true);
         scroll.addView(panel, new android.widget.ScrollView.LayoutParams(-1, -2));
+        int[] page = {0};
+        Runnable render = () -> {
+            int index = page[0];
+            progress.setText(activity.getString(R.string.cl_node_help_progress, index + 1, sections.length));
+            heading.setText(sections[index][0]);
+            detail.setText(sections[index][1]);
+            illustration.removeAllViews();
+            helpIllustration(activity, illustration, index);
+            back.setEnabled(index > 0);
+            back.setAlpha(index > 0 ? 1f : 0.45f);
+            next.setText(index == sections.length - 1 ? R.string.cl_close : R.string.cl_node_help_next);
+            scroll.scrollTo(0, 0);
+        };
+        render.run();
         Dialog dialog = show(activity, scroll);
-        okay.setOnClickListener(v -> dialog.dismiss());
+        close.setOnClickListener(v -> dialog.dismiss());
+        back.setOnClickListener(v -> { if (page[0] > 0) { page[0]--; render.run(); } });
+        next.setOnClickListener(v -> {
+            if (page[0] == sections.length - 1) dialog.dismiss();
+            else { page[0]++; render.run(); }
+        });
         Window window = dialog.getWindow();
         if (window != null) {
             int width = activity.getResources().getDisplayMetrics().widthPixels;
-            window.setLayout(Math.min(width - dp(activity, 32), dp(activity, 600)),
+            window.setLayout(Math.min(Math.max(1, width - dp(activity, 32)), dp(activity, 600)),
                     WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private static LinearLayout helpRow(Activity activity, LinearLayout parent) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(activity, 4);
+        params.bottomMargin = dp(activity, 4);
+        parent.addView(row, params);
+        return row;
+    }
+
+    private static void helpTile(Activity activity, LinearLayout row, int icon, String label,
+                                 String detail, int color) {
+        LinearLayout tile = new LinearLayout(activity);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(activity, 5), dp(activity, 6), dp(activity, 5), dp(activity, 6));
+        tile.setBackground(background(activity, Workspace.COLOR_FIELD, 8, true));
+        WorkspaceIconView picture = new WorkspaceIconView(activity, icon, color);
+        tile.addView(picture, new LinearLayout.LayoutParams(dp(activity, 23), dp(activity, 23)));
+        TextView name = text(activity, label, 12, color);
+        name.setGravity(Gravity.CENTER);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        if (detail != null) {
+            TextView value = text(activity, detail, 11, Workspace.COLOR_MUTED);
+            value.setGravity(Gravity.CENTER);
+            tile.addView(value, new LinearLayout.LayoutParams(-1, -2));
+        }
+        row.addView(tile, new LinearLayout.LayoutParams(0, -2, 1f));
+    }
+
+    private static void helpLink(Activity activity, LinearLayout row, int color) {
+        View link = new View(activity) {
+            private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                float y = getHeight() / 2f;
+                float radius = dp(activity, 3);
+                paint.setColor(color);
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(activity, 1.5f));
+                c.drawLine(radius, y, getWidth() - radius, y, paint);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                c.drawCircle(radius, y, radius, paint);
+                c.drawCircle(getWidth() - radius, y, radius, paint);
+            }
+        };
+        row.addView(link, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 24)));
+    }
+
+    private static void helpIllustration(Activity activity, LinearLayout panel, int page) {
+        int accent = Workspace.COLOR_FOLDER;
+        int neutral = Workspace.COLOR_MUTED;
+        LinearLayout row = helpRow(activity, panel);
+        switch (page) {
+            case 0:
+                helpTile(activity, row, WorkspaceIconView.NODE, "Node Editor", "main.lua", accent);
+                helpLink(activity, row, neutral);
+                helpTile(activity, row, WorkspaceIconView.CODE, "Lua", "main.lua", Workspace.COLOR_TEXT);
+                break;
+            case 1:
+                helpTile(activity, row, WorkspaceIconView.PLUS, activity.getString(R.string.cl_node_add), null, accent);
+                helpLink(activity, row, neutral);
+                helpTile(activity, row, WorkspaceIconView.NODE, "love.load", activity.getString(R.string.cl_node_event), Workspace.COLOR_TEXT);
+                helpLink(activity, row, neutral);
+                helpTile(activity, row, WorkspaceIconView.CONSOLE, "print", "Hello!", Workspace.COLOR_TEXT);
+                break;
+            case 2:
+                helpTile(activity, row, WorkspaceIconView.NODE, "love.load", activity.getString(R.string.cl_node_event), neutral);
+                helpLink(activity, row, neutral);
+                helpTile(activity, row, WorkspaceIconView.CONSOLE, "print", activity.getString(R.string.cl_node_help_execution), neutral);
+                row = helpRow(activity, panel);
+                helpTile(activity, row, WorkspaceIconView.NODE, activity.getString(R.string.cl_node_value_number), "10", accent);
+                helpLink(activity, row, accent);
+                helpTile(activity, row, WorkspaceIconView.CONSOLE, "print", activity.getString(R.string.cl_node_value_input) + ": 10", accent);
+                break;
+            case 3:
+                helpTile(activity, row, WorkspaceIconView.SETTINGS, activity.getString(R.string.cl_node_parameters), null, accent);
+                helpLink(activity, row, neutral);
+                helpTile(activity, row, WorkspaceIconView.PALETTE, activity.getString(R.string.cl_node_graphics_color), "R: 0.2  G: 0.7  B: 0.4  A: 1", Workspace.COLOR_TEXT);
+                View swatch = new View(activity) {
+                    private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    @Override protected void onDraw(android.graphics.Canvas c) {
+                        NodeEditorView.drawColorSwatch(c, paint, dp(activity, 4), dp(activity, 4),
+                                getWidth() - dp(activity, 4), getHeight() - dp(activity, 4), 0xFF33B366);
+                    }
+                };
+                row.addView(swatch, new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 30)));
+                break;
+            case 4:
+                helpTile(activity, row, WorkspaceIconView.SAVE, activity.getString(R.string.cl_node_save), null, accent);
+                helpLink(activity, row, neutral);
+                helpTile(activity, row, WorkspaceIconView.CODE, activity.getString(R.string.cl_node_preview), null, Workspace.COLOR_TEXT);
+                helpLink(activity, row, neutral);
+                helpTile(activity, row, WorkspaceIconView.PLAY, activity.getString(R.string.cl_node_help_play), null, accent);
+                break;
+            case 5:
+                helpTile(activity, row, WorkspaceIconView.NODE, "main.lua", "Node Editor", accent);
+                helpLink(activity, row, accent);
+                helpTile(activity, row, WorkspaceIconView.CODE, "player.lua", "player:health", Workspace.COLOR_TEXT);
+                break;
+            default: break;
         }
     }
 

@@ -445,11 +445,19 @@
     <string name="cl_node_help_start">Getting started</string>
     <string name="cl_node_help_start_body">Create a Lua file in Node mode. Tap +, add love.load and print, then connect them. Select print and edit its value to display a message in the console.</string>
     <string name="cl_node_help_connections">Connections</string>
-    <string name="cl_node_help_connections_body">Gray ports control execution order. Purple ports pass compatible values. Tap an output and then an input, or drag between them. Start actions from an event.</string>
+    <string name="cl_node_help_connections_body">Gray ports and lines control execution order. Colored ports and lines follow the app accent and pass compatible values. Tap an output and then an input, or drag between them. Start actions from an event.</string>
     <string name="cl_node_help_edit">Editing</string>
-    <string name="cl_node_help_edit_body">Drag a node to move it. Drag the background to pan and pinch to zoom. Select a node to change its parameters, disconnect or delete it. Unconnected value inputs use their configured fallback.</string>
+    <string name="cl_node_help_edit_body">Drag nodes to move them, drag the background to pan and pinch to zoom. Select a node to edit its parameters. Unconnected inputs use the configured value. Color nodes show a preview for fixed channels; a question mark means the color depends on other calculations or runtime values.</string>
     <string name="cl_node_help_run">Save and run</string>
     <string name="cl_node_help_run_body">Use the save icon to store both the nodes and the Lua. The code icon shows generated Lua. Use Play to test the project. Draw shapes and text from love.draw; colors use values from 0 to 1.</string>
     <string name="cl_node_help_external">Working with Lua files</string>
     <string name="cl_node_help_external_body">Traditional Lua files are read-only in Node mode. Visual files are read-only in the traditional editor. External Lua nodes use a global name such as score or a module reference such as player:health. Use player:heal to call an exported function. Changing generated Lua in another app can remove its associated nodes; the Lua itself is preserved.</string>
+    <string name="cl_node_help_intro_title">What is the Node Editor?</string>
+    <string name="cl_node_help_back">Back</string>
+    <string name="cl_node_help_next">Next</string>
+    <string name="cl_node_help_progress">Step %1$d of %2$d</string>
+    <string name="cl_node_help_execution">Execution</string>
+    <string name="cl_node_help_play">Run</string>
+    <string name="cl_node_color_preview">Color preview</string>
+    <string name="cl_node_color_dynamic">Color depends on runtime</string>
 </resources>

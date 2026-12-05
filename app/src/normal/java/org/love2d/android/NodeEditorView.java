@@ -433,7 +433,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private int dataColor() {
-        return Workspace.isLightTheme() ? 0xFF7047A6 : 0xFFBB9CEB;
+        return Workspace.COLOR_FOLDER;
     }
 
     private int categoryColor(NodeGraph.Category category) {
@@ -740,11 +740,33 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
-    private void showOptions(int heading, List<String> labels, List<Runnable> actions) {
+    private void showOptions(int heading, List<String> labels, List<Runnable> actions,
+                             NodeGraph.Node colorNode) {
         if (!canOpenNodeDialog() || labels.isEmpty()) return;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
         addDialogHeading(panel, heading);
+        if (colorNode != null && colorNode.kind.isColor()) {
+            Integer color = colorNode.previewColor();
+            LinearLayout sample = new LinearLayout(activity);
+            sample.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = catalogText(activity.getString(color == null
+                    ? R.string.cl_node_color_dynamic : R.string.cl_node_color_preview),
+                    13, Workspace.COLOR_MUTED);
+            sample.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            View swatch = new View(activity) {
+                private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    drawColorSwatch(canvas, brush, dp(1), dp(1),
+                            getWidth() - dp(1), getHeight() - dp(1), color);
+                }
+            };
+            swatch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            sample.addView(swatch, new LinearLayout.LayoutParams(dp(54), dp(24)));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = dp(8);
+            panel.addView(sample, params);
+        }
         // Measure the actual rows, including wrapped parameter values.
         // Scroll the entire dialog on short screens instead of clipping the
         // last row against a fixed footer inside an estimated-height window.
@@ -804,7 +826,7 @@ final class NodeEditorView extends FrameLayout {
             });
         }
         if (actions.size() == 1) actions.get(0).run();
-        else showOptions(R.string.cl_node_disconnect, labels, actions);
+        else showOptions(R.string.cl_node_disconnect, labels, actions, null);
     }
 
     private void showParameters() {
@@ -823,7 +845,7 @@ final class NodeEditorView extends FrameLayout {
                 labels.add(inputLabel(node, i) + ": " + node.inputText(i));
                 actions.add(() -> editParameter(current, node, port));
             }
-            showOptions(R.string.cl_node_parameters, labels, actions);
+            showOptions(R.string.cl_node_parameters, labels, actions, node);
         } else if (node.kind.inputCount() == 1) editParameter(current, node, 0);
         else if (node.kind.parameterType != null) editParameter(current, node, -1);
     }
@@ -1003,6 +1025,35 @@ final class NodeEditorView extends FrameLayout {
         if (zoomReset != null) zoomReset.setText(Math.round(grid.zoom * 100f) + "%");
     }
 
+    /** Checkerboard makes the alpha channel visible. Unknown runtime colors use a question mark. */
+    static void drawColorSwatch(Canvas canvas, Paint paint, float left, float top,
+                                float right, float bottom, Integer color) {
+        paint.setStyle(Paint.Style.FILL);
+        float midX = (left + right) / 2f, midY = (top + bottom) / 2f;
+        paint.setColor(0xFFDDDDDD);
+        canvas.drawRect(left, top, right, bottom, paint);
+        paint.setColor(0xFF999999);
+        canvas.drawRect(left, top, midX, midY, paint);
+        canvas.drawRect(midX, midY, right, bottom, paint);
+        if (color != null) {
+            paint.setColor(color);
+            canvas.drawRect(left, top, right, bottom, paint);
+        } else {
+            paint.setColor(Workspace.COLOR_FIELD);
+            canvas.drawRect(left, top, right, bottom, paint);
+            paint.setColor(Workspace.COLOR_MUTED);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize((bottom - top) * 0.72f);
+            canvas.drawText("?", midX - paint.measureText("?") / 2f,
+                    midY - (paint.ascent() + paint.descent()) / 2f, paint);
+        }
+        paint.setColor(Workspace.COLOR_BORDER);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1f);
+        canvas.drawRect(left, top, right, bottom, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
     private final class GridCanvas extends View {
         static final float W = 132f, H = 60f, PORT_Y = 43f, DATA_STEP = 33f;
 
@@ -1161,6 +1212,8 @@ final class NodeEditorView extends FrameLayout {
                         : source.kind.hasNamedParameter() ? source.text() : nodeTitle(source.kind);
                 String label = inputLabel(n, i) + ": " + value;
                 float rowY = dataY(n, i);
+                // Drawing a port changes the paint to stroke; labels must always be filled.
+                paint.setStyle(Paint.Style.FILL);
                 paint.setColor(dataColor());
                 c.save();
                 c.clipRect(x + 10, y + rowY - 14, x + W - 10, y + rowY + 10);
@@ -1176,6 +1229,8 @@ final class NodeEditorView extends FrameLayout {
             }
             port(c, x + W, y + PORT_Y, n.kind.isValue() ? graph.hasDataConsumers(n) : n.next != null,
                     n == pending, n.kind.isValue() ? dataColor() : Workspace.COLOR_MUTED);
+            if (n.kind.isColor()) drawColorSwatch(c, paint, x + W - 40, y + 34,
+                    x + W - 12, y + 48, n.previewColor());
         }
 
         private void port(Canvas c, float x, float y, boolean linked, boolean active, int color) {

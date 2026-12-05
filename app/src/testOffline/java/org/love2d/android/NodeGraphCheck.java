@@ -232,6 +232,31 @@ public final class NodeGraphCheck {
         NodeGraph.SourceBinding empty = new NodeGraph.SourceBinding("manual Lua", null);
         require(empty.matchesSource("manual Lua") && empty.matchesMetadata(null), "New diagram baseline");
         require(!empty.matchesSource("new Lua") && !empty.matchesMetadata("external metadata"), "New diagram conflict");
+        NodeGraph swatches = new NodeGraph();
+        NodeGraph.Node swatchColor = swatches.add(NodeGraph.Kind.GRAPHICS_COLOR, 0, 0);
+        NodeGraph.Node swatchBackground = swatches.add(NodeGraph.Kind.GRAPHICS_BACKGROUND, 0, 0);
+        NodeGraph.Node swatchLiteral = swatches.add(NodeGraph.Kind.NUMBER, 0, 0);
+        NodeGraph.Node swatchDynamic = swatches.add(NodeGraph.Kind.GRAPHICS_WIDTH, 0, 0);
+        require(swatchColor.previewColor() == 0xFFFFFFFF
+                && swatchBackground.previewColor() == 0xFF000000, "Default color previews");
+        require(swatches.setInputText(swatchColor, 0, "0.5")
+                && swatches.setInputText(swatchColor, 1, "2")
+                && swatches.setInputText(swatchColor, 2, "-1")
+                && swatches.setInputText(swatchColor, 3, "0.5")
+                && swatchColor.previewColor() == 0x8080FF00, "Preview clamps channels and preserves alpha");
+        require(swatches.setText(swatchLiteral, "0.25")
+                && swatches.connectData(swatchLiteral, swatchColor, 0)
+                && swatchColor.previewColor() == 0x8040FF00, "Connected numeric literal");
+        require(swatches.setText(swatchLiteral, "0.75")
+                && swatchColor.previewColor() == 0x80BFFF00, "Preview follows literal edits");
+        require(swatches.connectData(swatchDynamic, swatchColor, 1)
+                && swatchColor.previewColor() == null, "Dynamic channel is not guessed");
+        swatches.disconnectDataInput(swatchColor, 1);
+        require(swatchColor.previewColor() == 0x80BFFF00
+                && swatchLiteral.previewColor() == null, "Fallback resumes after disconnection");
+        swatches.markSaved();
+        swatchColor.previewColor();
+        require(!swatches.isDirty(), "Color preview must not modify graph");
         System.out.println("Node graph and Lua preview checks passed");
     }
 }

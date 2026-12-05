@@ -445,11 +445,19 @@
     <string name="cl_node_help_start">Primeros pasos</string>
     <string name="cl_node_help_start_body">Crea un archivo Lua en el modo Node. Toca +, añade love.load y print y conéctalos. Selecciona print y edita su valor para mostrar un mensaje en la consola.</string>
     <string name="cl_node_help_connections">Conexiones</string>
-    <string name="cl_node_help_connections_body">Los puertos grises controlan el orden de ejecución. Los puertos morados transmiten valores compatibles. Toca una salida y después una entrada, o arrastra entre ellas. Inicia las acciones desde un evento.</string>
+    <string name="cl_node_help_connections_body">Los puertos y líneas grises controlan el orden de ejecución. Los de color siguen el color de acento de la aplicación y transmiten valores compatibles. Toca una salida y después una entrada, o arrastra entre ellas. Inicia las acciones desde un evento.</string>
     <string name="cl_node_help_edit">Edición</string>
-    <string name="cl_node_help_edit_body">Arrastra un nodo para moverlo. Arrastra el fondo para desplazarte y usa dos dedos para ajustar el zoom. Selecciona un nodo para editar sus parámetros, desconectar o eliminar. Las entradas de valores sin conexión usan el valor definido en el parámetro.</string>
+    <string name="cl_node_help_edit_body">Arrastra los nodos para moverlos, arrastra el fondo para desplazarte y usa dos dedos para ajustar el zoom. Selecciona un nodo para editar sus parámetros. Las entradas sin conexión usan el valor configurado. Los nodos de color muestran una vista previa para canales fijos; un signo de interrogación indica que el color depende de cálculos o valores en ejecución.</string>
     <string name="cl_node_help_run">Guardar y ejecutar</string>
     <string name="cl_node_help_run_body">Usa el icono de guardar para conservar los nodos y el Lua. El icono de código muestra el Lua generado. Usa Play para probar el proyecto. Dibuja formas y texto desde love.draw; los colores usan valores de 0 a 1.</string>
     <string name="cl_node_help_external">Integración con archivos Lua</string>
     <string name="cl_node_help_external_body">Los archivos Lua tradicionales son de solo lectura en el modo Node. Los archivos visuales son de solo lectura en el editor tradicional. Los nodos de Lua externo usan un nombre global, como puntos, o una referencia a un módulo, como jugador:vida. Usa jugador:curar para llamar a una función exportada. Cambiar el Lua generado en otra aplicación puede eliminar los nodos asociados; el código Lua se conserva.</string>
+    <string name="cl_node_help_intro_title">¿Qué es el Node Editor?</string>
+    <string name="cl_node_help_back">Atrás</string>
+    <string name="cl_node_help_next">Siguiente</string>
+    <string name="cl_node_help_progress">Paso %1$d de %2$d</string>
+    <string name="cl_node_help_execution">Ejecución</string>
+    <string name="cl_node_help_play">Ejecutar</string>
+    <string name="cl_node_color_preview">Vista previa del color</string>
+    <string name="cl_node_color_dynamic">El color depende de la ejecución</string>
 </resources>
