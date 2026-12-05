@@ -106,6 +106,10 @@ final class CodeEditor {
     private boolean tabsLayoutInitialized;
     private final TextView emptyHint;
     private final TextView readOnlyNotice;
+    private final android.widget.ScrollView traditionalFilePanel;
+    private final WorkspaceIconView traditionalFileIcon;
+    private final TextView traditionalFileTitle, traditionalFileDetail, viewTraditionalCode;
+    private boolean showingTraditionalCode;
     private boolean textReadOnly;
     private final io.github.rosemoe.sora.widget.CodeEditor soraInput;
     private final CodeLoveParameterHints soraParameterHints;
@@ -360,6 +364,52 @@ final class CodeEditor {
         view.addView(emptyState, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // An ordinary Lua has no visual graph. Explain ownership before showing its source.
+        traditionalFilePanel = new android.widget.ScrollView(activity);
+        traditionalFilePanel.setFillViewport(true);
+        traditionalFilePanel.setVisibility(View.GONE);
+        LinearLayout traditionalContent = new LinearLayout(activity);
+        traditionalContent.setOrientation(LinearLayout.VERTICAL);
+        traditionalContent.setGravity(Gravity.CENTER);
+        traditionalContent.setPadding(dp(20), dp(10), dp(20), dp(10));
+        traditionalFileIcon = new WorkspaceIconView(activity, WorkspaceIconView.CODE, Workspace.COLOR_MUTED);
+        traditionalFileIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        traditionalContent.addView(traditionalFileIcon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        traditionalFileTitle = new TextView(activity);
+        traditionalFileTitle.setTextSize(17);
+        traditionalFileTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        traditionalFileTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams traditionalTitleParams = new LinearLayout.LayoutParams(-1, -2);
+        traditionalTitleParams.topMargin = dp(8);
+        traditionalContent.addView(traditionalFileTitle, traditionalTitleParams);
+        traditionalFileDetail = new TextView(activity);
+        traditionalFileDetail.setTextSize(13);
+        traditionalFileDetail.setGravity(Gravity.CENTER);
+        traditionalFileDetail.setMaxWidth(dp(460));
+        LinearLayout.LayoutParams traditionalDetailParams = new LinearLayout.LayoutParams(-2, -2);
+        traditionalDetailParams.topMargin = dp(6);
+        traditionalContent.addView(traditionalFileDetail, traditionalDetailParams);
+        viewTraditionalCode = new TextView(activity);
+        viewTraditionalCode.setTextSize(14);
+        viewTraditionalCode.setGravity(Gravity.CENTER);
+        viewTraditionalCode.setTypeface(Typeface.DEFAULT_BOLD);
+        viewTraditionalCode.setPadding(dp(20), dp(8), dp(20), dp(8));
+        viewTraditionalCode.setMinHeight(dp(44));
+        viewTraditionalCode.setFocusable(true);
+        viewTraditionalCode.setOnClickListener(v -> {
+            showingTraditionalCode = true;
+            updateEditingAccess();
+        });
+        LinearLayout.LayoutParams viewCodeParams = new LinearLayout.LayoutParams(-2, -2);
+        viewCodeParams.topMargin = dp(12);
+        traditionalContent.addView(viewTraditionalCode, viewCodeParams);
+        traditionalFilePanel.addView(traditionalContent, new android.widget.ScrollView.LayoutParams(-1, -2));
+        view.addView(traditionalFilePanel, new LinearLayout.LayoutParams(-1, 0, 1f));
+        traditionalFileTitle.setText(R.string.cl_node_traditional_title);
+        traditionalFileDetail.setText(R.string.cl_node_traditional_detail);
+        viewTraditionalCode.setText(R.string.cl_node_view_source);
+        applyTraditionalFileAppearance();
+
         nodeEditor = new NodeEditorView(activity, ui, this::renderTabStrip, this::saveNodeDiagram);
         nodeEditor.setVisibility(View.GONE);
         view.addView(nodeEditor, new LinearLayout.LayoutParams(
@@ -384,6 +434,9 @@ final class CodeEditor {
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         nodeEditor.applyLanguage();
+        traditionalFileTitle.setText(R.string.cl_node_traditional_title);
+        traditionalFileDetail.setText(R.string.cl_node_traditional_detail);
+        viewTraditionalCode.setText(R.string.cl_node_view_source);
         updateReadOnlyNotice();
         nodeExperimental.setText(R.string.cl_node_session);
         if (nodeMode) title.setText(R.string.cl_node_title);
@@ -405,6 +458,7 @@ final class CodeEditor {
         emptyTitle.setTextColor(Workspace.COLOR_TEXT);
         emptyHint.setTextColor(Workspace.COLOR_MUTED);
         readOnlyNotice.setTextColor(Workspace.COLOR_MUTED);
+        applyTraditionalFileAppearance();
         nodeEditor.applyAppearance();
         applySoraAppearance();
         renderTabStrip();
@@ -513,15 +567,28 @@ final class CodeEditor {
                 : R.string.cl_node_generated_readonly);
     }
 
+    private void applyTraditionalFileAppearance() {
+        traditionalFileIcon.setAppearanceColor(Workspace.COLOR_MUTED);
+        traditionalFileTitle.setTextColor(Workspace.COLOR_TEXT);
+        traditionalFileDetail.setTextColor(Workspace.COLOR_MUTED);
+        viewTraditionalCode.setTextColor(Workspace.COLOR_TEXT);
+        viewTraditionalCode.setBackground(box(Workspace.COLOR_FIELD, 12, true));
+    }
+
     /** The same Sora document is used for editing and read-only inspection. */
     private void updateEditingAccess() {
         TabState tab = file == null ? null : openTabs.get(file.getAbsolutePath());
         boolean showDiagram = nodeMode && (tab == null || nodeEditor.showsDiagram());
+        boolean traditionalLua = nodeMode && tab != null && highlightLua && !showDiagram;
+        if (!traditionalLua) showingTraditionalCode = false;
+        boolean showExplanation = traditionalLua && !showingTraditionalCode;
         textReadOnly = tab != null && (nodeMode || tab.hasNodeDiagram || tab.nodeMetadataUnavailable);
         soraInput.setEditable(!textReadOnly);
-        soraInput.setVisibility(tab != null && !showDiagram ? View.VISIBLE : View.GONE);
+        soraInput.setVisibility(tab != null && !showDiagram && !showExplanation ? View.VISIBLE : View.GONE);
+        traditionalFilePanel.setVisibility(showExplanation ? View.VISIBLE : View.GONE);
         nodeEditor.setVisibility(showDiagram ? View.VISIBLE : View.GONE);
-        readOnlyNotice.setVisibility(tab != null && textReadOnly && !showDiagram ? View.VISIBLE : View.GONE);
+        readOnlyNotice.setVisibility(tab != null && textReadOnly && !showDiagram && !showExplanation
+                ? View.VISIBLE : View.GONE);
         updateReadOnlyNotice();
         boolean editableLua = tab != null && highlightLua && !textReadOnly;
         soraParameterHints.setEnabled(editableLua);
@@ -533,6 +600,7 @@ final class CodeEditor {
 
     void setNodeMode(boolean enabled) {
         if (nodeMode == enabled) return;
+        showingTraditionalCode = false;
         if (enabled) {
             reconcileExternalTabs();
             snapshotActiveTab();
@@ -950,6 +1018,7 @@ final class CodeEditor {
         soraOutdent.setEnabled(false);
         soraPairedDeletion.setEnabled(false);
         soraClosingOvertype.setEnabled(false);
+        if (!tab.file.equals(file)) showingTraditionalCode = false;
         file = tab.file;
         storage = tab.storage;
         originalText = tab.original;
@@ -1096,6 +1165,7 @@ final class CodeEditor {
         soraOutdent.setEnabled(false);
         soraPairedDeletion.setEnabled(false);
         soraClosingOvertype.setEnabled(false);
+        showingTraditionalCode = false;
         file = null;
         originalText = null;
         dirty = false;

@@ -368,8 +368,8 @@
     <string name="cl_node_partial_save">Se escribió el diagrama, pero no se pudo guardar Lua. Los cambios siguen pendientes; vuelve a intentarlo tras resolver el error.</string>
     <string name="cl_node_delete_metadata_failed">El archivo fue eliminado, pero no se pudo eliminar su diagrama.</string>
     <string name="cl_node_file_indicator">Diagrama Node guardado</string>
-    <string name="cl_node_warning_title">Función experimental</string>
-    <string name="cl_node_warning_body">El Node Editor puede presentar limitaciones, comportamientos inesperados e incompatibilidades. No recomendamos utilizarlo como editor principal.\n\nCada archivo Lua pertenece a un editor. Los archivos visuales usan un diagrama propio de CodeLove; edítalos solo en modo Node. Los cambios externos en el Lua generado pueden invalidar y eliminar su diagrama, pero el Lua se conserva. Los archivos Lua tradicionales siguen siendo editables en el editor tradicional. Ambos pueden coexistir en un proyecto.</string>
+    <string name="cl_node_warning_title">Atención — Node Editor experimental</string>
+    <string name="cl_node_warning_body">El Node Editor es experimental y no se recomienda como editor principal. Los archivos Lua visuales y tradicionales pueden coexistir en un proyecto.</string>
     <string name="cl_node_warning_remember">No volver a mostrar</string>
     <string name="cl_node_warning_acknowledge">Entendido</string>
     <string name="cl_node_category_debug">Depuración</string>
@@ -409,4 +409,9 @@
     <string name="cl_node_generated_readonly">Archivo del Node Editor · Solo lectura aquí. Edita el diagrama en modo Node.</string>
     <string name="cl_node_discard_text_draft">¿Descartar el borrador de texto sin guardar y cerrar este archivo de solo lectura? El Lua guardado y su diagrama no se sobrescribirán.</string>
     <string name="cl_node_saf_required">Crea archivos Lua de Node dentro de un proyecto SAF seleccionado.</string>
+    <string name="cl_node_warning_external_title">Riesgo de perder el diagrama</string>
+    <string name="cl_node_warning_external_body">Edita los archivos visuales solo en el Node Editor de CodeLove. Los cambios externos en el Lua generado pueden invalidar y eliminar el diagrama asociado. El código Lua se conserva.</string>
+    <string name="cl_node_traditional_title">Archivo del editor tradicional</string>
+    <string name="cl_node_traditional_detail">Este archivo pertenece al editor tradicional y no tiene un diagrama asociado. Puedes ver el código aquí, pero no editarlo.</string>
+    <string name="cl_node_view_source">Ver código</string>
 </resources>

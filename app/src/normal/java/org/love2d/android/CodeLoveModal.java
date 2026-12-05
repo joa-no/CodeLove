@@ -44,30 +44,98 @@ final class CodeLoveModal {
     /** Shown only on entry to Node mode; opting out requires explicit acknowledgement. */
     static void nodeWarning(Activity activity, java.util.function.Consumer<Boolean> onConfirm) {
         if (notReady(activity)) return;
+        int warningColor = Workspace.isLightTheme() ? 0xFF945500 : 0xFFFFC46B;
         LinearLayout panel = body(activity, activity.getString(R.string.cl_node_warning_title),
                 activity.getString(R.string.cl_node_warning_body));
-        android.widget.CheckBox remember = new android.widget.CheckBox(activity);
-        remember.setText(R.string.cl_node_warning_remember);
-        remember.setTextColor(Workspace.COLOR_TEXT);
-        remember.setTextSize(14);
-        remember.setChecked(false);
-        remember.setButtonTintList(new android.content.res.ColorStateList(
-                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{Workspace.COLOR_FOLDER, Workspace.COLOR_MUTED}));
+
+        TextView heading = (TextView) panel.getChildAt(0);
+        panel.removeView(heading);
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        WorkspaceIconView warningIcon = new WorkspaceIconView(activity, WorkspaceIconView.WARNING, warningColor);
+        warningIcon.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(warningIcon, new LinearLayout.LayoutParams(dp(activity, 30), dp(activity, 30)));
+        heading.setTextColor(warningColor);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        headingParams.leftMargin = dp(activity, 10);
+        header.addView(heading, headingParams);
+        panel.addView(header, 0, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout caution = new LinearLayout(activity);
+        caution.setOrientation(LinearLayout.VERTICAL);
+        caution.setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12));
+        GradientDrawable cautionBackground = background(activity, Workspace.COLOR_FIELD, 12, false);
+        cautionBackground.setStroke(Math.max(1, dp(activity, 1)), warningColor);
+        caution.setBackground(cautionBackground);
+        TextView cautionTitle = text(activity, activity.getString(R.string.cl_node_warning_external_title),
+                14, warningColor);
+        cautionTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        caution.addView(cautionTitle);
+        TextView cautionDetail = text(activity, activity.getString(R.string.cl_node_warning_external_body),
+                14, Workspace.COLOR_TEXT);
+        cautionDetail.setLineSpacing(dp(activity, 2), 1f);
+        cautionDetail.setPadding(0, dp(activity, 6), 0, 0);
+        caution.addView(cautionDetail);
+        LinearLayout.LayoutParams cautionParams = new LinearLayout.LayoutParams(-1, -2);
+        cautionParams.topMargin = dp(activity, 14);
+        panel.addView(caution, cautionParams);
+
+        // Use the same rounded selection row and vector check as workspace settings.
+        LinearLayout remember = new LinearLayout(activity);
+        remember.setGravity(Gravity.CENTER_VERTICAL);
+        remember.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+        remember.setMinimumHeight(dp(activity, 48));
+        remember.setBackground(background(activity, Workspace.COLOR_FIELD, 12, true));
+        remember.setFocusable(true);
+        TextView label = text(activity, activity.getString(R.string.cl_node_warning_remember),
+                14, Workspace.COLOR_TEXT);
+        label.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        remember.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+        WorkspaceIconView check = new WorkspaceIconView(activity, WorkspaceIconView.CHECK, Workspace.COLOR_FOLDER);
+        check.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        check.setVisibility(android.view.View.INVISIBLE);
+        remember.addView(check, new LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)));
+        remember.setContentDescription(label.getText());
+        remember.setAccessibilityDelegate(new android.view.View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(android.view.View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.CheckBox");
+                info.setCheckable(true);
+                info.setChecked(host.isSelected());
+            }
+        });
+        remember.setOnClickListener(v -> {
+            boolean selected = !remember.isSelected();
+            remember.setSelected(selected);
+            check.setVisibility(selected ? android.view.View.VISIBLE : android.view.View.INVISIBLE);
+            GradientDrawable bg = background(activity, Workspace.COLOR_FIELD, 12, true);
+            if (selected) bg.setStroke(Math.max(1, dp(activity, 1)), Workspace.COLOR_FOLDER);
+            remember.setBackground(bg);
+            remember.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SELECTED);
+        });
         LinearLayout.LayoutParams rememberParams = new LinearLayout.LayoutParams(-1, -2);
-        rememberParams.topMargin = dp(activity, 12);
+        rememberParams.topMargin = dp(activity, 14);
         panel.addView(remember, rememberParams);
+
+        LinearLayout actions = new LinearLayout(activity);
+        TextView cancel = button(activity, activity.getString(R.string.cl_cancel), false);
         TextView okay = button(activity, activity.getString(R.string.cl_node_warning_acknowledge), true);
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(activity, 46));
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(activity, 46), 1f);
+        cancelParams.rightMargin = dp(activity, 10);
+        actions.addView(cancel, cancelParams);
+        actions.addView(okay, new LinearLayout.LayoutParams(0, dp(activity, 46), 1f));
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
         actionParams.topMargin = dp(activity, 12);
-        panel.addView(okay, actionParams);
+        panel.addView(actions, actionParams);
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
         scroll.setClipToOutline(true);
         scroll.addView(panel, new android.widget.ScrollView.LayoutParams(-1, -2));
         Dialog dialog = show(activity, scroll);
+        cancel.setOnClickListener(v -> dialog.dismiss());
         okay.setOnClickListener(v -> {
-            boolean suppress = remember.isChecked();
+            boolean suppress = remember.isSelected();
             dialog.dismiss();
             onConfirm.accept(suppress);
         });

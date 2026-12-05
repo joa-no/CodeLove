@@ -368,8 +368,8 @@
     <string name="cl_node_partial_save">Diagram written, but Lua could not be saved. Changes remain pending; retry after resolving the error.</string>
     <string name="cl_node_delete_metadata_failed">Source deleted, but its diagram could not be removed.</string>
     <string name="cl_node_file_indicator">Saved Node diagram</string>
-    <string name="cl_node_warning_title">Experimental feature</string>
-    <string name="cl_node_warning_body">The Node Editor may have limitations, unexpected behavior and incompatibilities. We do not recommend using it as the primary editor.\n\nEach Lua file belongs to one editor. Visual files use a CodeLove-specific diagram; edit them only in Node mode. External changes to generated Lua may invalidate and remove its diagram, but the Lua is preserved. Traditional Lua files remain editable in the traditional editor. Both types can coexist in one project.</string>
+    <string name="cl_node_warning_title">Warning — Experimental Node Editor</string>
+    <string name="cl_node_warning_body">The Node Editor is experimental and is not recommended as your primary editor. Visual and traditional Lua files can coexist in the same project.</string>
     <string name="cl_node_warning_remember">Do not show again</string>
     <string name="cl_node_warning_acknowledge">Understood</string>
     <string name="cl_node_category_debug">Debugging</string>
@@ -409,4 +409,9 @@
     <string name="cl_node_generated_readonly">Node Editor file · Read only here. Edit its diagram in Node mode.</string>
     <string name="cl_node_discard_text_draft">Discard the unsaved text draft and close this read-only file? The saved Lua and its diagram will not be overwritten.</string>
     <string name="cl_node_saf_required">Create Node Lua files inside a selected SAF project.</string>
+    <string name="cl_node_warning_external_title">Risk of losing the diagram</string>
+    <string name="cl_node_warning_external_body">Edit visual files only in CodeLove\'s Node Editor. External changes to their generated Lua can invalidate and remove the associated diagram. The Lua itself is preserved.</string>
+    <string name="cl_node_traditional_title">Traditional Lua file</string>
+    <string name="cl_node_traditional_detail">This file belongs to the traditional editor and has no associated diagram. Its code can be viewed here, but not edited.</string>
+    <string name="cl_node_view_source">View code</string>
 </resources>
