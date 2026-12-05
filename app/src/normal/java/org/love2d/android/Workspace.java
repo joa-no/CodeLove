@@ -351,8 +351,9 @@ public final class Workspace {
             if (workspace.playing) {
                 workspace.playing = false;
                 workspace.updatePlayButton();
-                workspace.applyLayout();
             }
+            // Returning from any background activity can change window configuration.
+            workspace.applyLayout();
             workspace.editor.reconcileExternalTabs();
             workspace.renderTree();
             workspace.saveState();
@@ -2033,7 +2034,9 @@ public final class Workspace {
     private boolean isVerticalEditor() {
         // IME resizing can make a portrait content area wider than it is tall.
         // Use configuration, not the temporary dimensions of the editor.
-        int orientation = activity.getResources().getConfiguration().orientation;
+        int orientation = activity instanceof EditorActivity
+                ? ((EditorActivity) activity).windowOrientation()
+                : activity.getResources().getConfiguration().orientation;
         if (orientation == Configuration.ORIENTATION_PORTRAIT) return true;
         if (orientation == Configuration.ORIENTATION_LANDSCAPE) return false;
         return "portrait".equals(prefs.getString(PREF_WORKSPACE_ORIENTATION, ""));
@@ -3549,6 +3552,14 @@ public final class Workspace {
             return;
         }
         if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
+        if (nodeMode) {
+            // Synchronize the canvas before asking for its playback preview.
+            applyLayout();
+            if (isVerticalEditor()) {
+                CodeLoveNotice.show(activity, R.string.cl_node_landscape_required);
+                return;
+            }
+        }
         final boolean requestedNodeMode = nodeMode;
         final EditorRecoveryStore.Target previewTarget;
         final String previewLua;
@@ -3575,7 +3586,11 @@ public final class Workspace {
                 return;
             }
             NodeGraph.Preview preview = editor.nodePlaybackPreview(previewTarget);
-            if (preview == null || preview.code.isEmpty()) {
+            if (preview == null) {
+                CodeLoveNotice.show(activity, R.string.cl_node_run_main);
+                return;
+            }
+            if (preview.code.isEmpty()) {
                 toast(activity.getString(R.string.cl_node_run_event));
                 return;
             }

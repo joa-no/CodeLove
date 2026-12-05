@@ -26,6 +26,11 @@ public final class EditorActivity extends Activity {
         return localizedResources != null ? localizedResources : super.getResources();
     }
 
+    /** Layout decisions must use the host window, not a localized resource snapshot. */
+    int windowOrientation() {
+        return super.getResources().getConfiguration().orientation;
+    }
+
     @Override
     protected void attachBaseContext(Context base) {
         // Aplica a escolha antes de qualquer view/Resources ser criada.
@@ -52,6 +57,10 @@ public final class EditorActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (localizedResources != null) {
+            updateLanguageResources(getSharedPreferences("codelove", MODE_PRIVATE)
+                    .getString("workspace_language", "auto"));
+        }
         Workspace.applySavedOrientation(this);
         Workspace.onHostResume(this);
     }

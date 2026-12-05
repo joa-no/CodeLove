@@ -22,8 +22,9 @@ final class CodeLoveLocale {
         if (!"pt".equals(selected) && !"en".equals(selected) && !"es".equals(selected)) {
             return base; // Usa automaticamente o idioma do Android.
         }
-        Configuration configuration = new Configuration(
-            base.getResources().getConfiguration());
+        // Override only language. Copying the full configuration pins orientation,
+        // display size and other window properties to the moment of selection.
+        Configuration configuration = new Configuration();
         configuration.setLocale(new Locale(selected));
         return base.createConfigurationContext(configuration);
     }
