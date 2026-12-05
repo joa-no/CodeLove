@@ -652,19 +652,13 @@ final class CodeEditor {
                         || (!current.isEmpty() && !previouslyGenerated));
         if (replacing)
             warning = activity.getString(R.string.cl_node_replace_source, expectedFile.getName());
-        boolean replacingDiagram = nodeEditor.isDetached();
-        if (replacingDiagram) {
-            String diagramWarning = activity.getString(R.string.cl_node_replace_detached);
-            warning = warning == null ? diagramWarning : warning + "\n\n" + diagramWarning;
-        }
         if (preview.disconnectedActions > 0) {
             String detached = activity.getString(R.string.cl_node_unconnected, preview.disconnectedActions);
             warning = warning == null ? detached : warning + "\n\n" + detached;
         }
         if (warning != null) {
             CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_save),
-                    warning, activity.getString(replacingDiagram ? R.string.cl_node_replace_diagram_confirm
-                            : replacing ? R.string.cl_node_replace_confirm
+                    warning, activity.getString(replacing ? R.string.cl_node_replace_confirm
                             : R.string.cl_node_save), commit, () -> {});
         } else commit.run();
     }
@@ -1059,6 +1053,7 @@ final class CodeEditor {
             if (text == null) return false;
             next = new TabState(target, storage, text);
             if (offerDraft(next)) return true;
+            reconcileCleanNodeMetadata(next, next.original);
         }
         activateTab(next);
         return true;
@@ -1082,6 +1077,24 @@ final class CodeEditor {
         listener.onClosed();
     }
 
+    /** The ordinary editor's reconciliation owns metadata cleanup in both modes. */
+    private boolean reconcileCleanNodeMetadata(TabState tab, String current) {
+        if (tab.dirty || graphIsDirty(tab) || !(tab.storage instanceof DirectSafStorage)
+                || tab.recoveryTarget == null || current == null
+                || !tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) return false;
+        try {
+            boolean exists = ((DirectSafStorage) tab.storage)
+                    .reconcileNodeMetadata(tab.file, tab.recoveryTarget, current) != null;
+            boolean changed = tab.hasNodeDiagram != exists;
+            tab.hasNodeDiagram = exists;
+            return changed;
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot reconcile Node metadata", error);
+            CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+            return false;
+        }
+    }
+
     void reconcileExternalTabs() {
         snapshotActiveTab();
         String active = file == null ? null : file.getAbsolutePath();
@@ -1100,6 +1113,11 @@ final class CodeEditor {
                 if (resolved == null || !saf.isFile(resolved)) {
                     if (tab.dirty || graphIsDirty(tab)) conflict = true;
                     else {
+                        try { saf.removeMissingNodeMetadata(tab.file, tab.recoveryTarget); }
+                        catch (IOException | RuntimeException error) {
+                            Log.w(TAG, "Cannot remove missing source metadata", error);
+                            CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+                        }
                         nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
                         openTabs.remove(key);
                         changed = true;
@@ -1147,8 +1165,15 @@ final class CodeEditor {
                         if (key.equals(active)) unavailableActive = key;
                         continue;
                     }
+                    try {
+                        saf.reconcileMovedNodeMetadata(tab.file, resolved, tab.recoveryTarget, resolvedTarget, current);
+                    } catch (IOException | RuntimeException error) {
+                        Log.w(TAG, "Cannot move associated Node metadata", error);
+                        CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
+                    }
                     nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
                     TabState renamed = new TabState(resolved, tab.storage, current);
+                    reconcileCleanNodeMetadata(renamed, current);
                     renamed.selection = tab.selection;
                     renamed.scrollY = tab.scrollY;
                     openTabs.remove(key);
@@ -1156,10 +1181,15 @@ final class CodeEditor {
                     if (!openTabs.containsKey(newKey)) openTabs.put(newKey, renamed);
                     if (key.equals(active)) active = newKey;
                     changed = true;
-                } else if (!current.equals(tab.original)) {
-                    tab.text = current;
-                    tab.original = current;
-                    changed = true;
+                } else {
+                    if (!current.equals(tab.original)) {
+                        if (graphIsDirty(tab)) conflict = true;
+                        tab.text = current;
+                        tab.original = current;
+                        changed = true;
+                    }
+                    if (tab.hasNodeDiagram && !graphIsDirty(tab)
+                            && reconcileCleanNodeMetadata(tab, current)) indicatorsChanged = true;
                 }
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Unable to reconcile open document", error);
@@ -1434,6 +1464,9 @@ final class CodeEditor {
                 }
             }
         }
+        // Node Save writes two documents in order; do not reconcile between those writes.
+        if (!nodeMode && tab != null && reconcileCleanNodeMetadata(tab, text))
+            listener.onNodeMetadataChanged();
         renderTabStrip();
         listener.onSaved(file);
         return true;

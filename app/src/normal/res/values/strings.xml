@@ -403,9 +403,6 @@
     <string name="cl_node_conflict_unsaved">Out of sync · unsaved</string>
     <string name="cl_node_run_conflict">Lua or diagram changed. Review the conflict before running Node mode.</string>
     <string name="cl_node_replace_confirm">Replace Lua</string>
-    <string name="cl_node_detached_notice">The Lua changed. The old diagram was preserved and is no longer active.</string>
-    <string name="cl_node_detached_status">Diagram not associated</string>
-    <string name="cl_node_detached_hint">No matching diagram. The previous diagram is preserved. Tap + to start a new one.</string>
-    <string name="cl_node_replace_detached">Saving also replaces the previous saved diagram.</string>
-    <string name="cl_node_replace_diagram_confirm">Replace diagram</string>
+    <string name="cl_node_cleanup_failed">Could not reconcile or remove obsolete Node metadata. Check file access or pending recovery.</string>
+    <string name="cl_node_no_diagram">No diagram</string>
 </resources>

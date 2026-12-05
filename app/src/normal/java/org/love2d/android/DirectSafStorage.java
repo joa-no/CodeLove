@@ -477,6 +477,114 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return raw.isEmpty() ? null : raw;
     }
 
+
+    private boolean isLua(File source) {
+        return contains(source) && !source.equals(syntheticRoot)
+                && source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".lua");
+    }
+
+    private void requireNoPendingRecovery(EditorRecoveryStore.Target target) throws IOException {
+        if (target != null && (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
+                || recovery.hasRecord(EditorRecoveryStore.DRAFT, target)))
+            throw new IOException("Pending editor recovery");
+    }
+
+    /** Delete the verified companion only; never delete the Lua. */
+    private void deleteObsoleteMetadata(File metadata, String expected) throws IOException {
+        EditorRecoveryStore.Target target = recoveryTarget(metadata);
+        requireNoPendingRecovery(target);
+        if (!metadata.equals(resolveRecoveryTarget(target))
+                || !expected.equals(readText(metadata, MAX_EDITOR_TEXT_BYTES)))
+            throw new IOException("Diagram changed during reconciliation");
+        requireNoPendingRecovery(target);
+        if (!deleteDocument(metadata)) throw new IOException("Cannot remove obsolete diagram");
+        pruneNodeDirectories(metadata.getParentFile());
+    }
+
+    private void pruneNodeDirectories(File folder) throws IOException {
+        File metadataRoot = new File(syntheticRoot, NodeGraphStore.DIRECTORY);
+        while (folder != null && (folder.equals(metadataRoot)
+                || folder.getAbsolutePath().startsWith(metadataRoot.getAbsolutePath() + File.separator))) {
+            if (!list(folder).isEmpty()) return;
+            if (!deleteDocument(folder)) throw new IOException("Cannot remove empty Node metadata folder");
+            if (folder.equals(metadataRoot)) return;
+            folder = folder.getParentFile();
+        }
+    }
+
+    /** Reconcile an unedited Lua/diagram pair using actual SAF documents. */
+    synchronized String reconcileNodeMetadata(File source, EditorRecoveryStore.Target target,
+            String current) throws IOException {
+        if (!isLua(source) || current == null || target == null) return readNodeMetadata(source);
+        File metadata = nodeMetadata(source, false, false);
+        if (metadata == null) return null;
+        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
+        if (raw == null) throw new IOException("Unreadable diagram");
+        if (!raw.isEmpty() && !NodeGraphStore.obsoleteForSource(raw, current)) return raw;
+        if (!source.equals(resolveRecoveryTarget(target))
+                || !current.equals(readText(source, MAX_EDITOR_TEXT_BYTES)))
+            throw new IOException("Lua changed during diagram reconciliation");
+        requireNoPendingRecovery(target);
+        deleteObsoleteMetadata(metadata, raw);
+        return null;
+    }
+
+    /** A missing path must be confirmed by the provider, not inferred from a read error. */
+    synchronized void removeMissingNodeMetadata(File source, EditorRecoveryStore.Target target)
+            throws IOException {
+        if (!isLua(source)) return;
+        File resolved = resolveOpenDocument(source);
+        if (resolved != null && isFile(resolved)) return;
+        requireNoPendingRecovery(target);
+        File metadata = nodeMetadata(source, false, false);
+        if (metadata == null) return;
+        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
+        if (raw == null) throw new IOException("Unreadable diagram");
+        deleteObsoleteMetadata(metadata, raw);
+    }
+
+    /** Follow renames/moves recognized by the ordinary editor's document identity. */
+    synchronized void reconcileMovedNodeMetadata(File oldSource, File source,
+            EditorRecoveryStore.Target oldTarget, EditorRecoveryStore.Target target, String current)
+            throws IOException {
+        if (!isLua(oldSource) || oldSource.equals(source) || oldTarget == null
+                || !oldTarget.sameDocument(target) || current == null) return;
+        File metadata = nodeMetadata(oldSource, false, false);
+        if (metadata == null) return;
+        requireNoPendingRecovery(oldTarget);
+        requireNoPendingRecovery(recoveryTarget(metadata));
+        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
+        if (raw == null || !source.equals(resolveRecoveryTarget(target))
+                || !current.equals(readText(source, MAX_EDITOR_TEXT_BYTES)))
+            throw new IOException("Source or diagram unavailable during rename");
+        if (!isLua(source) || raw.isEmpty() || NodeGraphStore.obsoleteForSource(raw, current)) {
+            deleteObsoleteMetadata(metadata, raw);
+            return;
+        }
+        // Do not overwrite a separately existing companion at the destination.
+        String destination = reconcileNodeMetadata(source, target, current);
+        if (destination != null) {
+            if (raw.equals(destination)) deleteObsoleteMetadata(metadata, raw);
+            else throw new IOException("Different matching diagram already exists at destination");
+            return;
+        }
+        File parent = source.getParentFile().equals(syntheticRoot)
+                ? nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, true)
+                : nodeMetadata(source.getParentFile(), true, true);
+        if (parent == null) throw new IOException("Cannot prepare diagram destination");
+        File oldParent = metadata.getParentFile();
+        File moved = oldParent.equals(parent) ? metadata : moveDocument(metadata, parent);
+        String name = source.getName() + ".node";
+        try {
+            if (!name.equals(moved.getName())) renameDocument(moved, name);
+        } catch (IOException | RuntimeException error) {
+            if (!oldParent.equals(parent)) try { moveDocument(moved, oldParent); }
+            catch (IOException | RuntimeException rollback) { error.addSuppressed(rollback); }
+            throw error;
+        }
+        if (!oldParent.equals(parent)) pruneNodeDirectories(oldParent);
+    }
+
     /** Read-only, per-directory indicator lookup. Never creates or decodes diagrams. */
     synchronized java.util.Set<String> nodeDiagramNames(File sourceDirectory) {
         java.util.Set<String> names = new java.util.HashSet<>();
@@ -526,9 +634,14 @@ final class DirectSafStorage implements CodeEditor.Storage {
             return false;
         }
         if (!deleteDocument(file)) return false;
-        if (metadata != null && !deleteDocument(metadata)) {
-            android.util.Log.w("CodeLove", "Source deleted; associated diagram could not be removed: " + metadata);
-            if (onMetadataCleanupFailed != null) onMetadataCleanupFailed.run();
+        if (metadata != null) {
+            try {
+                if (!deleteDocument(metadata)) throw new IOException("Cannot remove associated diagram");
+                pruneNodeDirectories(metadata.getParentFile());
+            } catch (IOException | RuntimeException error) {
+                android.util.Log.w("CodeLove", "Source deleted; metadata cleanup failed", error);
+                if (onMetadataCleanupFailed != null) onMetadataCleanupFailed.run();
+            }
         }
         return true;
     }
