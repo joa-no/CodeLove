@@ -414,4 +414,18 @@
     <string name="cl_node_traditional_title">Archivo del editor tradicional</string>
     <string name="cl_node_traditional_detail">Este archivo pertenece al editor tradicional y no tiene un diagrama asociado. Puedes ver el código aquí, pero no editarlo.</string>
     <string name="cl_node_view_source">Ver código</string>
+    <string name="cl_node_category_external">Lua externo</string>
+    <string name="cl_node_external_get_number">Leer número externo</string>
+    <string name="cl_node_external_set_number">Definir número externo</string>
+    <string name="cl_node_external_get_text">Leer texto externo</string>
+    <string name="cl_node_external_set_text">Definir texto externo</string>
+    <string name="cl_node_external_get_boolean">Leer booleano externo</string>
+    <string name="cl_node_external_set_boolean">Definir booleano externo</string>
+    <string name="cl_node_require_module">Cargar módulo</string>
+    <string name="cl_node_call_function">Llamar función</string>
+    <string name="cl_node_call_function_arg">Llamar función (1 arg.)</string>
+    <string name="cl_node_external_argument">Argumento</string>
+    <string name="cl_node_module_name">Nombre del módulo (ej.: jugador)</string>
+    <string name="cl_node_external_reference">Referencia (ej.: jugador:vida o puntos)</string>
+    <string name="cl_node_invalid_external_reference">Usa una ruta global como puntos o jugador.vida, o módulo:campo como jugador:vida. Los nombres de módulos usan identificadores separados por puntos.</string>
 </resources>

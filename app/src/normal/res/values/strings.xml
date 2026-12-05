@@ -414,4 +414,18 @@
     <string name="cl_node_traditional_title">Traditional Lua file</string>
     <string name="cl_node_traditional_detail">This file belongs to the traditional editor and has no associated diagram. Its code can be viewed here, but not edited.</string>
     <string name="cl_node_view_source">View code</string>
+    <string name="cl_node_category_external">External Lua</string>
+    <string name="cl_node_external_get_number">Read external number</string>
+    <string name="cl_node_external_set_number">Set external number</string>
+    <string name="cl_node_external_get_text">Read external text</string>
+    <string name="cl_node_external_set_text">Set external text</string>
+    <string name="cl_node_external_get_boolean">Read external boolean</string>
+    <string name="cl_node_external_set_boolean">Set external boolean</string>
+    <string name="cl_node_require_module">Load module</string>
+    <string name="cl_node_call_function">Call function</string>
+    <string name="cl_node_call_function_arg">Call function (1 arg.)</string>
+    <string name="cl_node_external_argument">Argument</string>
+    <string name="cl_node_module_name">Module name (e.g. player)</string>
+    <string name="cl_node_external_reference">Reference (e.g. player:health or score)</string>
+    <string name="cl_node_invalid_external_reference">Use a global path such as score or player.health, or module:field such as player:health. Module names use dot-separated identifiers.</string>
 </resources>

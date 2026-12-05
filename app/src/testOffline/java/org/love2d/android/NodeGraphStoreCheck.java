@@ -137,6 +137,61 @@ public final class NodeGraphStoreCheck {
             NodeGraphStore.obsoleteForSource("invalid diagram", unrelated);
             throw new AssertionError("Invalid metadata must not be treated as safe to delete");
         } catch (java.io.IOException expected) {}
+        NodeGraph external = new NodeGraph();
+        NodeGraph.Node loadExternal = external.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node requireModule = external.add(NodeGraph.Kind.REQUIRE_MODULE, 0, 0);
+        NodeGraph.Node readExternal = external.add(NodeGraph.Kind.EXTERNAL_GET_NUMBER, 0, 0);
+        NodeGraph.Node changeExternal = external.add(NodeGraph.Kind.EXTERNAL_SET_NUMBER, 0, 0);
+        NodeGraph.Node sumExternal = external.add(NodeGraph.Kind.ADD, 0, 0);
+        NodeGraph.Node callExternal = external.add(NodeGraph.Kind.CALL_FUNCTION, 0, 0);
+        NodeGraph.Node callArg = external.add(NodeGraph.Kind.CALL_FUNCTION_ARG, 0, 0);
+        NodeGraph.Node printExternal = external.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(external.setText(requireModule, "modules.player")
+                && external.setText(readExternal, "modules.player:health")
+                && external.setText(changeExternal, "score")
+                && external.setText(callExternal, "modules.player:reset")
+                && external.setText(callArg, "modules.player:award")
+                && external.setInputText(sumExternal, 1, "5"), "External references");
+        require(!external.setText(requireModule, "modules.player:health")
+                && !external.setText(readExternal, "player:health; print(1)")
+                && !external.setText(changeExternal, "../bad")
+                && !external.setText(callExternal, "player:health()"), "Reject executable or invalid references");
+        require(external.connect(loadExternal, requireModule)
+                && external.connect(requireModule, changeExternal)
+                && external.connect(changeExternal, callExternal)
+                && external.connect(callExternal, callArg)
+                && external.connect(callArg, printExternal)
+                && external.connectData(readExternal, sumExternal, 0)
+                && external.connectData(sumExternal, changeExternal)
+                && external.connectData(sumExternal, callArg)
+                && external.connectData(sumExternal, printExternal), "External execution and data flow");
+        String externalLua = external.preview().code;
+        require(external.preview().isRunnable()
+                && externalLua.contains("require(\"modules.player\")")
+                && externalLua.contains("require(\"modules.player\")[\"health\"]")
+                && externalLua.contains("_G[\"score\"] = _cl_values[5]")
+                && externalLua.contains("require(\"modules.player\")[\"reset\"]()")
+                && externalLua.contains("require(\"modules.player\")[\"award\"](_cl_values[5])"),
+                "Native Lua references and function calls");
+        require(externalLua.split(java.util.regex.Pattern.quote("_cl_values[5] ="), -1).length == 4,
+                "Recompute shared data after writes and calls");
+        String externalRaw = NodeGraphStore.encode(external);
+        NodeGraph externalRestored = NodeGraphStore.decode(externalRaw);
+        require(externalRaw.startsWith("CLNODE3\n") && !externalRestored.isDirty()
+                && externalLua.equals(externalRestored.preview().code)
+                && NodeGraphStore.encode(externalRestored).equals(externalRaw),
+                "Named external parameters and typed connections round trip");
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+            if (!kind.isExternal()) continue;
+            NodeGraph sample = new NodeGraph();
+            NodeGraph.Node node = sample.add(kind, 1, 2);
+            require(node != null && sample.setText(node, kind == NodeGraph.Kind.REQUIRE_MODULE
+                    ? "player" : "player:stats.health"), "Valid external parameter for " + kind);
+            String saved = NodeGraphStore.encode(sample);
+            require(saved.startsWith("CLNODE3\n")
+                    && NodeGraphStore.encode(NodeGraphStore.decode(saved)).equals(saved),
+                    "Round trip " + kind);
+        }
         System.out.println("Portable Node graph codec checks passed");
     }
 }

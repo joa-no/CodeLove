@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, EXTERNAL, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -51,7 +51,18 @@ final class NodeGraph {
         MULTIPLY("multiply", "*", "0"), DIVIDE("divide", "/", "1"),
         MODULO("modulo", "%", "1"), POWER("power", "^", "1"),
         PRINT("print", null, Category.DEBUG, ValueType.TEXT, null, null,
-                new Input("value", ValueType.ANY, ""));
+                new Input("value", ValueType.ANY, "")),
+
+        EXTERNAL_GET_NUMBER("external_get_number", ValueType.NUMBER, false, Category.EXTERNAL),
+        EXTERNAL_SET_NUMBER("external_set_number", ValueType.NUMBER, true, Category.EXTERNAL),
+        EXTERNAL_GET_TEXT("external_get_text", ValueType.TEXT, false, Category.EXTERNAL),
+        EXTERNAL_SET_TEXT("external_set_text", ValueType.TEXT, true, Category.EXTERNAL),
+        EXTERNAL_GET_BOOLEAN("external_get_boolean", ValueType.BOOLEAN, false, Category.EXTERNAL),
+        EXTERNAL_SET_BOOLEAN("external_set_boolean", ValueType.BOOLEAN, true, Category.EXTERNAL),
+        REQUIRE_MODULE("require", null, Category.EXTERNAL, ValueType.TEXT, null, null),
+        CALL_FUNCTION("call_function", null, Category.EXTERNAL, ValueType.TEXT, null, null),
+        CALL_FUNCTION_ARG("call_function_arg", null, Category.EXTERNAL, ValueType.TEXT, null, null,
+                new Input("argument", ValueType.ANY, ""));
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -71,6 +82,10 @@ final class NodeGraph {
                     write ? null : variableType, null,
                     write ? new Input[]{new Input("value", variableType, defaultValue(variableType))}
                             : new Input[0]);
+        }
+        Kind(String title, ValueType type, boolean write, Category category) {
+            this(title, null, category, ValueType.TEXT, write ? null : type, null,
+                    write ? new Input[]{new Input("value", type, defaultValue(type))} : new Input[0]);
         }
         Kind(String title, String operator, String rightDefault) {
             this(title, null, Category.MATH, null, ValueType.NUMBER, operator,
@@ -92,6 +107,8 @@ final class NodeGraph {
         Input inputAt(int index) { return inputs[index]; }
 
         boolean isVariable() { return category == Category.VARIABLES; }
+        boolean isExternal() { return category == Category.EXTERNAL; }
+        boolean hasNamedParameter() { return isVariable() || isExternal(); }
         ValueType variableType() { return input ? inputAt(0).type : dataOutputType; }
         boolean isEvent() { return callbackParameters != null; }
         boolean isValue() { return dataOutputType != null; }
@@ -115,7 +132,9 @@ final class NodeGraph {
             sources = new Node[kind.inputCount()];
             fallbacks = new String[kind.inputCount()];
             for (int i = 0; i < fallbacks.length; i++) fallbacks[i] = kind.inputAt(i).fallback;
-            text = kind.isVariable() ? "value" : defaultValue(kind.parameterType);
+            text = kind.hasNamedParameter() ? kind == Kind.REQUIRE_MODULE ? "module"
+                    : kind == Kind.CALL_FUNCTION || kind == Kind.CALL_FUNCTION_ARG ? "print"
+                    : "value" : defaultValue(kind.parameterType);
         }
     }
     private static String defaultValue(ValueType type) {
@@ -234,6 +253,21 @@ final class NodeGraph {
     private static final java.util.regex.Pattern NUMBER_LITERAL = java.util.regex.Pattern.compile(
             "-?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
 
+    // A reference is either a global path or module.name:export.path.
+    // These strings are names, never executable Lua expressions.
+    static final int MAX_REFERENCE_LENGTH = 128;
+    private static final java.util.regex.Pattern REFERENCE_PATH = java.util.regex.Pattern.compile(
+            "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*");
+
+    private static boolean validReference(Kind kind, String value) {
+        if (value.length() > MAX_REFERENCE_LENGTH) return false;
+        int colon = value.indexOf(':');
+        if (colon < 0) return REFERENCE_PATH.matcher(value).matches();
+        return kind != Kind.REQUIRE_MODULE
+                && REFERENCE_PATH.matcher(value.substring(0, colon)).matches()
+                && REFERENCE_PATH.matcher(value.substring(colon + 1)).matches();
+    }
+
     private static boolean validNumber(String value) {
         if (!NUMBER_LITERAL.matcher(value).matches()) return false;
         try {
@@ -248,6 +282,7 @@ final class NodeGraph {
         String valid = validatedText(node.kind.parameterType, value);
         if (valid == null) return false;
         if (node.kind.isVariable() && !VARIABLE_NAME.matcher(valid).matches()) return false;
+        if (node.kind.isExternal() && !validReference(node.kind, valid)) return false;
         if (!node.text.equals(valid)) {
             node.text = valid;
             dirty = true;
@@ -315,13 +350,28 @@ final class NodeGraph {
                         .append('(').append(kind.callbackParameters).append(")\n");
                 DataExpressions expressions = new DataExpressions(code);
                 for (Node action = node.next; action != null; action = action.next) {
-                    String value = expressions.input(action, 0);
-                    if (action.kind.isVariable()) {
-                        code.append("    ").append(variableAccess(action)).append(" = ").append(value).append('\n');
-                        // A calculation may read a variable changed by this action.
+                    if (action.kind.isExternal()) {
+                        if (action.kind == Kind.REQUIRE_MODULE) {
+                            code.append("    require(").append(quoteLua(action.text)).append(")\n");
+                        } else if (action.kind == Kind.CALL_FUNCTION || action.kind == Kind.CALL_FUNCTION_ARG) {
+                            String argument = action.kind.inputCount() == 0 ? "" : expressions.input(action, 0);
+                            code.append("    ").append(externalAccess(action.text)).append('(')
+                                    .append(argument).append(")\n");
+                        } else {
+                            String value = expressions.input(action, 0);
+                            code.append("    ").append(externalAccess(action.text)).append(" = ")
+                                    .append(value).append('\n');
+                        }
+                        // External calls and writes may change any shared value.
                         expressions.invalidate();
                     } else {
-                        code.append("    print(").append(value).append(")\n");
+                        String value = expressions.input(action, 0);
+                        if (action.kind.isVariable()) {
+                            code.append("    ").append(variableAccess(action)).append(" = ").append(value).append('\n');
+                            expressions.invalidate();
+                        } else {
+                            code.append("    print(").append(value).append(")\n");
+                        }
                     }
                     disconnected--;
                 }
@@ -338,7 +388,16 @@ final class NodeGraph {
         return "_cl_variables[" + quoteLua(key) + "]";
     }
 
-    // Emit reachable calculations in dependency order, reusing them until a variable write.
+    private static String externalAccess(String reference) {
+        int colon = reference.indexOf(':');
+        StringBuilder access = new StringBuilder(colon < 0 ? "_G"
+                : "require(" + quoteLua(reference.substring(0, colon)) + ")");
+        for (String field : reference.substring(colon + 1).split("\\."))
+            access.append('[').append(quoteLua(field)).append(']');
+        return access.toString();
+    }
+
+    // Emit reachable calculations in dependency order, reusing them until a variable write or external call.
     // A single local table avoids exponential expression expansion and Lua's local limit.
     private final class DataExpressions {
         final StringBuilder code;
@@ -359,6 +418,7 @@ final class NodeGraph {
                 ValueType type = node.kind.variableType();
                 return "(" + variableAccess(node) + " or " + literalLua(type, defaultValue(type)) + ")";
             }
+            if (node.kind.isExternal()) return externalAccess(node.text);
             if (node.kind.operator == null) return literalLua(node.kind.parameterType, node.text);
             int index = nodes.indexOf(node);
             String name = "_cl_values[" + (index + 1) + "]";
