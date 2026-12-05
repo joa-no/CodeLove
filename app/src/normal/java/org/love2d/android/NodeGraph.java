@@ -125,7 +125,22 @@ final class NodeGraph {
     private boolean dirty;
     boolean isDirty() { return dirty; }
     void markSaved() { dirty = false; }
-    void markChanged() { dirty = true; }
+    /** The persisted association is independent of in-memory diagram edits. */
+    static final class SourceBinding {
+        final String source, metadata;
+        SourceBinding(String source, String metadata) {
+            this.source = source;
+            this.metadata = metadata;
+        }
+
+        boolean matchesSource(String current) {
+            return source != null && source.equals(current);
+        }
+
+        boolean matchesMetadata(String current) {
+            return java.util.Objects.equals(metadata, current);
+        }
+    }
 
     private static boolean validPosition(float value) {
         return !Float.isNaN(value) && !Float.isInfinite(value) && Math.abs(value) <= 1000000f;

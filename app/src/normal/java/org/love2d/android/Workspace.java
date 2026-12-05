@@ -2880,9 +2880,10 @@ public final class Workspace {
                 return;
             }
 
-            // Nao substituir a pasta persistida se houver edicoes ainda nao salvas.
-            // closeAllTabs apenas exibe o aviso existente, sem descartar alteracoes.
-            if (workspace.editor != null && (workspace.editor.hasUnsavedTabs()
+            boolean sameProject = workspace.activeSafStorage != null
+                    && workspace.activeSafStorage.matchesProject(treeUri, selection.documentId);
+            // Selecting the current SAF tree refreshes it without closing tabs.
+            if (!sameProject && workspace.editor != null && (workspace.editor.hasUnsavedTabs()
                     || workspace.editor.hasUnsavedNodeGraphs())) {
                 workspace.editor.closeAllTabs();
                 return;
@@ -2895,9 +2896,15 @@ public final class Workspace {
                 return;
             }
 
-            DirectSafStorage storage = new DirectSafStorage(
-                activity, treeUri, selection.documentId, selection.displayName);
-            workspace.selectDirectProject(storage);
+            if (sameProject) {
+                workspace.editor.reconcileExternalTabs();
+                workspace.renderTree();
+                workspace.saveState();
+            } else {
+                DirectSafStorage storage = new DirectSafStorage(
+                    activity, treeUri, selection.documentId, selection.displayName);
+                workspace.selectDirectProject(storage);
+            }
             workspace.dismissProjectNotice();
             CodeLoveNotice.success(activity, R.string.cl_folder_selected);
         } catch (RuntimeException e) {
@@ -3531,7 +3538,14 @@ public final class Workspace {
         if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
         final EditorRecoveryStore.Target previewTarget;
         final String previewLua;
+        final NodeGraph.SourceBinding previewBinding;
         if (nodeMode) {
+            if (editor == null) return;
+            editor.reconcileExternalTabs();
+            if (editor.nodeSourceConflict()) {
+                CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
+                return;
+            }
             if (activeSafStorage == null || editor == null || editor.getFile() == null
                     || !sameFile(editor.getFile(), new File(activeProject, "main.lua"))) {
                 toast(activity.getString(R.string.cl_node_run_main));
@@ -3553,10 +3567,16 @@ public final class Workspace {
                 toast(activity.getString(R.string.cl_node_run_unconnected));
                 return;
             }
+            previewBinding = editor.nodePlaybackBinding();
+            if (previewBinding == null) {
+                CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
+                return;
+            }
             previewLua = preview.code;
         } else {
             previewTarget = null;
             previewLua = null;
+            previewBinding = null;
         }
         if (activeSafStorage != null) {
             final DirectSafStorage storage = activeSafStorage;
@@ -3565,7 +3585,7 @@ public final class Workspace {
             RUNTIME_QUEUE.execute(() -> {
                 File prepared = null;
                 try {
-                    prepared = prepareRuntimeSnapshot(storage, true, previewTarget, previewLua);
+                    prepared = prepareRuntimeSnapshot(storage, true, previewTarget, previewLua, previewBinding);
                 } finally {
                     final File ready = prepared;
                     activity.runOnUiThread(() -> {
@@ -3598,11 +3618,11 @@ public final class Workspace {
     }
 
     private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure) {
-        return prepareRuntimeSnapshot(storage, announceFailure, null, null);
+        return prepareRuntimeSnapshot(storage, announceFailure, null, null, null);
     }
 
     private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure,
-            EditorRecoveryStore.Target previewTarget, String previewLua) {
+            EditorRecoveryStore.Target previewTarget, String previewLua, NodeGraph.SourceBinding previewBinding) {
         if (disposed || currentInstance != this || storage != activeSafStorage) return null;
         File storageRoot = storage.getRoot();
         File storageKey = storageRoot == null ? null : storageRoot.getParentFile();
@@ -3610,7 +3630,7 @@ public final class Workspace {
         File destination = new File(new File(activity.getCacheDir(), "codelove-runtime"),
             runtimeKey);
         try {
-            storage.createRuntimeSnapshot(destination, previewTarget, previewLua);
+            storage.createRuntimeSnapshot(destination, previewTarget, previewLua, previewBinding);
             if (runtimeProject != null && !sameFile(runtimeProject, destination)) {
                 storage.deleteLocalSnapshot(runtimeProject);
             }
@@ -3628,6 +3648,9 @@ public final class Workspace {
                                     activity.getString(R.string.cl_recovery_pending_save),
                                     activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
                                     activity.getString(android.R.string.ok));
+                        } else if (e instanceof DirectSafStorage.NodePreviewConflictException) {
+                            editor.reconcileExternalTabs();
+                            CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
                         } else {
                             toast(activity.getString(R.string.cl_locale_export_15));
                         }

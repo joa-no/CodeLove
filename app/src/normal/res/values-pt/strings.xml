@@ -361,8 +361,8 @@
     <string name="cl_node_discard_exit">Descartar e sair</string>
     <string name="cl_node_code_dirty">Salve as alterações do código Lua existente antes de aplicar o código gerado.</string>
     <string name="cl_node_code_too_large">O código gerado excede o limite de tamanho do editor.</string>
-    <string name="cl_node_source_differs">O diagrama salvo e o Lua estão diferentes. Revise antes de salvar.</string>
-    <string name="cl_node_replace_source">Salvar o diagrama e substituir o Lua existente em %1$s? Isso grava diretamente no seu projeto.</string>
+    <string name="cl_node_source_differs">O diagrama salvo e o Lua estão diferentes. Seu Lua foi preservado; revise antes de substituí-lo.</string>
+    <string name="cl_node_replace_source">Substituir o Lua atual de %1$s pelo código gerado por este diagrama? O conteúdo atual será sobrescrito.</string>
     <string name="cl_node_metadata_changed">O diagrama foi alterado fora do CodeLove. Saia do modo Node e reabra o arquivo antes de salvar.</string>
     <string name="cl_node_partial_save">O diagrama foi gravado, mas o Lua não pôde ser salvo. As alterações continuam pendentes; tente novamente após resolver o erro.</string>
     <string name="cl_node_delete_metadata_failed">O arquivo foi excluído, mas não foi possível remover seu diagrama.</string>
@@ -399,4 +399,8 @@
     <string name="cl_node_set_boolean">Definir booleano</string>
     <string name="cl_node_variable_name">Nome da variável</string>
     <string name="cl_node_invalid_variable_name">Use de 1 a 64 caracteres: letras sem acento, números ou sublinhados. Comece com letra ou sublinhado.</string>
+    <string name="cl_node_conflict">Diagrama dessincronizado</string>
+    <string name="cl_node_conflict_unsaved">Dessincronizado · não salvo</string>
+    <string name="cl_node_run_conflict">O Lua ou o diagrama mudou. Resolva a divergência antes de executar no modo Node.</string>
+    <string name="cl_node_replace_confirm">Substituir Lua</string>
 </resources>

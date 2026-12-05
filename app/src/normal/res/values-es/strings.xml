@@ -361,8 +361,8 @@
     <string name="cl_node_discard_exit">Descartar y salir</string>
     <string name="cl_node_code_dirty">Guarda los cambios de Lua existentes antes de aplicar el código generado.</string>
     <string name="cl_node_code_too_large">El código generado supera el límite de tamaño del editor.</string>
-    <string name="cl_node_source_differs">El diagrama guardado y el Lua son distintos. Revisa antes de guardar.</string>
-    <string name="cl_node_replace_source">¿Guardar el diagrama y reemplazar el Lua existente en %1$s? Esto escribe directamente en el proyecto.</string>
+    <string name="cl_node_source_differs">El diagrama guardado y el Lua son distintos. Tu Lua se conserva; revisa antes de reemplazarlo.</string>
+    <string name="cl_node_replace_source">¿Reemplazar el Lua actual de %1$s por el código generado por este diagrama? Se sobrescribirá el contenido actual.</string>
     <string name="cl_node_metadata_changed">El diagrama cambió fuera de CodeLove. Sal del modo Node y vuelve a abrir el archivo antes de guardar.</string>
     <string name="cl_node_partial_save">Se escribió el diagrama, pero no se pudo guardar Lua. Los cambios siguen pendientes; vuelve a intentarlo tras resolver el error.</string>
     <string name="cl_node_delete_metadata_failed">El archivo fue eliminado, pero no se pudo eliminar su diagrama.</string>
@@ -399,4 +399,8 @@
     <string name="cl_node_set_boolean">Definir booleano</string>
     <string name="cl_node_variable_name">Nombre de variable</string>
     <string name="cl_node_invalid_variable_name">Usa de 1 a 64 caracteres: letras sin tilde, números o guiones bajos. Empieza con una letra o guion bajo.</string>
+    <string name="cl_node_conflict">Diagrama desincronizado</string>
+    <string name="cl_node_conflict_unsaved">Desincronizado · sin guardar</string>
+    <string name="cl_node_run_conflict">El Lua o el diagrama cambió. Resuelve la diferencia antes de ejecutar en modo Node.</string>
+    <string name="cl_node_replace_confirm">Reemplazar Lua</string>
 </resources>

@@ -495,6 +495,7 @@ final class CodeEditor {
     void setNodeMode(boolean enabled) {
         if (nodeMode == enabled) return;
         if (enabled) {
+            reconcileExternalTabs();
             snapshotActiveTab();
             soraInput.clearFocus();
             android.view.inputmethod.InputMethodManager keyboard =
@@ -588,15 +589,12 @@ final class CodeEditor {
                             || !expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget))
                             || !current.equals(saf.readText(expectedFile, MAX_BYTES)))
                         throw new IOException("Node source or graph changed during confirmation");
-                    sidecar = saf.nodeMetadata(expectedFile, false, false);
-                    String latest = sidecar == null ? null : saf.readText(sidecar, MAX_BYTES);
-                    if (sidecar != null && latest == null) throw new IOException("Unreadable diagram");
-                    if ("".equals(latest)) latest = null;
+                    String latest = saf.readNodeMetadata(expectedFile);
                     if (!java.util.Objects.equals(previousMetadata, latest)) {
                         CodeLoveNotice.error(activity, R.string.cl_node_metadata_changed);
                         return;
                     }
-                    if (sidecar == null) sidecar = saf.nodeMetadata(expectedFile, false, true);
+                    sidecar = saf.nodeMetadata(expectedFile, false, true);
                     if (sidecar == null) throw new IOException("Cannot locate project diagram");
                     if (!metadata.equals(latest) && !saf.writeText(sidecar, metadata))
                         throw new IOException("Diagram save failed");
@@ -643,12 +641,16 @@ final class CodeEditor {
             }
         };
         String warning = null;
+        boolean sourceConflict = nodeEditor.hasSourceConflict();
         boolean previouslyGenerated = false;
         if (previousMetadata != null) {
             try { previouslyGenerated = NodeGraphStore.decode(previousMetadata).preview().code.equals(current); }
             catch (IOException invalid) { Log.w(TAG, "Cannot verify previous graph", invalid); }
         }
-        if (!current.isEmpty() && !current.equals(preview.code) && !previouslyGenerated)
+        boolean replacing = !current.equals(preview.code)
+                && (sourceConflict || !current.equals(tab.original)
+                        || (!current.isEmpty() && !previouslyGenerated));
+        if (replacing)
             warning = activity.getString(R.string.cl_node_replace_source, expectedFile.getName());
         if (preview.disconnectedActions > 0) {
             String detached = activity.getString(R.string.cl_node_unconnected, preview.disconnectedActions);
@@ -656,12 +658,19 @@ final class CodeEditor {
         }
         if (warning != null) {
             CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_save),
-                    warning, activity.getString(R.string.cl_node_save), commit, () -> {});
+                    warning, activity.getString(replacing ? R.string.cl_node_replace_confirm
+                            : R.string.cl_node_save), commit, () -> {});
         } else commit.run();
     }
 
     NodeGraph.Preview nodePlaybackPreview(EditorRecoveryStore.Target target) {
         return nodeMode ? nodeEditor.playbackPreview(target) : null;
+    }
+
+    boolean nodeSourceConflict() { return nodeMode && nodeEditor.hasSourceConflict(); }
+
+    NodeGraph.SourceBinding nodePlaybackBinding() {
+        return nodeMode ? nodeEditor.playbackBinding() : null;
     }
 
     void setNodeLandscapeAvailable(boolean landscape) {
@@ -1073,6 +1082,7 @@ final class CodeEditor {
         boolean changed = false;
         boolean conflict = false;
         boolean indicatorsChanged = false;
+        String unavailableActive = null;
         // Each directory is queried at most once during this reconciliation.
         Map<DirectSafStorage, Map<File, java.util.Set<String>>> nodeNames = new java.util.HashMap<>();
         for (String key : new ArrayList<>(openTabs.keySet())) {
@@ -1083,12 +1093,22 @@ final class CodeEditor {
                 File resolved = saf.resolveOpenDocument(tab.file);
                 if (resolved == null || !saf.isFile(resolved)) {
                     if (tab.dirty || graphIsDirty(tab)) conflict = true;
-                    else { openTabs.remove(key); changed = true; }
+                    else {
+                        nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
+                        openTabs.remove(key);
+                        changed = true;
+                    }
+                    if (key.equals(active)) unavailableActive = key;
                     continue;
                 }
                 if (EditorTextCodec.isNonTextFilename(resolved.getName())) {
                     if (tab.dirty || graphIsDirty(tab)) conflict = true;
-                    else { openTabs.remove(key); changed = true; }
+                    else {
+                        nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
+                        openTabs.remove(key);
+                        changed = true;
+                    }
+                    if (key.equals(active)) unavailableActive = key;
                     continue;
                 }
                 if (resolved.equals(tab.file) && tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
@@ -1101,13 +1121,27 @@ final class CodeEditor {
                     }
                 }
                 String current = saf.readText(resolved, MAX_BYTES);
-                if (current == null) continue;
-                if (tab.dirty) {
-                    if (!resolved.equals(tab.file) || !current.equals(tab.original)) conflict = true;
+                if (current == null) {
+                    if (key.equals(active)) unavailableActive = key;
                     continue;
                 }
-                if (!resolved.equals(tab.file)) {
-                    if (graphIsDirty(tab)) { conflict = true; continue; }
+                EditorRecoveryStore.Target resolvedTarget = saf.recoveryTarget(resolved);
+                boolean identityChanged = tab.recoveryTarget == null
+                        || !tab.recoveryTarget.sameDocument(resolvedTarget);
+                if (tab.dirty) {
+                    if (identityChanged || !resolved.equals(tab.file) || !current.equals(tab.original)) {
+                        conflict = true;
+                        if (key.equals(active)) unavailableActive = key;
+                    }
+                    continue;
+                }
+                if (!resolved.equals(tab.file) || identityChanged) {
+                    if (graphIsDirty(tab)) {
+                        conflict = true;
+                        if (key.equals(active)) unavailableActive = key;
+                        continue;
+                    }
+                    nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
                     TabState renamed = new TabState(resolved, tab.storage, current);
                     renamed.selection = tab.selection;
                     renamed.scrollY = tab.scrollY;
@@ -1123,6 +1157,7 @@ final class CodeEditor {
                 }
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Unable to reconcile open document", error);
+                if (key.equals(active)) unavailableActive = key;
             }
         }
         if (changed) {
@@ -1133,6 +1168,13 @@ final class CodeEditor {
             if (selected == null) emptyEditor();
             else showTab(selected);
         } else if (indicatorsChanged) renderTabStrip();
+        if (nodeMode && file != null) {
+            TabState tab = openTabs.get(file.getAbsolutePath());
+            if (file.getAbsolutePath().equals(unavailableActive)) nodeEditor.sourceUnavailable();
+            else if (tab != null && tab.storage instanceof DirectSafStorage && tab.recoveryTarget != null
+                    && tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua"))
+                nodeEditor.reconcileFile(tab.file, tab.recoveryTarget, (DirectSafStorage) tab.storage, tab.original);
+        }
         if (conflict) {
             ui.message(activity.getString(R.string.cl_file_changed_title),
                 activity.getString(R.string.cl_file_changed_message), null,

@@ -138,6 +138,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return treeUri.toString() + "#" + rootDocumentId;
     }
 
+    boolean matchesProject(Uri uri, String documentId) {
+        return treeUri.equals(uri) && rootDocumentId.equals(documentId);
+    }
+
     synchronized EditorRecoveryStore.Target recoveryTarget(File file) throws IOException {
         if (!contains(file) || file.equals(syntheticRoot)) throw new IOException("Invalid recovery document");
         return new EditorRecoveryStore.Target(recoveryProject(), requireDocumentId(file),
@@ -464,6 +468,15 @@ final class DirectSafStorage implements CodeEditor.Storage {
         return folder;
     }
 
+    /** Read metadata without creating any project files. */
+    synchronized String readNodeMetadata(File source) throws IOException {
+        File metadata = nodeMetadata(source, false, false);
+        if (metadata == null) return null;
+        String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
+        if (raw == null) throw new IOException("Unreadable diagram");
+        return raw.isEmpty() ? null : raw;
+    }
+
     /** Read-only, per-directory indicator lookup. Never creates or decodes diagrams. */
     synchronized java.util.Set<String> nodeDiagramNames(File sourceDirectory) {
         java.util.Set<String> names = new java.util.HashSet<>();
@@ -639,13 +652,19 @@ final class DirectSafStorage implements CodeEditor.Storage {
      * A copia nao e usada pelo editor nem e fonte de dados do projeto.
      */
     synchronized File createRuntimeSnapshot(File destinationRoot) throws IOException {
-        return createRuntimeSnapshot(destinationRoot, null, null);
+        return createRuntimeSnapshot(destinationRoot, null, null, null);
+    }
+
+    static final class NodePreviewConflictException extends IOException {
+        NodePreviewConflictException() { super("Node preview source or diagram changed"); }
     }
 
     /** Optional Node preview replaces only the copied root main.lua, never its SAF document. */
     synchronized File createRuntimeSnapshot(File destinationRoot,
-            EditorRecoveryStore.Target previewTarget, String previewLua) throws IOException {
+            EditorRecoveryStore.Target previewTarget, String previewLua,
+            NodeGraph.SourceBinding previewBinding) throws IOException {
         if ((previewTarget == null) != (previewLua == null)
+                || (previewTarget == null) != (previewBinding == null)
                 || (previewTarget != null && (!recoveryProject().equals(previewTarget.project)
                         || !"main.lua".equals(previewTarget.path)))) {
             throw new IOException("Invalid Node preview target");
@@ -656,8 +675,9 @@ final class DirectSafStorage implements CodeEditor.Storage {
         }
         try {
             int[] count = new int[]{0};
-            copyTree(syntheticRoot, destinationRoot, 0, count, previewTarget, generated);
+            copyTree(syntheticRoot, destinationRoot, 0, count, previewTarget, generated, previewBinding);
             if (!new File(destinationRoot, "main.lua").isFile()) {
+                if (previewTarget != null) throw new NodePreviewConflictException();
                 throw new IOException("O projeto nao contem main.lua na raiz.");
             }
             return destinationRoot;
@@ -670,7 +690,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     private void copyTree(File source, File destination, int depth, int[] count,
-            EditorRecoveryStore.Target previewTarget, byte[] generated) throws IOException {
+            EditorRecoveryStore.Target previewTarget, byte[] generated,
+            NodeGraph.SourceBinding previewBinding) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Projeto profundo demais.");
         List<Entry> children = list(source);
         java.util.Set<String> names = new java.util.HashSet<>();
@@ -682,17 +703,21 @@ final class DirectSafStorage implements CodeEditor.Storage {
             File out = new File(destination, entry.name);
             boolean previewMain = previewTarget != null && depth == 0 && "main.lua".equals(entry.name);
             if (previewMain && (entry.directory || !previewTarget.document.equals(entry.documentId))) {
-                throw new IOException("Node preview source changed");
+                throw new NodePreviewConflictException();
             }
             if (entry.directory) {
                 if (out.exists() && !out.isDirectory()) deleteLocal(out);
                 if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Nao consegui criar " + out);
-                copyTree(entry.file, out, depth + 1, count, previewTarget, generated);
+                copyTree(entry.file, out, depth + 1, count, previewTarget, generated, previewBinding);
             } else {
                 // Check even when the cached runtime copy would otherwise be reused.
                 checkInterruptedSave(entry.file);
                 String key = out.getAbsolutePath() + "\n" + entry.file.getAbsolutePath();
                 if (previewMain) {
+                    // Recheck actual SAF content after the UI check, before writing generated bytes.
+                    if (!previewBinding.matchesSource(readText(entry.file, MAX_EDITOR_TEXT_BYTES))
+                            || !previewBinding.matchesMetadata(readNodeMetadata(entry.file)))
+                        throw new NodePreviewConflictException();
                     // Deliberately do not cache generated bytes as the original source version.
                     // The next ordinary snapshot must copy main.lua from SAF, even if size/mtime match.
                     snapshotVersions.remove(key);

@@ -214,6 +214,21 @@ public final class NodeGraphCheck {
         NodeGraph noEvent = new NodeGraph();
         noEvent.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
         require(noEvent.preview().code.isEmpty() && !noEvent.preview().isRunnable(), "No event remains non-runnable");
+        NodeGraph saved = new NodeGraph();
+        NodeGraph.Node savedEvent = saved.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node savedPrint = saved.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(saved.connect(savedEvent, savedPrint) && saved.setText(savedPrint, "old"), "Saved example");
+        saved.markSaved();
+        NodeGraph.SourceBinding binding = new NodeGraph.SourceBinding(saved.preview().code, "old diagram");
+        require(binding.matchesSource(saved.preview().code) && binding.matchesMetadata("old diagram"), "Synchronized");
+        require(!binding.matchesSource("function love.draw() end") && !saved.isDirty(), "External Lua is not a diagram edit");
+        require(!binding.matchesSource(null) && !binding.matchesMetadata("external diagram"), "Unavailable or replaced files");
+        require(saved.setText(savedPrint, "new") && saved.isDirty(), "Real edit");
+        require(!binding.matchesSource(saved.preview().code), "Generated draft differs from persisted source");
+        require(binding.matchesSource("function love.load()\n    print(\"old\")\nend\n"), "Baseline is not the draft");
+        NodeGraph.SourceBinding empty = new NodeGraph.SourceBinding("manual Lua", null);
+        require(empty.matchesSource("manual Lua") && empty.matchesMetadata(null), "New diagram baseline");
+        require(!empty.matchesSource("new Lua") && !empty.matchesMetadata("external metadata"), "New diagram conflict");
         System.out.println("Node graph and Lua preview checks passed");
     }
 }
