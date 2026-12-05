@@ -845,6 +845,9 @@ final class NodeEditorView extends FrameLayout {
             sources[i] = node.dataSource(i);
         }
         String[] draft = original.clone();
+        View heading = panel.getChildAt(0);
+        LinearLayout[] rows = new LinearLayout[4];
+        EditText[] fields = new EditText[4];
         LinearLayout sample = new LinearLayout(activity);
         sample.setGravity(Gravity.CENTER_VERTICAL);
         TextView previewLabel = catalogText("", 13, Workspace.COLOR_MUTED);
@@ -884,23 +887,27 @@ final class NodeEditorView extends FrameLayout {
             NodeGraph.Node source = sources[i];
             String channel = inputLabel(node, i);
             LinearLayout row = new LinearLayout(activity);
+            rows[i] = row;
             row.setGravity(Gravity.CENTER_VERTICAL);
+            int tint = i == 0 ? 0xffd86b6b : i == 1 ? 0xff52aa7b
+                    : i == 2 ? 0xff6699e8 : Workspace.COLOR_MUTED;
             TextView label = catalogText(channel, 14, Workspace.COLOR_TEXT);
             label.setTypeface(Typeface.DEFAULT_BOLD);
-            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            row.addView(label, new LinearLayout.LayoutParams(dp(26), -2));
             SeekBar slider = new SeekBar(activity);
             slider.setMax(100);
-            slider.setProgressTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
-            slider.setThumbTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_FOLDER));
-            slider.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Workspace.COLOR_BORDER));
+            styleColorSlider(slider, tint);
             slider.setContentDescription(channel);
-            slider.setPadding(dp(6), 0, dp(6), 0);
+            row.addView(slider, new LinearLayout.LayoutParams(0, dp(48), 1f));
             if (source != null) {
                 boolean literal = source.kind == NodeGraph.Kind.NUMBER;
                 String name = literal ? source.text()
                         : source.kind.hasNamedParameter() ? source.text() : nodeTitle(source.kind);
                 TextView connected = catalogText(activity.getString(R.string.cl_node_color_connected, name),
                         12, Workspace.COLOR_MUTED);
+                connected.setMaxLines(2);
+                connected.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                connected.setMaxWidth(dp(120));
                 row.addView(connected, new LinearLayout.LayoutParams(-2, -2));
                 slider.setEnabled(false);
                 slider.setAlpha(0.45f);
@@ -909,6 +916,7 @@ final class NodeEditorView extends FrameLayout {
                 else slider.setThumb(null);
             } else {
                 EditText value = new EditText(activity);
+                fields[i] = value;
                 value.setSingleLine(true);
                 value.setTextSize(14);
                 value.setTextColor(Workspace.COLOR_TEXT);
@@ -919,12 +927,13 @@ final class NodeEditorView extends FrameLayout {
                 value.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER
                         | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                         | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
-                value.setImeOptions(EditorInfo.IME_ACTION_DONE);
+                value.setImeOptions(EditorInfo.IME_ACTION_DONE
+                        | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
                 value.setFilters(new android.text.InputFilter[]{
                         new android.text.InputFilter.LengthFilter(NodeGraph.MAX_TEXT_LENGTH)});
                 value.setContentDescription(channel);
                 value.setText(original[i]);
-                row.addView(value, new LinearLayout.LayoutParams(dp(90), dp(36)));
+                row.addView(value, new LinearLayout.LayoutParams(dp(80), dp(48)));
                 slider.setProgress(colorProgress(original[i]));
                 value.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -945,7 +954,6 @@ final class NodeEditorView extends FrameLayout {
                 });
             }
             panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            panel.addView(slider, new LinearLayout.LayoutParams(-1, dp(36)));
         }
         panel.addView(error);
         LinearLayout actions = new LinearLayout(activity);
@@ -980,7 +988,95 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         updatePreview.run();
-        openNodeDialog(dialog, scroll, 420, WindowManager.LayoutParams.WRAP_CONTENT, null);
+
+        // As in the workspace, use IME insets on current Android and the visible
+        // window frame on older versions. Keep the same views and detached draft.
+        android.graphics.Rect visible = new android.graphics.Rect();
+        activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(visible);
+        final int closedBottom = visible.bottom;
+        final Runnable[] sync = new Runnable[1];
+        final android.view.ViewTreeObserver.OnGlobalLayoutListener layout = () -> {
+            if (sync[0] != null) sync[0].run();
+        };
+        openNodeDialog(dialog, scroll, 460, WindowManager.LayoutParams.WRAP_CONTENT, () -> {
+            if (dialog.getWindow() != null) {
+                View decor = dialog.getWindow().getDecorView();
+                if (decor.getViewTreeObserver().isAlive())
+                    decor.getViewTreeObserver().removeOnGlobalLayoutListener(layout);
+            }
+            scroll.setOnApplyWindowInsetsListener(null);
+            sync[0] = null;
+        });
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
+        final int[] compactPort = {-1};
+        sync[0] = () -> {
+            if (!dialog.isShowing()) return;
+            android.view.WindowInsets insets = decor.getRootWindowInsets();
+            boolean keyboard;
+            if (android.os.Build.VERSION.SDK_INT >= 30 && insets != null) {
+                keyboard = insets.isVisible(android.view.WindowInsets.Type.ime());
+            } else {
+                decor.getWindowVisibleDisplayFrame(visible);
+                keyboard = closedBottom - visible.bottom > dp(80);
+            }
+            int active = -1;
+            if (keyboard) {
+                for (int i = 0; i < fields.length; i++) {
+                    if (fields[i] != null && fields[i].hasFocus()) {
+                        active = i;
+                        break;
+                    }
+                }
+            }
+            if (compactPort[0] == active) return;
+            compactPort[0] = active;
+            boolean compact = active >= 0;
+            heading.setVisibility(compact ? View.GONE : View.VISIBLE);
+            actions.setVisibility(compact ? View.GONE : View.VISIBLE);
+            for (int i = 0; i < rows.length; i++)
+                rows[i].setVisibility(!compact || i == active ? View.VISIBLE : View.GONE);
+            // Restore the full dialog without changing field focus or values.
+            scroll.post(() -> {
+                if (dialog.isShowing()) scroll.scrollTo(0, 0);
+            });
+        };
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(layout);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.post(() -> { if (sync[0] != null) sync[0].run(); });
+            return insets;
+        });
+        for (EditText field : fields) {
+            if (field != null) field.setOnFocusChangeListener((v, focused) ->
+                    v.post(() -> { if (sync[0] != null) sync[0].run(); }));
+        }
+        scroll.requestApplyInsets();
+    }
+
+    private void styleColorSlider(SeekBar slider, int tint) {
+        GradientDrawable track = surface(Workspace.COLOR_BORDER, 5);
+        GradientDrawable fill = surface(tint, 5);
+        android.graphics.drawable.ClipDrawable progress =
+                new android.graphics.drawable.ClipDrawable(fill, Gravity.LEFT,
+                        android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        android.graphics.drawable.LayerDrawable layers =
+                new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{track, progress});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        for (int i = 0; i < 2; i++) {
+            layers.setLayerHeight(i, dp(8));
+            layers.setLayerGravity(i, Gravity.FILL_HORIZONTAL | Gravity.CENTER_VERTICAL);
+        }
+        slider.setProgressDrawable(layers);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(tint);
+        thumb.setSize(dp(20), dp(20));
+        thumb.setStroke(dp(2), Workspace.COLOR_PANEL);
+        slider.setThumb(thumb);
+        slider.setThumbOffset(dp(10));
+        slider.setPadding(dp(12), 0, dp(12), 0);
     }
 
     private static int colorProgress(String value) {
