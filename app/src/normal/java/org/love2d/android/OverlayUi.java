@@ -291,7 +291,7 @@ final class OverlayUi {
 
         LinearLayout.LayoutParams actions = buttonsParams();
         if (fitToViewport) actions.topMargin = dp(6);
-        card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_FOLDER, Workspace.COLOR_ACCENT_TEXT,
+        card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_FOLDER,
             confirm), actions);
 
         int width = Math.min(dp(360), root.getWidth() - dp(32));
@@ -461,7 +461,7 @@ final class OverlayUi {
         row.addView(toggle, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
 
-        TextView close = button(activity.getString(R.string.cl_close), Workspace.COLOR_FOLDER, Workspace.COLOR_ACCENT_TEXT);
+        TextView close = actionButton(activity.getString(R.string.cl_close), Workspace.COLOR_FOLDER);
         close.setTypeface(Typeface.DEFAULT_BOLD);
         close.setOnClickListener(v -> dismiss());
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
@@ -510,10 +510,9 @@ final class OverlayUi {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         Runnable confirm = () -> { dismiss(); onYes.run(); };
         if (cancelLabel != null) {
-            card.addView(buttons(cancelLabel, confirmLabel, Workspace.COLOR_FOLDER,
-                Workspace.COLOR_ACCENT_TEXT, confirm), buttonsParams());
+            card.addView(buttons(cancelLabel, confirmLabel, Workspace.COLOR_FOLDER, confirm), buttonsParams());
         } else {
-            TextView ok = button(confirmLabel, Workspace.COLOR_FOLDER, Workspace.COLOR_ACCENT_TEXT);
+            TextView ok = actionButton(confirmLabel, Workspace.COLOR_FOLDER);
             ok.setOnClickListener(v -> confirm.run());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
@@ -540,7 +539,7 @@ final class OverlayUi {
         text.setTextSize(15);
         card.addView(text);
 
-        card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_DANGER, Workspace.COLOR_ACCENT_TEXT, new Runnable() {
+        card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_DANGER, new Runnable() {
             @Override
             public void run() {
                 dismiss();
@@ -565,7 +564,7 @@ final class OverlayUi {
 
     /** Linha com os botoes "cancelar" e "confirmar", alinhados a direita. */
     private LinearLayout buttons(String cancelLabel, String confirmLabel, int confirmColor,
-                                 int confirmTextColor, final Runnable onConfirm) {
+                                 final Runnable onConfirm) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.END);
@@ -575,7 +574,7 @@ final class OverlayUi {
         row.addView(cancel, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
 
-        TextView ok = button(confirmLabel, confirmColor, confirmTextColor);
+        TextView ok = actionButton(confirmLabel, confirmColor);
         ok.setTypeface(Typeface.DEFAULT_BOLD);
         ok.setOnClickListener(v -> onConfirm.run());
         LinearLayout.LayoutParams okLp = new LinearLayout.LayoutParams(
@@ -583,6 +582,10 @@ final class OverlayUi {
         okLp.setMargins(dp(10), 0, 0, 0);
         row.addView(ok, okLp);
         return row;
+    }
+
+    private TextView actionButton(String label, int accent) {
+        return button(label, Workspace.actionBackground(accent), Workspace.actionText(accent));
     }
 
     private TextView button(String label, int background, int textColor) {

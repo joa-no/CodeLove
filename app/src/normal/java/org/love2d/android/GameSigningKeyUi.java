@@ -390,11 +390,11 @@ final class GameSigningKeyUi {
 
         TextView error = text(activity, "", 12, 0xFFFFA6A6);
         TextView confirm = text(activity, creating ? activity.getString(R.string.cl_locale_sign_9) : activity.getString(R.string.cl_locale_sign_28),
-            15, Workspace.COLOR_ACCENT_TEXT);
+            15, Workspace.actionText(Workspace.COLOR_FOLDER));
         confirm.setTypeface(Typeface.DEFAULT_BOLD);
         confirm.setGravity(Gravity.CENTER);
         GradientDrawable buttonBg = new GradientDrawable();
-        buttonBg.setColor(Workspace.COLOR_FOLDER);
+        buttonBg.setColor(Workspace.actionBackground(Workspace.COLOR_FOLDER));
         buttonBg.setCornerRadius(12 * density);
         confirm.setBackground(buttonBg);
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(

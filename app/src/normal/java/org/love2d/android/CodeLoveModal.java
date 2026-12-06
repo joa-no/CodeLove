@@ -779,11 +779,11 @@ final class CodeLoveModal {
 
     private static TextView button(Activity activity, String name, boolean primary) {
         TextView view = text(activity, name, 15,
-                primary ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_TEXT);
+                primary ? Workspace.actionText(Workspace.COLOR_FOLDER) : Workspace.COLOR_TEXT);
         view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setGravity(Gravity.CENTER);
         view.setBackground(background(activity,
-                primary ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 12, !primary));
+                primary ? Workspace.actionBackground(Workspace.COLOR_FOLDER) : Workspace.COLOR_FIELD, 12, !primary));
         view.setClickable(true);
         view.setFocusable(true);
         return view;

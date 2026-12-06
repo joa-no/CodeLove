@@ -57,6 +57,15 @@ enum CodeLoveAccent {
         return (matchedText(light) & 0x00FFFFFF) | (light ? 0x44000000 : 0x66000000);
     }
 
+    /** Tonal action colors, separate from solid checkbox and selection colors. */
+    static int actionBackground(boolean light, int accent) {
+        return blend(light ? 0xFFFFFFFF : 0xFF151822, accent, light ? 12 : 20);
+    }
+
+    static int actionText(boolean light, int accent) {
+        return light ? blend(accent, 0xFF000000, 15) : accent;
+    }
+
     private static int blend(int background, int foreground, int percent) {
         int red = (((background >> 16) & 255) * (100 - percent)
             + ((foreground >> 16) & 255) * percent) / 100;

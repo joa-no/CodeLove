@@ -681,8 +681,11 @@ final class NodeEditorView extends FrameLayout {
     private TextView dialogButton(int label, boolean primary) {
         TextView button = control();
         button.setText(label);
-        button.setTextColor(primary ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_TEXT);
-        button.setBackground(surface(primary ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 9));
+        if (primary) setParameterApplyEnabled(button, true);
+        else {
+            button.setTextColor(Workspace.COLOR_TEXT);
+            button.setBackground(surface(Workspace.COLOR_FIELD, 9));
+        }
         return button;
     }
 
@@ -1016,8 +1019,11 @@ final class NodeEditorView extends FrameLayout {
 
     private void setParameterApplyEnabled(TextView apply, boolean enabled) {
         apply.setEnabled(enabled);
-        apply.setTextColor(enabled ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_MUTED);
-        apply.setBackground(surface(enabled ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 9));
+        apply.setTextColor(enabled ? Workspace.actionText(Workspace.COLOR_FOLDER) : Workspace.COLOR_MUTED);
+        GradientDrawable background = surface(enabled
+                ? Workspace.actionBackground(Workspace.COLOR_FOLDER) : Workspace.COLOR_FIELD, 9);
+        if (enabled) background.setStroke(0, Color.TRANSPARENT);
+        apply.setBackground(background);
     }
 
     private void applyParameterSelectionAppearance(EditText field) {

@@ -1140,10 +1140,10 @@ final class GameExportDialog {
         button.setText(label);
         button.setTextSize(15);
         button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setTextColor(Workspace.COLOR_ACCENT_TEXT);
+        button.setTextColor(Workspace.actionText(Workspace.COLOR_FOLDER));
         button.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Workspace.COLOR_FOLDER);
+        bg.setColor(Workspace.actionBackground(Workspace.COLOR_FOLDER));
         bg.setCornerRadius(12 * activity.getResources().getDisplayMetrics().density);
         button.setBackground(bg);
         button.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);

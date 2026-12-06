@@ -110,6 +110,14 @@ public final class Workspace {
         return activeAccent;
     }
 
+    static int actionBackground(int accent) {
+        return CodeLoveAccent.actionBackground(lightThemeActive, accent);
+    }
+
+    static int actionText(int accent) {
+        return CodeLoveAccent.actionText(lightThemeActive, accent);
+    }
+
     /** Resolve a preferencia persistente com a configuracao real do Android. */
     static void configureTheme(Context context) {
         SharedPreferences appearancePrefs = context.getSharedPreferences("codelove", Context.MODE_PRIVATE);
@@ -2459,10 +2467,10 @@ public final class Workspace {
 
         TextView retry = new TextView(activity);
         retry.setText(activity.getString(R.string.cl_select_again));
-        retry.setTextColor(COLOR_ACCENT_TEXT);
+        retry.setTextColor(actionText(COLOR_FOLDER));
         retry.setTextSize(13);
         retry.setGravity(Gravity.CENTER);
-        retry.setBackground(box(COLOR_FOLDER, 10, false));
+        retry.setBackground(box(actionBackground(COLOR_FOLDER), 10, false));
         retry.setPadding(dp(12), 0, dp(12), 0);
         actions.addView(retry, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
