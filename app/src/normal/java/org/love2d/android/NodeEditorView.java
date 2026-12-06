@@ -854,6 +854,17 @@ final class NodeEditorView extends FrameLayout {
             draft[i] = original[i];
             sources[i] = port < 0 ? null : node.dataSource(port);
         }
+        LinearLayout graphicPreview = node.kind.hasShapePreview() ? new LinearLayout(activity) : null;
+        TextView previewStatus = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
+        View graphic = graphicPreview == null ? null : new GraphicParameterPreview(node, draft);
+        if (graphicPreview != null) {
+            graphicPreview.setOrientation(LinearLayout.VERTICAL);
+            graphicPreview.setPadding(dp(8), dp(4), dp(8), dp(4));
+            graphicPreview.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            previewStatus.setText(R.string.cl_node_graphic_preview);
+            graphicPreview.addView(previewStatus, new LinearLayout.LayoutParams(-1, -2));
+            graphicPreview.addView(graphic, new LinearLayout.LayoutParams(-1, dp(76)));
+        }
         Runnable validate = () -> {
             String problem = null;
             boolean editable = false;
@@ -872,6 +883,13 @@ final class NodeEditorView extends FrameLayout {
             error.setText(problem);
             error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
             setParameterApplyEnabled(apply, editable && problem == null);
+            if (graphic != null) {
+                boolean known = node.previewGraphics(draft) != null;
+                previewStatus.setText(known ? R.string.cl_node_graphic_preview
+                        : R.string.cl_node_graphic_unavailable);
+                graphic.setContentDescription(previewStatus.getText());
+                graphic.invalidate();
+            }
         };
 
         LinearLayout row = null;
@@ -907,23 +925,27 @@ final class NodeEditorView extends FrameLayout {
                 fallback.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 cell.addView(fallback, new LinearLayout.LayoutParams(-1, -2));
             } else if (type == NodeGraph.ValueType.BOOLEAN) {
-                LinearLayout choices = new LinearLayout(activity);
-                TextView yes = control(), no = control();
-                yes.setText("true");
-                no.setText("false");
-                choices.addView(yes, new LinearLayout.LayoutParams(0, dp(48), 1f));
-                LinearLayout.LayoutParams noParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
-                noParams.leftMargin = dp(6);
-                choices.addView(no, noParams);
-                Runnable updateChoices = () -> {
-                    boolean selectedTrue = "true".equals(draft[index]);
-                    styleParameterChoice(yes, selectedTrue);
-                    styleParameterChoice(no, !selectedTrue);
-                };
-                yes.setOnClickListener(v -> { draft[index] = "true"; updateChoices.run(); validate.run(); });
-                no.setOnClickListener(v -> { draft[index] = "false"; updateChoices.run(); validate.run(); });
-                updateChoices.run();
-                cell.addView(choices, new LinearLayout.LayoutParams(-1, -2));
+                android.widget.Switch toggle = new android.widget.Switch(activity);
+                toggle.setShowText(false);
+                toggle.setTextSize(14);
+                toggle.setTextColor(Workspace.COLOR_TEXT);
+                toggle.setGravity(Gravity.CENTER_VERTICAL);
+                toggle.setPadding(dp(10), 0, dp(10), 0);
+                toggle.setBackground(surface(Workspace.COLOR_FIELD, 8));
+                toggle.setContentDescription(labels[i]);
+                int[][] states = {{android.R.attr.state_checked}, {}};
+                toggle.setTrackTintList(new android.content.res.ColorStateList(states,
+                        new int[]{Workspace.actionBackground(Workspace.COLOR_FOLDER), Workspace.COLOR_BORDER}));
+                toggle.setThumbTintList(new android.content.res.ColorStateList(states,
+                        new int[]{Workspace.COLOR_FOLDER, Workspace.COLOR_MUTED}));
+                toggle.setChecked("true".equals(draft[index]));
+                toggle.setText(draft[index]);
+                toggle.setOnCheckedChangeListener((button, checked) -> {
+                    draft[index] = checked ? "true" : "false";
+                    toggle.setText(draft[index]);
+                    validate.run();
+                });
+                cell.addView(toggle, new LinearLayout.LayoutParams(-1, dp(48)));
             } else {
                 boolean multiline = !numeric && !named;
                 EditText value = new EditText(activity);
@@ -994,7 +1016,7 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         validate.run();
-        openAdaptiveParameters(dialog, panel, heading, actions, cells, fields);
+        openAdaptiveParameters(dialog, panel, heading, actions, cells, fields, graphicPreview);
     }
 
     /** Connected inputs are informational, not text fields. */
@@ -1056,10 +1078,78 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
-    private void styleParameterChoice(TextView choice, boolean selected) {
-        choice.setSelected(selected);
-        choice.setTextColor(selected ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_TEXT);
-        choice.setBackground(surface(selected ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 8));
+    /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
+    private final class GraphicParameterPreview extends View {
+        private final NodeGraph.Node node;
+        private final String[] draft;
+        private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        GraphicParameterPreview(NodeGraph.Node node, String[] draft) {
+            super(activity);
+            this.node = node;
+            this.draft = draft;
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            String[] values = node.previewGraphics(draft);
+            if (values == null) return;
+            float inset = dp(8);
+            float width = getWidth() - 2 * inset;
+            float height = getHeight() - 2 * inset;
+            if (width <= 0 || height <= 0) return;
+            brush.setColor(Workspace.COLOR_FOLDER);
+            brush.setStyle(Paint.Style.FILL);
+            if (node.kind == NodeGraph.Kind.GRAPHICS_PRINT) {
+                // Android text is an illustrative sample, not the runtime LÖVE font.
+                brush.setTextSize(dp(14));
+                android.text.StaticLayout layout = android.text.StaticLayout.Builder
+                        .obtain(values[0], 0, values[0].length(), new android.text.TextPaint(brush),
+                                Math.max(1, (int) width))
+                        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                        .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+                canvas.save();
+                canvas.clipRect(inset, inset, inset + width, inset + height);
+                canvas.translate(inset, inset + Math.max(0, (height - layout.getHeight()) / 2f));
+                layout.draw(canvas);
+                canvas.restore();
+                return;
+            }
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            if (node.kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
+                double radius = Double.parseDouble(values[2]);
+                if (radius > 0) canvas.drawCircle(cx, cy, Math.min(width, height) / 2f, brush);
+                return;
+            }
+            double dx, dy;
+            if (node.kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
+                dx = Math.abs(Double.parseDouble(values[2]));
+                dy = Math.abs(Double.parseDouble(values[3]));
+            } else {
+                double x1 = Double.parseDouble(values[0]), y1 = Double.parseDouble(values[1]);
+                double x2 = Double.parseDouble(values[2]), y2 = Double.parseDouble(values[3]);
+                // Normalize before subtraction to avoid overflow with finite extreme inputs.
+                double magnitude = Math.max(Math.max(Math.abs(x1), Math.abs(x2)),
+                        Math.max(Math.abs(y1), Math.abs(y2)));
+                if (magnitude == 0) return;
+                dx = x2 / magnitude - x1 / magnitude;
+                dy = y2 / magnitude - y1 / magnitude;
+            }
+            double magnitude = Math.max(Math.abs(dx), Math.abs(dy));
+            if (magnitude == 0) return;
+            dx /= magnitude;
+            dy /= magnitude;
+            double scale = Math.min(width / Math.max(Math.abs(dx), 1e-12),
+                    height / Math.max(Math.abs(dy), 1e-12));
+            float halfX = (float) (dx * scale / 2), halfY = (float) (dy * scale / 2);
+            if (node.kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
+                if (halfX > 0 && halfY > 0)
+                    canvas.drawRect(cx - halfX, cy - halfY, cx + halfX, cy + halfY, brush);
+            } else {
+                brush.setStrokeWidth(dp(2));
+                canvas.drawLine(cx - halfX, cy - halfY, cx + halfX, cy + halfY, brush);
+            }
+        }
     }
 
     /** Edit a detached RGBA draft. Only Apply changes the graph. */
@@ -1207,7 +1297,7 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         updatePreview.run();
-        openAdaptiveParameters(dialog, panel, heading, actions, rows, fields);
+        openAdaptiveParameters(dialog, panel, heading, actions, rows, fields, null);
     }
 
     private LinearLayout parameterActions(LinearLayout panel, TextView cancel, TextView apply) {
@@ -1221,12 +1311,43 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private void openAdaptiveParameters(Dialog dialog, LinearLayout panel, View heading,
-                                        View actions, View[] rows, EditText[] fields) {
+                                        View actions, View[] rows, EditText[] fields, View graphicPreview) {
+        LinearLayout shell = new LinearLayout(activity);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackground(surface(Workspace.COLOR_PANEL, 16));
+        shell.setClipToOutline(true);
+        shell.setFocusableInTouchMode(true);
+        TextView done = dialogButton(R.string.cl_node_finish_editing, true);
+        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-2, dp(40));
+        doneParams.gravity = Gravity.END;
+        doneParams.setMargins(dp(8), dp(6), dp(8), 0);
+        done.setPadding(dp(16), 0, dp(16), 0);
+        done.setVisibility(View.GONE);
+        shell.addView(done, doneParams);
+
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        shell.addView(body, new LinearLayout.LayoutParams(-1, -2, 1f));
         ScrollView scroll = new ScrollView(activity);
         scroll.setFocusableInTouchMode(true);
-        scroll.setBackground(surface(Workspace.COLOR_PANEL, 16));
-        scroll.setClipToOutline(true);
         scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        body.addView(scroll, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (graphicPreview != null) {
+            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(136), -2);
+            previewParams.setMargins(0, dp(12), dp(12), dp(8));
+            body.addView(graphicPreview, previewParams);
+        }
+        Runnable finishEditing = () -> {
+            View focused = dialog.getCurrentFocus();
+            if (focused == null) return;
+            android.view.inputmethod.InputMethodManager ime =
+                    (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                            android.content.Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+            // Remove focus only after the IME hide request; drafts remain untouched.
+            shell.requestFocus();
+        };
+        done.setOnClickListener(v -> finishEditing.run());
 
         // As in the workspace, use IME insets on current Android and the visible
         // window frame on older versions. Keep the same views and detached draft.
@@ -1237,7 +1358,8 @@ final class NodeEditorView extends FrameLayout {
         final android.view.ViewTreeObserver.OnGlobalLayoutListener layout = () -> {
             if (sync[0] != null) sync[0].run();
         };
-        openNodeDialog(dialog, scroll, 460, WindowManager.LayoutParams.WRAP_CONTENT, () -> {
+        openNodeDialog(dialog, shell, graphicPreview == null ? 460 : 600,
+                WindowManager.LayoutParams.WRAP_CONTENT, () -> {
             if (dialog.getWindow() != null) {
                 View decor = dialog.getWindow().getDecorView();
                 if (decor.getViewTreeObserver().isAlive())
@@ -1274,6 +1396,7 @@ final class NodeEditorView extends FrameLayout {
             boolean compact = active >= 0;
             heading.setVisibility(compact ? View.GONE : View.VISIBLE);
             actions.setVisibility(compact ? View.GONE : View.VISIBLE);
+            done.setVisibility(compact ? View.VISIBLE : View.GONE);
             for (int i = 0; i < rows.length; i++)
                 rows[i].setVisibility(!compact || i == active ? View.VISIBLE : View.GONE);
             // Keep focus and draft values when switching the visible fields.
@@ -1287,8 +1410,15 @@ final class NodeEditorView extends FrameLayout {
             return insets;
         });
         for (EditText field : fields) {
-            if (field != null) field.setOnFocusChangeListener((v, focused) ->
-                    v.post(() -> { if (sync[0] != null) sync[0].run(); }));
+            if (field != null) {
+                field.setOnFocusChangeListener((v, focused) ->
+                        v.post(() -> { if (sync[0] != null) sync[0].run(); }));
+                field.setOnEditorActionListener((v, actionId, event) -> {
+                    if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+                    finishEditing.run();
+                    return true;
+                });
+            }
         }
         scroll.requestApplyInsets();
     }

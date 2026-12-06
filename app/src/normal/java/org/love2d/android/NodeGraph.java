@@ -128,6 +128,10 @@ final class NodeGraph {
         boolean isVariable() { return category == Category.VARIABLES; }
         boolean isExternal() { return category == Category.EXTERNAL; }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
+        boolean hasShapePreview() {
+            return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
+                    || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
+        }
         boolean hasNamedParameter() { return isVariable() || isExternal(); }
         ValueType variableType() { return input ? inputAt(0).type : dataOutputType; }
         boolean isEvent() { return callbackParameters != null; }
@@ -165,6 +169,23 @@ final class NodeGraph {
             }
             return (rgba >>> 8) | (rgba << 24);
         }
+        /** Isolated graphic preview: resolve only literal sources, never evaluate a graph or Lua. */
+        String[] previewGraphics(String[] draft) {
+            if (!kind.hasShapePreview() || draft == null || draft.length != kind.inputCount()) return null;
+            String[] result = new String[draft.length];
+            for (int i = 0; i < draft.length; i++) {
+                Node source = sources[i];
+                if (source == null) {
+                    result[i] = validatedParameter(kind, i, draft[i]);
+                } else if (source.kind == Kind.NUMBER || source.kind == Kind.TEXT || source.kind == Kind.BOOLEAN) {
+                    result[i] = validatedParameter(kind, i, source.text);
+                } else return null;
+                if (result[i] == null) return null;
+            }
+            if (kind == Kind.GRAPHICS_CIRCLE && Double.parseDouble(result[2]) < 0) return null;
+            return result;
+        }
+
         Node(Kind kind, float x, float y) {
             this.kind = kind; this.x = x; this.y = y;
             sources = new Node[kind.inputCount()];

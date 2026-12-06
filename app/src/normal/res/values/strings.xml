@@ -346,6 +346,9 @@
     <string name="cl_node_preview">Lua preview</string>
     <string name="cl_node_text">Text</string>
     <string name="cl_node_apply_parameter">Apply</string>
+    <string name="cl_node_finish_editing">Finish editing</string>
+    <string name="cl_node_graphic_preview">Sample · auto fit</string>
+    <string name="cl_node_graphic_unavailable">Preview unavailable</string>
     <string name="cl_node_invalid_parameter">Invalid text parameter.</string>
     <string name="cl_node_preview_notice">Preview only. The original Lua file is unchanged.</string>
     <string name="cl_node_unconnected">Actions outside an event chain: %1$d (not generated).</string>

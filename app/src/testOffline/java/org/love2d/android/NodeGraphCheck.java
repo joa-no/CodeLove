@@ -50,7 +50,36 @@ public final class NodeGraphCheck {
                 "External reference validation");
     }
 
+    private static void checkGraphicPreviews() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node rect = g.add(NodeGraph.Kind.GRAPHICS_RECTANGLE, 0, 0);
+        g.markSaved();
+        String[] draft = {"100", "100", "120", "80"};
+        require(java.util.Arrays.equals(rect.previewGraphics(draft), draft)
+                && rect.inputText(2).equals("80") && !g.isDirty(), "Preview does not edit graph");
+        require(rect.previewGraphics(new String[]{"0", "0", "bad", "80"}) == null, "Invalid preview");
+        NodeGraph.Node literal = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(g.setText(literal, "42") && g.connectData(literal, rect, 2)
+                && rect.previewGraphics(draft)[2].equals("42"), "Connected literal preview");
+        NodeGraph.Node dynamic = g.add(NodeGraph.Kind.GRAPHICS_WIDTH, 0, 0);
+        require(g.connectData(dynamic, rect, 3) && rect.previewGraphics(draft) == null,
+                "Runtime value is never guessed");
+        NodeGraph.Node circle = g.add(NodeGraph.Kind.GRAPHICS_CIRCLE, 0, 0);
+        require(circle.previewGraphics(new String[]{"0", "0", "-1"}) == null
+                && circle.previewGraphics(new String[]{"0", "0", "10"}) != null, "Circle radius preview");
+        NodeGraph.Node line = g.add(NodeGraph.Kind.GRAPHICS_LINE, 0, 0);
+        require(line.previewGraphics(new String[]{"-1e308", "0", "1e308", "5"}) != null,
+                "Finite extreme line coordinates");
+        NodeGraph.Node print = g.add(NodeGraph.Kind.GRAPHICS_PRINT, 0, 0);
+        require(print.previewGraphics(new String[]{"Hello", "0", "0"})[0].equals("Hello"), "Text sample");
+        NodeGraph.Node bool = g.add(NodeGraph.Kind.BOOLEAN, 0, 0);
+        require(g.setText(bool, "false") && g.connectData(bool, print, 0)
+                && print.previewGraphics(new String[]{"Hello", "0", "0"})[0].equals("false"),
+                "Literal boolean text sample");
+    }
+
     public static void main(String[] args) {
+        checkGraphicPreviews();
         NodeGraph g = new NodeGraph();
         NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
         NodeGraph.Node a = g.add(NodeGraph.Kind.PRINT, 100, 0);
