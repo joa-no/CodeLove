@@ -266,9 +266,6 @@ final class CodeEditor {
         LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         redoParams.leftMargin = dp(6);
         footer.addView(redoButton, redoParams);
-        footer.addView(new View(activity), new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-
         closeButton = new TextView(activity);
         TextView close = closeButton;
         close.setText("\u00D7");
@@ -277,7 +274,9 @@ final class CodeEditor {
         close.setTextSize(24);
         close.setBackground(box(Workspace.COLOR_FIELD, 12, false));
         close.setOnClickListener(v -> close());
-        footer.addView(close, new LinearLayout.LayoutParams(dp(52), dp(44)));
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(52), dp(44));
+        closeParams.leftMargin = dp(6);
+        footer.addView(close, closeParams);
 
         view.addView(header, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
