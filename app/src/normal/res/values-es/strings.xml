@@ -332,6 +332,12 @@
     <string name="cl_node_add">+ Añadir</string>
     <string name="cl_node_delete">Eliminar</string>
     <string name="cl_node_disconnect">Desconectar</string>
+    <string name="cl_node_disconnect_incoming">Entrada %1$s · %2$s</string>
+    <string name="cl_node_disconnect_outgoing">Salida hacia %2$s · %1$s</string>
+    <string name="cl_node_disconnect_action">Ejecución</string>
+    <string name="cl_node_disconnect_all">Seleccionar todo</string>
+    <string name="cl_node_disconnect_clear">Desmarcar todo</string>
+    <string name="cl_node_disconnect_count">%1$d de %2$d seleccionadas</string>
     <string name="cl_node_empty">Pulsa + para añadir un nodo. Guarda el diagrama para conservar los cambios.</string>
     <string name="cl_node_event">Evento</string>
     <string name="cl_node_action">Acción</string>
@@ -398,9 +404,6 @@
     <string name="cl_node_math_divide">Dividir</string>
     <string name="cl_node_math_modulo">Módulo</string>
     <string name="cl_node_math_power">Potencia</string>
-    <string name="cl_node_disconnect_input">Desconectar entrada %1$s</string>
-    <string name="cl_node_disconnect_data_output">Desconectar salida de datos</string>
-    <string name="cl_node_disconnect_execution">Desconectar salida de ejecución</string>
     <string name="cl_node_category_variables">Variables</string>
     <string name="cl_node_get_number">Leer número</string>
     <string name="cl_node_set_number">Definir número</string>

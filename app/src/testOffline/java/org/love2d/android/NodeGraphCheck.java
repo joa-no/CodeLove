@@ -139,7 +139,36 @@ public final class NodeGraphCheck {
         require(literal.previewMath(new String[]{"1", "2"}) == null, "Non-arithmetic node");
     }
 
+    private static void checkConnectionSelection() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node sum = g.add(NodeGraph.Kind.ADD, 0, 0);
+        NodeGraph.Node rect = g.add(NodeGraph.Kind.GRAPHICS_RECTANGLE, 0, 0);
+        for (int i = 0; i < 4; i++) require(g.connectData(sum, rect, i), "Fan-out fixture");
+        require(g.connectionsOf(sum).size() == 4 && g.connectionsOf(rect).size() == 4,
+                "Both sides enumerate individual edges");
+        NodeGraph.Connection edge = g.connectionsOf(sum).get(1);
+        g.markSaved();
+        require(g.disconnectConnection(edge) && g.isDirty()
+                && rect.dataSource(1) == null && rect.dataSource(0) == sum
+                && rect.dataSource(2) == sum && rect.dataSource(3) == sum, "Only chosen edge disconnected");
+        NodeGraph.Node replacement = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(g.connectData(replacement, rect, 1), "Replacement edge");
+        g.markSaved();
+        require(!g.disconnectConnection(edge) && !g.isDirty() && rect.dataSource(1) == replacement,
+                "Stale edge cannot remove replacement");
+        NodeGraph.Node draw = g.add(NodeGraph.Kind.DRAW, 0, 0);
+        require(g.connect(draw, rect) && g.connectionsOf(rect).size() == 5, "Incoming execution listed");
+        NodeGraph.Connection execution = g.connectionsOf(draw).get(0);
+        require(execution.port == -1 && g.disconnectConnection(execution) && draw.next == null
+                && rect.dataSource(0) == sum, "Execution removal preserves data");
+        NodeGraph.Node isolated = g.add(NodeGraph.Kind.GRAPHICS_CIRCLE, 0, 0);
+        require(g.connect(draw, isolated) && g.hasConnections(isolated)
+                && g.connectionsOf(isolated).size() == 1, "Incoming-only action enables disconnect");
+        require(g.connectionsOf(null).isEmpty() && !g.hasConnections(null), "No selection");
+    }
+
     public static void main(String[] args) {
+        checkConnectionSelection();
         checkGraphicPreviews();
         checkMathPreviews();
         require("83".equals(NodeGraph.scrubNumber("80", 3)), "Scrub increases");

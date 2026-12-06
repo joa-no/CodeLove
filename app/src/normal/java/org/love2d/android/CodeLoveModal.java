@@ -101,9 +101,8 @@ final class CodeLoveModal {
                 18, Workspace.COLOR_TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView close = button(activity, "×", false);
-        close.setContentDescription(activity.getString(R.string.cl_close));
-        header.addView(close, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 36)));
+        View close = CodeLoveDialogHeader.closeAction(activity, R.string.cl_close);
+        header.addView(close, new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
         panel.addView(header);
         TextView progress = text(activity, "", 12, Workspace.COLOR_FOLDER);
         progress.setPadding(0, dp(activity, 6), 0, 0);
@@ -289,6 +288,11 @@ final class CodeLoveModal {
     /** Shared compact checkbox for export permissions and optional acknowledgement. */
     static CheckBox checkboxRow(Activity activity, LinearLayout body, int label,
                                           boolean enabled) {
+        return checkboxRow(activity, body, activity.getString(label), enabled, null);
+    }
+
+    static CheckBox checkboxRow(Activity activity, LinearLayout body, String label,
+                               boolean enabled, Runnable onChange) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(activity, 44));
@@ -297,7 +301,7 @@ final class CodeLoveModal {
         check.setPadding(0, 0, 0, 0);
         check.setMinWidth(0);
         check.setMinHeight(0);
-        check.setContentDescription(activity.getString(label));
+        check.setContentDescription(label);
         GradientDrawable background = background(activity, Color.TRANSPARENT, 4, false);
         background.setStroke(Math.max(1, dp(activity, 1)), Workspace.COLOR_FOLDER);
         check.setBackground(background);
@@ -311,8 +315,11 @@ final class CodeLoveModal {
             background.setColor(check.isChecked() ? Workspace.COLOR_FOLDER : Color.TRANSPARENT);
             mark.setVisibility(check.isChecked() ? View.VISIBLE : View.INVISIBLE);
         };
-        check.setOnCheckedChangeListener((button, checked) -> refresh.run());
         check.setChecked(enabled);
+        check.setOnCheckedChangeListener((button, checked) -> {
+            refresh.run();
+            if (onChange != null) onChange.run();
+        });
         refresh.run();
         LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22));
         checkParams.rightMargin = dp(activity, 12);

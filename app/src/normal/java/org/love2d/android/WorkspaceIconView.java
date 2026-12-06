@@ -41,6 +41,7 @@ final class WorkspaceIconView extends View {
     static final int UNDO = 27;
     static final int REDO = 28;
     static final int NODE_LINK = 29;
+    static final int COPY = 30;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -274,6 +275,14 @@ final class WorkspaceIconView extends View {
                 path.lineTo(7f, 14f);
                 path.lineTo(17f, 14f);
                 path.lineTo(17f, 21f);
+                break;
+            case COPY:
+                path.addRoundRect(8f, 8f, 21f, 21f, 2f, 2f, Path.Direction.CW);
+                path.moveTo(16f, 5f);
+                path.lineTo(16f, 3f);
+                path.lineTo(3f, 3f);
+                path.lineTo(3f, 16f);
+                path.lineTo(5f, 16f);
                 break;
             case CLOSE:
                 path.moveTo(6f, 6f);

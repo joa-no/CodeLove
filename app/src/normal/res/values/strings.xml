@@ -332,6 +332,12 @@
     <string name="cl_node_add">+ Add</string>
     <string name="cl_node_delete">Delete</string>
     <string name="cl_node_disconnect">Disconnect</string>
+    <string name="cl_node_disconnect_incoming">Incoming %1$s · %2$s</string>
+    <string name="cl_node_disconnect_outgoing">Outgoing to %2$s · %1$s</string>
+    <string name="cl_node_disconnect_action">Execution</string>
+    <string name="cl_node_disconnect_all">Select all</string>
+    <string name="cl_node_disconnect_clear">Clear selection</string>
+    <string name="cl_node_disconnect_count">%1$d of %2$d selected</string>
     <string name="cl_node_empty">Tap + to add a node. Save the diagram to keep your changes.</string>
     <string name="cl_node_event">Event</string>
     <string name="cl_node_action">Action</string>
@@ -398,9 +404,6 @@
     <string name="cl_node_math_divide">Divide</string>
     <string name="cl_node_math_modulo">Modulo</string>
     <string name="cl_node_math_power">Power</string>
-    <string name="cl_node_disconnect_input">Disconnect input %1$s</string>
-    <string name="cl_node_disconnect_data_output">Disconnect data output</string>
-    <string name="cl_node_disconnect_execution">Disconnect execution output</string>
     <string name="cl_node_category_variables">Variables</string>
     <string name="cl_node_get_number">Read number</string>
     <string name="cl_node_set_number">Set number</string>

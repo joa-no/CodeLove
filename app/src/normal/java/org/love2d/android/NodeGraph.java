@@ -350,6 +350,52 @@ final class NodeGraph {
         return false;
     }
 
+    /** A single edge, independent of which end is selected in the editor.
+     * Port -1 represents execution; nonnegative ports represent data inputs. */
+    static final class Connection {
+        final Node from, to;
+        final int port;
+        Connection(Node from, Node to, int port) {
+            this.from = from; this.to = to; this.port = port;
+        }
+    }
+
+    boolean hasConnections(Node node) {
+        if (!nodes.contains(node)) return false;
+        if (node.next != null || hasDataInputs(node) || hasDataConsumers(node)) return true;
+        for (Node other : nodes) if (other.next == node) return true;
+        return false;
+    }
+
+    List<Connection> connectionsOf(Node node) {
+        List<Connection> result = new ArrayList<>();
+        if (!nodes.contains(node)) return result;
+        for (Node other : nodes) {
+            if (other.next != null && (other == node || other.next == node))
+                result.add(new Connection(other, other.next, -1));
+            for (int port = 0; port < other.sources.length; port++) {
+                Node source = other.sources[port];
+                if (source != null && (other == node || source == node))
+                    result.add(new Connection(source, other, port));
+            }
+        }
+        return result;
+    }
+
+    /** Ignore stale selection entries; never disconnect a replacement edge. */
+    boolean disconnectConnection(Connection edge) {
+        if (edge == null || !nodes.contains(edge.from) || !nodes.contains(edge.to)) return false;
+        if (edge.port == -1) {
+            if (edge.from.next != edge.to) return false;
+            disconnect(edge.from);
+        } else {
+            if (edge.port < 0 || edge.port >= edge.to.sources.length
+                    || edge.to.sources[edge.port] != edge.from) return false;
+            disconnectDataInput(edge.to, edge.port);
+        }
+        return true;
+    }
+
     boolean hasDataConsumers(Node from) {
         for (Node n : nodes) for (Node source : n.sources) if (source == from) return true;
         return false;

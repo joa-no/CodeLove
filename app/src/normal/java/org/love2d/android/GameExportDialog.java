@@ -352,22 +352,8 @@ final class GameExportDialog {
         headerLabelParams.rightMargin = dp(activity, 8);
         headerRow.addView(heading, headerLabelParams);
 
-        // Match the close control in Workspace.showSettings().
-        LinearLayout close = new LinearLayout(activity);
-        close.setGravity(Gravity.CENTER);
-        GradientDrawable closeBackground = new GradientDrawable();
-        closeBackground.setColor(Workspace.COLOR_FIELD);
-        closeBackground.setCornerRadius(dp(activity, 10));
-        close.setBackground(closeBackground);
-        WorkspaceIconView closeIcon = new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, Workspace.COLOR_MUTED);
-        closeIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        close.addView(closeIcon, new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)));
-        String closeLabel = activity.getString(R.string.cl_settings_close);
-        close.setContentDescription(closeLabel);
-        if (android.os.Build.VERSION.SDK_INT >= 26) close.setTooltipText(closeLabel);
-        close.setClickable(true);
-        close.setFocusable(true);
-        headerRow.addView(close, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
+        View close = CodeLoveDialogHeader.closeAction(activity, R.string.cl_settings_close);
+        headerRow.addView(close, new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
         header.addView(headerRow);
 
         divider(activity, header, 12, 0);

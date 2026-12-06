@@ -751,15 +751,8 @@ public final class Workspace {
         heading.addView(title, new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout close = new LinearLayout(activity);
-        close.setGravity(Gravity.CENTER);
-        close.setBackground(box(COLOR_FIELD, 10, false));
-        close.addView(new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, COLOR_MUTED),
-            new LinearLayout.LayoutParams(dp(18), dp(18)));
-        setButtonHint(close, activity.getString(R.string.cl_settings_close));
-        close.setClickable(true);
-        close.setFocusable(true);
-        heading.addView(close, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        View close = CodeLoveDialogHeader.closeAction(activity, R.string.cl_settings_close);
+        heading.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         TextView explanation = new TextView(activity);
         explanation.setText(activity.getString(R.string.cl_settings_desc));

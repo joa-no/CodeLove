@@ -414,8 +414,7 @@ final class NodeEditorView extends FrameLayout {
                 : loadFailed ? R.string.cl_node_load_failed
                 : graph == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
         delete.setEnabled(active && selected != null);
-        unlink.setEnabled(active && selected != null && (selected.next != null
-                || graph.hasDataInputs(selected) || graph.hasDataConsumers(selected)));
+        unlink.setEnabled(active && selected != null && graph.hasConnections(selected));
         delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
         unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
         parameters.setEnabled(active && selected != null
@@ -520,16 +519,9 @@ final class NodeEditorView extends FrameLayout {
         panel.setClipToOutline(true);
         panel.setFocusableInTouchMode(true);
 
-        LinearLayout heading = new LinearLayout(activity);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = catalogText(activity.getString(R.string.cl_node_catalog), 16, Workspace.COLOR_TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        FrameLayout close = iconControl(new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, Workspace.COLOR_TEXT));
-        close.setBackground(surface(Workspace.COLOR_FIELD, 8));
-        close.setContentDescription(activity.getString(android.R.string.cancel));
-        close.setOnClickListener(view -> dialog.dismiss());
-        heading.addView(close, new LinearLayout.LayoutParams(dp(40), dp(36)));
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
+                activity.getString(R.string.cl_node_catalog), android.R.string.cancel, -1, 0, false);
+        heading.close.setOnClickListener(v -> dialog.dismiss());
         panel.addView(heading);
 
         EditText search = new EditText(activity);
@@ -678,29 +670,6 @@ final class NodeEditorView extends FrameLayout {
         return panel;
     }
 
-    private TextView dialogButton(int label, boolean primary) {
-        TextView button = control();
-        button.setText(label);
-        if (primary) setParameterApplyEnabled(button, true);
-        else {
-            button.setTextColor(Workspace.COLOR_TEXT);
-            button.setBackground(surface(Workspace.COLOR_FIELD, 9));
-        }
-        return button;
-    }
-
-    private void addDialogHeading(LinearLayout panel, int resource) {
-        addDialogHeading(panel, activity.getString(resource));
-    }
-
-    private TextView addDialogHeading(LinearLayout panel, String title) {
-        TextView heading = catalogText(title, 16, Workspace.COLOR_TEXT);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setPadding(0, 0, 0, dp(6));
-        panel.addView(heading);
-        return heading;
-    }
-
     private void openNodeDialog(Dialog dialog, View panel, int widthDp, int heightDp,
                                 Runnable onDismiss) {
         catalogDialog = dialog;
@@ -747,71 +716,80 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
-    private void showOptions(int heading, List<String> labels, List<Runnable> actions) {
-        if (!canOpenNodeDialog() || labels.isEmpty()) return;
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        LinearLayout panel = dialogPanel();
-        addDialogHeading(panel, heading);
-        // Measure the actual rows, including wrapped parameter values.
-        // Scroll the entire dialog on short screens instead of clipping the
-        // last row against a fixed footer inside an estimated-height window.
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(false);
-        scroll.setBackground(surface(Workspace.COLOR_PANEL, 16));
-        scroll.setClipToOutline(true);
-        scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
-        for (int i = 0; i < labels.size(); i++) {
-            TextView row = control();
-            row.setText(labels.get(i));
-            row.setTextColor(Workspace.COLOR_TEXT);
-            row.setMinHeight(dp(44));
-            row.setPadding(dp(10), dp(8), dp(10), dp(8));
-            row.setBackground(surface(Workspace.COLOR_FIELD, 9));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.bottomMargin = dp(6);
-            panel.addView(row, params);
-            Runnable action = actions.get(i);
-            row.setOnClickListener(v -> {
-                dialog.dismiss();
-                post(() -> { if (canOpenNodeDialog()) action.run(); });
-            });
-        }
-        TextView close = dialogButton(android.R.string.cancel, false);
-        close.setOnClickListener(v -> dialog.dismiss());
-        panel.addView(close, new LinearLayout.LayoutParams(-1, dp(44)));
-        openNodeDialog(dialog, scroll, 380, WindowManager.LayoutParams.WRAP_CONTENT, null);
+    private String connectionNodeLabel(NodeGraph current, NodeGraph.Node node) {
+        return nodeTitle(node.kind) + " #" + (current.nodes().indexOf(node) + 1);
     }
 
     private void showDisconnectOptions() {
         if (!canOpenNodeDialog() || selected == null) return;
         final NodeGraph current = graph;
         final NodeGraph.Node node = selected;
-        List<String> labels = new java.util.ArrayList<>();
-        List<Runnable> actions = new java.util.ArrayList<>();
-        for (int i = 0; i < node.kind.inputCount(); i++) if (node.dataSource(i) != null) {
-            final int port = i;
-            labels.add(activity.getString(R.string.cl_node_disconnect_input, inputLabel(node, i)));
-            actions.add(() -> current.disconnectDataInput(node, port));
+        List<NodeGraph.Connection> connections = current.connectionsOf(node);
+        if (connections.isEmpty()) return;
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
+                activity.getString(R.string.cl_node_disconnect), android.R.string.cancel,
+                WorkspaceIconView.CHECK, R.string.cl_node_disconnect, false);
+        heading.close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(heading);
+
+        LinearLayout choices = new LinearLayout(activity);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(choices, new ScrollView.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        java.util.ArrayList<android.widget.CheckBox> checks = new java.util.ArrayList<>();
+        TextView selectAll = control();
+        selectAll.setTextColor(Workspace.COLOR_TEXT);
+        selectAll.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        TextView count = catalogText("", 12, Workspace.COLOR_MUTED);
+        count.setPadding(0, dp(4), 0, 0);
+        Runnable update = () -> {
+            int selectedCount = 0;
+            for (android.widget.CheckBox check : checks) if (check.isChecked()) selectedCount++;
+            heading.primary.setEnabled(selectedCount > 0);
+            selectAll.setText(selectedCount == connections.size()
+                    ? R.string.cl_node_disconnect_clear : R.string.cl_node_disconnect_all);
+            count.setText(activity.getString(R.string.cl_node_disconnect_count, selectedCount, connections.size()));
+        };
+        for (NodeGraph.Connection edge : connections) {
+            boolean incoming = edge.to == node;
+            NodeGraph.Node other = incoming ? edge.from : edge.to;
+            String port = edge.port < 0 ? activity.getString(R.string.cl_node_disconnect_action)
+                    : inputLabel(edge.to, edge.port);
+            String label = activity.getString(incoming ? R.string.cl_node_disconnect_incoming
+                    : R.string.cl_node_disconnect_outgoing, port, connectionNodeLabel(current, other));
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(10), dp(2), dp(10), dp(2));
+            row.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = dp(6);
+            choices.addView(row, params);
+            checks.add(CodeLoveModal.checkboxRow(activity, row, label, false, update));
         }
-        if (current.hasDataConsumers(node)) {
-            labels.add(activity.getString(R.string.cl_node_disconnect_data_output));
-            actions.add(() -> current.disconnectDataOutput(node));
-        }
-        if (node.next != null) {
-            labels.add(activity.getString(R.string.cl_node_disconnect_execution));
-            actions.add(() -> current.disconnect(node));
-        }
-        for (int i = 0; i < actions.size(); i++) {
-            Runnable action = actions.get(i);
-            actions.set(i, () -> {
-                if (graph != current || !current.nodes().contains(node)) return;
-                action.run();
-                pending = null;
-                refreshContent();
-            });
-        }
-        if (actions.size() == 1) actions.get(0).run();
-        else showOptions(R.string.cl_node_disconnect, labels, actions);
+        selectAll.setOnClickListener(v -> {
+            boolean all = true;
+            for (android.widget.CheckBox check : checks) all &= check.isChecked();
+            for (android.widget.CheckBox check : checks) check.setChecked(!all);
+        });
+        panel.addView(selectAll, new LinearLayout.LayoutParams(-1, dp(40)));
+        panel.addView(count);
+        heading.primary.setOnClickListener(v -> {
+            if (graph != current || !current.nodes().contains(node)) {
+                dialog.dismiss();
+                return;
+            }
+            for (int i = 0; i < checks.size(); i++)
+                if (checks.get(i).isChecked()) current.disconnectConnection(connections.get(i));
+            pending = null;
+            dialog.dismiss();
+            refreshContent();
+        });
+        update.run();
+        openNodeDialog(dialog, panel, 460, Math.min(340, 114 + 54 * connections.size()), null);
     }
 
     private void showParameters() {
@@ -829,7 +807,9 @@ final class NodeEditorView extends FrameLayout {
         if (count == 0) return;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        ParameterHeader heading = new ParameterHeader(nodeTitle(node.kind));
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, nodeTitle(node.kind),
+                android.R.string.cancel, WorkspaceIconView.CHECK, R.string.cl_node_apply_parameter, false);
+        heading.setPadding(dp(12), dp(4), dp(8), dp(4));
 
         String originalText = node.text();
         String[] original = new String[count];
@@ -842,8 +822,8 @@ final class NodeEditorView extends FrameLayout {
         EditText[] fields = new EditText[count];
         TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
         error.setVisibility(View.GONE);
-        FrameLayout apply = heading.confirm;
-        FrameLayout cancel = heading.discard;
+        FrameLayout apply = heading.primary;
+        FrameLayout cancel = heading.close;
         for (int i = 0; i < count; i++) {
             int port = i - (separate ? 1 : 0);
             ports[i] = port;
@@ -917,7 +897,7 @@ final class NodeEditorView extends FrameLayout {
             }
             error.setText(problem);
             error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
-            heading.setApplyEnabled(editable && problem == null);
+            heading.primary.setEnabled(editable && problem == null);
             if (resultValue != null) {
                 String result = node.previewMath(draft);
                 resultValue.setText(result == null
@@ -1089,46 +1069,6 @@ final class NodeEditorView extends FrameLayout {
         openAdaptiveParameters(dialog, panel, heading, cells, fields, graphicPreview);
     }
 
-    /** One persistent action header for the entire detached parameter draft. */
-    private final class ParameterHeader extends LinearLayout {
-        final FrameLayout discard, confirm;
-        private final WorkspaceIconView confirmIcon;
-
-        ParameterHeader(String name) {
-            super(activity);
-            setOrientation(LinearLayout.HORIZONTAL);
-            setGravity(Gravity.CENTER_VERTICAL);
-            setPadding(dp(12), dp(4), dp(8), dp(4));
-            TextView label = catalogText(name, 16, Workspace.COLOR_TEXT);
-            label.setTypeface(Typeface.DEFAULT_BOLD);
-            label.setMaxLines(2);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-
-            discard = iconControl(new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, Workspace.COLOR_TEXT));
-            labelControl(discard, android.R.string.cancel);
-            addView(discard, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-            confirmIcon = new WorkspaceIconView(activity, WorkspaceIconView.CHECK,
-                    Workspace.actionText(Workspace.COLOR_FOLDER));
-            confirm = iconControl(confirmIcon);
-            labelControl(confirm, R.string.cl_node_apply_parameter);
-            LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(dp(44), dp(44));
-            confirmParams.leftMargin = dp(4);
-            addView(confirm, confirmParams);
-            setApplyEnabled(false);
-        }
-
-        void setApplyEnabled(boolean enabled) {
-            confirm.setEnabled(enabled);
-            confirmIcon.setAppearanceColor(enabled ? Workspace.actionText(Workspace.COLOR_FOLDER) : Workspace.COLOR_MUTED);
-            GradientDrawable background = surface(enabled
-                    ? Workspace.actionBackground(Workspace.COLOR_FOLDER) : Workspace.COLOR_FIELD, 8);
-            if (enabled) background.setStroke(0, Color.TRANSPARENT);
-            confirm.setBackground(background);
-        }
-    }
-
     /** Preserve native RadioGroup semantics while drawing CodeLove's own compact indicator. */
     private android.graphics.drawable.Drawable booleanRadioIndicator() {
         android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
@@ -1175,15 +1115,6 @@ final class NodeEditorView extends FrameLayout {
         text.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
         return info;
-    }
-
-    private void setParameterApplyEnabled(TextView apply, boolean enabled) {
-        apply.setEnabled(enabled);
-        apply.setTextColor(enabled ? Workspace.actionText(Workspace.COLOR_FOLDER) : Workspace.COLOR_MUTED);
-        GradientDrawable background = surface(enabled
-                ? Workspace.actionBackground(Workspace.COLOR_FOLDER) : Workspace.COLOR_FIELD, 9);
-        if (enabled) background.setStroke(0, Color.TRANSPARENT);
-        apply.setBackground(background);
     }
 
     private void applyParameterSelectionAppearance(EditText field) {
@@ -1393,7 +1324,9 @@ final class NodeEditorView extends FrameLayout {
     private void showColorParameters(NodeGraph current, NodeGraph.Node node) {
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        ParameterHeader heading = new ParameterHeader(nodeTitle(node.kind));
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, nodeTitle(node.kind),
+                android.R.string.cancel, WorkspaceIconView.CHECK, R.string.cl_node_apply_parameter, false);
+        heading.setPadding(dp(12), dp(4), dp(8), dp(4));
         String[] original = new String[4];
         NodeGraph.Node[] sources = new NodeGraph.Node[4];
         for (int i = 0; i < 4; i++) {
@@ -1421,8 +1354,8 @@ final class NodeEditorView extends FrameLayout {
         TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
         error.setPadding(0, dp(4), 0, dp(4));
         error.setVisibility(View.GONE);
-        FrameLayout apply = heading.confirm;
-        FrameLayout cancel = heading.discard;
+        FrameLayout apply = heading.primary;
+        FrameLayout cancel = heading.close;
         Runnable updatePreview = () -> {
             boolean valid = true;
             boolean editable = false;
@@ -1436,7 +1369,7 @@ final class NodeEditorView extends FrameLayout {
                     : R.string.cl_node_color_preview);
             error.setText(R.string.cl_node_color_range);
             error.setVisibility(valid ? View.GONE : View.VISIBLE);
-            heading.setApplyEnabled(editable && valid);
+            heading.primary.setEnabled(editable && valid);
             swatch.invalidate();
         };
 
@@ -1536,7 +1469,7 @@ final class NodeEditorView extends FrameLayout {
         openAdaptiveParameters(dialog, panel, heading, rows, fields, null);
     }
 
-    private void openAdaptiveParameters(Dialog dialog, LinearLayout panel, ParameterHeader heading,
+    private void openAdaptiveParameters(Dialog dialog, LinearLayout panel, CodeLoveDialogHeader heading,
                                         View[] rows, EditText[] fields, View graphicPreview) {
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -1689,7 +1622,10 @@ final class NodeEditorView extends FrameLayout {
         NodeGraph.Preview result = graph.preview();
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        addDialogHeading(panel, R.string.cl_node_preview);
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
+                activity.getString(R.string.cl_node_preview), R.string.cl_close,
+                WorkspaceIconView.COPY, R.string.cl_node_copy_code, true);
+        panel.addView(heading);
         TextView notice = catalogText(activity.getString(R.string.cl_node_preview_notice),
                 12, Workspace.COLOR_MUTED);
         panel.addView(notice);
@@ -1728,16 +1664,8 @@ final class NodeEditorView extends FrameLayout {
             frame.addView(code, new LayoutParams(-1, -1));
             panel.addView(frame, source);
         }
-        LinearLayout actions = new LinearLayout(activity);
-        TextView copy = dialogButton(R.string.cl_node_copy_code, true);
-        TextView close = dialogButton(android.R.string.ok, false);
-        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        copyParams.rightMargin = dp(6);
-        actions.addView(copy, copyParams);
-        actions.addView(close, new LinearLayout.LayoutParams(0, dp(40), 1f));
-        panel.addView(actions);
+        CodeLoveDialogHeader.Action copy = heading.primary;
         copy.setEnabled(code != null);
-        copy.setAlpha(code != null ? 1f : 0.45f);
         copy.setOnClickListener(v -> {
             if (code == null) return;
             android.content.ClipboardManager clipboard =
@@ -1750,7 +1678,7 @@ final class NodeEditorView extends FrameLayout {
                 }
             }
         });
-        close.setOnClickListener(v -> dialog.dismiss());
+        heading.close.setOnClickListener(v -> dialog.dismiss());
         openNodeDialog(dialog, panel, 520, 360, () -> { if (code != null) code.release(); });
         if (code != null) code.post(() -> {
             if (dialog.isShowing()) code.setEditorLanguage(new CodeLoveLuaLanguage());

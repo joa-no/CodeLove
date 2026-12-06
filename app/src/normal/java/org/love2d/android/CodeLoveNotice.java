@@ -215,13 +215,7 @@ final class CodeLoveNotice {
             scroll.addView(message, new FrameLayout.LayoutParams(-1, -2));
             card.addView(scroll, new LinearLayout.LayoutParams(0, -2, 1f));
 
-            TextView close = new TextView(owner);
-            close.setText("×");
-            close.setTextSize(22);
-            close.setTextColor(Workspace.COLOR_MUTED);
-            close.setGravity(Gravity.CENTER);
-            close.setContentDescription(owner.getText(R.string.cl_close));
-            close.setFocusable(true);
+            View close = CodeLoveDialogHeader.closeAction(owner, R.string.cl_close);
             close.setOnClickListener(v -> remove());
             card.addView(close, new LinearLayout.LayoutParams(dp(owner, 44), dp(owner, 44)));
 
