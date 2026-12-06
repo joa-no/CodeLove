@@ -80,6 +80,12 @@ public final class NodeGraphCheck {
 
     public static void main(String[] args) {
         checkGraphicPreviews();
+        require("83".equals(NodeGraph.scrubNumber("80", 3)), "Scrub increases");
+        require("-2.5".equals(NodeGraph.scrubNumber("0.5", -3)), "Scrub preserves fractions and sign");
+        require("1,5".equals(NodeGraph.scrubNumber("1,5", 0)), "Zero motion preserves input");
+        require("2.5".equals(NodeGraph.scrubNumber("1,5", 1)), "Decimal keyboard normalization");
+        require(NodeGraph.scrubNumber("invalid", 1) == null, "Invalid text remains editable");
+        require("1e308".equals(NodeGraph.scrubNumber("1e308", 20)), "Finite extreme remains intact");
         NodeGraph g = new NodeGraph();
         NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
         NodeGraph.Node a = g.add(NodeGraph.Kind.PRINT, 100, 0);

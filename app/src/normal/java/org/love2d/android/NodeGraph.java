@@ -336,6 +336,17 @@ final class NodeGraph {
     }
 
 
+    /** Numeric scrub uses the same finite-number grammar as manual edits. */
+    static String scrubNumber(String original, long delta) {
+        String normalized = validatedText(ValueType.NUMBER, original == null ? null : original.replace(',', '.'));
+        if (normalized == null) return null;
+        if (delta == 0) return original;
+        double initial = Double.parseDouble(normalized);
+        double adjusted = initial + delta;
+        if (Double.isNaN(adjusted) || Double.isInfinite(adjusted) || adjusted == initial) return original;
+        return java.math.BigDecimal.valueOf(adjusted).stripTrailingZeros().toPlainString();
+    }
+
     boolean setText(Node node, String value) {
         if (!nodes.contains(node)) return false;
         String valid = validatedParameter(node.kind, -1, value);

@@ -346,7 +346,6 @@
     <string name="cl_node_preview">Vista previa Lua</string>
     <string name="cl_node_text">Texto</string>
     <string name="cl_node_apply_parameter">Aplicar</string>
-    <string name="cl_node_finish_editing">Terminar edición</string>
     <string name="cl_node_graphic_preview">Muestra · escala automática</string>
     <string name="cl_node_graphic_unavailable">Vista previa no disponible</string>
     <string name="cl_node_invalid_parameter">Parámetro de texto no válido.</string>

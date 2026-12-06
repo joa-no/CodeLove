@@ -925,36 +925,43 @@ final class NodeEditorView extends FrameLayout {
                 fallback.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 cell.addView(fallback, new LinearLayout.LayoutParams(-1, -2));
             } else if (type == NodeGraph.ValueType.BOOLEAN) {
-                android.widget.Switch toggle = new android.widget.Switch(activity);
-                toggle.setShowText(false);
-                toggle.setTextSize(14);
-                toggle.setTextColor(Workspace.COLOR_TEXT);
-                toggle.setGravity(Gravity.CENTER_VERTICAL);
-                toggle.setPadding(dp(10), 0, dp(10), 0);
-                toggle.setBackground(surface(Workspace.COLOR_FIELD, 8));
-                toggle.setContentDescription(labels[i]);
-                int[][] states = {{android.R.attr.state_checked}, {}};
-                toggle.setTrackTintList(new android.content.res.ColorStateList(states,
-                        new int[]{Workspace.actionBackground(Workspace.COLOR_FOLDER), Workspace.COLOR_BORDER}));
-                toggle.setThumbTintList(new android.content.res.ColorStateList(states,
-                        new int[]{Workspace.COLOR_FOLDER, Workspace.COLOR_MUTED}));
-                toggle.setChecked("true".equals(draft[index]));
-                toggle.setText(draft[index]);
-                toggle.setOnCheckedChangeListener((button, checked) -> {
-                    draft[index] = checked ? "true" : "false";
-                    toggle.setText(draft[index]);
+                android.widget.RadioGroup choices = new android.widget.RadioGroup(activity);
+                choices.setOrientation(LinearLayout.VERTICAL);
+                int trueId = View.generateViewId();
+                int falseId = View.generateViewId();
+                android.content.res.ColorStateList tint = new android.content.res.ColorStateList(
+                        new int[][]{{android.R.attr.state_checked}, {}},
+                        new int[]{Workspace.COLOR_FOLDER, Workspace.COLOR_MUTED});
+                for (boolean selected : new boolean[]{true, false}) {
+                    android.widget.RadioButton option = new android.widget.RadioButton(activity);
+                    option.setId(selected ? trueId : falseId);
+                    option.setText(Boolean.toString(selected));
+                    option.setTextSize(14);
+                    option.setTextColor(Workspace.COLOR_TEXT);
+                    option.setButtonTintList(tint);
+                    option.setBackgroundColor(Color.TRANSPARENT);
+                    option.setGravity(Gravity.CENTER_VERTICAL);
+                    option.setPadding(dp(4), 0, dp(4), 0);
+                    choices.addView(option, new android.widget.RadioGroup.LayoutParams(-1, dp(48)));
+                }
+                choices.check("true".equals(draft[index]) ? trueId : falseId);
+                choices.setOnCheckedChangeListener((group, checkedId) -> {
+                    if (checkedId == -1) return;
+                    draft[index] = checkedId == trueId ? "true" : "false";
                     validate.run();
                 });
-                cell.addView(toggle, new LinearLayout.LayoutParams(-1, dp(48)));
+                cell.addView(choices, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 boolean multiline = !numeric && !named;
-                EditText value = new EditText(activity);
+                EditText value = numeric && node.kind.hasShapePreview()
+                        ? new GraphicNumberField() : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
                 value.setTextColor(Workspace.COLOR_TEXT);
                 value.setGravity(numeric ? Gravity.CENTER : Gravity.TOP | Gravity.START);
-                value.setPadding(dp(10), dp(6), dp(10), dp(6));
+                int horizontalPadding = value instanceof GraphicNumberField ? 23 : 10;
+                value.setPadding(dp(horizontalPadding), dp(6), dp(horizontalPadding), dp(6));
                 value.setBackground(surface(Workspace.COLOR_FIELD, 8));
                 applyParameterSelectionAppearance(value);
                 value.setRawInputType(numeric
@@ -1078,10 +1085,94 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
+    /** Tap to type; horizontal motion adjusts a detached numeric draft without opening the IME. */
+    private final class GraphicNumberField extends EditText {
+        private final Paint arrows = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int slop = android.view.ViewConfiguration.get(activity).getScaledTouchSlop();
+        private boolean scrubEnabled = true, tracking, dragging;
+        private float downX, downY;
+        private String initial;
+
+        GraphicNumberField() { super(activity); }
+
+        void setScrubEnabled(boolean enabled) {
+            scrubEnabled = enabled;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!scrubEnabled) return;
+            arrows.setColor(Workspace.COLOR_FOLDER);
+            arrows.setStyle(Paint.Style.STROKE);
+            arrows.setStrokeCap(Paint.Cap.ROUND);
+            arrows.setStrokeWidth(dp(1.5f));
+            float y = getHeight() / 2f + getScrollY();
+            float left = getScrollX() + dp(12);
+            float right = getScrollX() + getWidth() - dp(12);
+            float d = dp(3);
+            canvas.drawLine(left + d, y - d, left, y, arrows);
+            canvas.drawLine(left, y, left + d, y + d, arrows);
+            canvas.drawLine(right - d, y - d, right, y, arrows);
+            canvas.drawLine(right, y, right - d, y + d, arrows);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!scrubEnabled && !tracking) return super.onTouchEvent(event);
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    tracking = true;
+                    dragging = false;
+                    initial = getText().toString();
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!tracking) return true;
+                    float dx = event.getRawX() - downX;
+                    float dy = event.getRawY() - downY;
+                    if (!dragging && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+                        dragging = true;
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (dragging) {
+                        long delta = Math.round(dx / getResources().getDisplayMetrics().density);
+                        String adjusted = NodeGraph.scrubNumber(initial, delta);
+                        if (adjusted != null && !adjusted.contentEquals(getText())) setText(adjusted);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    boolean tap = tracking && !dragging
+                            && Math.abs(event.getRawX() - downX) <= slop
+                            && Math.abs(event.getRawY() - downY) <= slop;
+                    tracking = dragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    if (tap) {
+                        performClick();
+                        requestFocus();
+                        setSelection(length());
+                        android.view.inputmethod.InputMethodManager ime =
+                                (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                                        android.content.Context.INPUT_METHOD_SERVICE);
+                        if (ime != null) ime.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    }
+                    return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_CANCEL:
+                    if (tracking && dragging && !initial.contentEquals(getText())) setText(initial);
+                    tracking = dragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
+                default: return true;
+            }
+        }
+    }
+
     /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
     private final class GraphicParameterPreview extends View {
         private final NodeGraph.Node node;
         private final String[] draft;
+        private final String[] reference;
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
         // A stable minimum sample range makes ordinary size edits visibly change the preview.
         private static final double SAMPLE_RANGE = 120.0;
@@ -1090,6 +1181,17 @@ final class NodeEditorView extends FrameLayout {
             super(activity);
             this.node = node;
             this.draft = draft;
+            String[] initial = node.previewGraphics(draft);
+            reference = initial != null ? initial : draft.clone();
+        }
+
+        private float offset(String value, String origin, float room) {
+            if (room <= 0) return 0;
+            try {
+                double difference = (Double.parseDouble(value) - Double.parseDouble(origin)) / SAMPLE_RANGE;
+                if (Double.isNaN(difference)) return 0;
+                return (float) (Math.max(-1, Math.min(1, difference)) * room);
+            } catch (NumberFormatException ignored) { return 0; }
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -1112,7 +1214,9 @@ final class NodeEditorView extends FrameLayout {
                         .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
                 canvas.save();
                 canvas.clipRect(inset, inset, inset + width, inset + height);
-                canvas.translate(inset, inset + Math.max(0, (height - layout.getHeight()) / 2f));
+                float verticalRoom = Math.max(0, (height - layout.getHeight()) / 2f);
+                canvas.translate(inset + offset(values[1], reference[1], width / 4f),
+                        inset + verticalRoom + offset(values[2], reference[2], verticalRoom));
                 layout.draw(canvas);
                 canvas.restore();
                 return;
@@ -1122,7 +1226,9 @@ final class NodeEditorView extends FrameLayout {
                 double radius = Double.parseDouble(values[2]);
                 if (radius > 0) {
                     double fraction = Math.min(1.0, radius / (SAMPLE_RANGE / 2));
-                    canvas.drawCircle(cx, cy, (float) (fraction * Math.min(width, height) / 2), brush);
+                    float r = (float) (fraction * Math.min(width, height) / 2);
+                    canvas.drawCircle(cx + offset(values[0], reference[0], width / 2 - r),
+                            cy + offset(values[1], reference[1], height / 2 - r), r, brush);
                 }
                 return;
             }
@@ -1156,8 +1262,11 @@ final class NodeEditorView extends FrameLayout {
             double scale = Math.min(fit, Math.min(width, height) / SAMPLE_RANGE * magnitude * units);
             float halfX = (float) (dx * scale / 2), halfY = (float) (dy * scale / 2);
             if (node.kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
-                if (halfX > 0 && halfY > 0)
+                if (halfX > 0 && halfY > 0) {
+                    cx += offset(values[0], reference[0], width / 2 - halfX);
+                    cy += offset(values[1], reference[1], height / 2 - halfY);
                     canvas.drawRect(cx - halfX, cy - halfY, cx + halfX, cy + halfY, brush);
+                }
             } else {
                 brush.setStrokeWidth(dp(2));
                 canvas.drawLine(cx - halfX, cy - halfY, cx + halfX, cy + halfY, brush);
@@ -1330,13 +1439,10 @@ final class NodeEditorView extends FrameLayout {
         shell.setBackground(surface(Workspace.COLOR_PANEL, 16));
         shell.setClipToOutline(true);
         shell.setFocusableInTouchMode(true);
-        TextView done = dialogButton(R.string.cl_node_finish_editing, true);
-        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-2, dp(40));
-        doneParams.gravity = Gravity.END;
-        doneParams.setMargins(dp(8), dp(6), dp(8), 0);
-        done.setPadding(dp(16), 0, dp(16), 0);
-        done.setVisibility(View.GONE);
-        shell.addView(done, doneParams);
+        // The shell owns the dialog surface; the inner form has no second border.
+        panel.setBackground(null);
+        panel.setClipToOutline(false);
+        panel.setPadding(dp(12), dp(10), dp(12), dp(10));
 
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.HORIZONTAL);
@@ -1360,7 +1466,6 @@ final class NodeEditorView extends FrameLayout {
             // Remove focus only after the IME hide request; drafts remain untouched.
             shell.requestFocus();
         };
-        done.setOnClickListener(v -> finishEditing.run());
 
         // As in the workspace, use IME insets on current Android and the visible
         // window frame on older versions. Keep the same views and detached draft.
@@ -1396,7 +1501,7 @@ final class NodeEditorView extends FrameLayout {
                 keyboard = closedBottom - visible.bottom > dp(80);
             }
             // Keep the compact view until the keyboard is actually hidden, even
-            // if Finish editing has already moved focus away from the field.
+            // if the keyboard's Done action has moved focus away from the field.
             int active = keyboard ? compactPort[0] : -1;
             if (keyboard) {
                 for (int i = 0; i < fields.length; i++) {
@@ -1411,7 +1516,10 @@ final class NodeEditorView extends FrameLayout {
             boolean compact = active >= 0;
             heading.setVisibility(compact ? View.GONE : View.VISIBLE);
             actions.setVisibility(compact ? View.GONE : View.VISIBLE);
-            done.setVisibility(compact ? View.VISIBLE : View.GONE);
+            for (EditText field : fields) {
+                if (field instanceof GraphicNumberField)
+                    ((GraphicNumberField) field).setScrubEnabled(!compact);
+            }
             for (int i = 0; i < rows.length; i++)
                 rows[i].setVisibility(!compact || i == active ? View.VISIBLE : View.GONE);
             // Keep focus and draft values when switching the visible fields.
