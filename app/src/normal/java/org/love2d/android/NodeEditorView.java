@@ -829,7 +829,7 @@ final class NodeEditorView extends FrameLayout {
         if (count == 0) return;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        TextView heading = addDialogHeading(panel, nodeTitle(node.kind));
+        ParameterHeader heading = new ParameterHeader(nodeTitle(node.kind));
 
         String originalText = node.text();
         String[] original = new String[count];
@@ -840,11 +840,10 @@ final class NodeEditorView extends FrameLayout {
         NodeGraph.ValueType[] types = new NodeGraph.ValueType[count];
         View[] cells = new View[count];
         EditText[] fields = new EditText[count];
-        TextParameterHeader[] textHeaders = new TextParameterHeader[count];
         TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
         error.setVisibility(View.GONE);
-        TextView apply = dialogButton(R.string.cl_node_apply_parameter, true);
-        TextView cancel = dialogButton(android.R.string.cancel, false);
+        FrameLayout apply = heading.confirm;
+        FrameLayout cancel = heading.discard;
         for (int i = 0; i < count; i++) {
             int port = i - (separate ? 1 : 0);
             ports[i] = port;
@@ -883,7 +882,7 @@ final class NodeEditorView extends FrameLayout {
             }
             error.setText(problem);
             error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
-            setParameterApplyEnabled(apply, editable && problem == null);
+            heading.setApplyEnabled(editable && problem == null);
             if (graphic != null) {
                 boolean known = node.previewGraphics(draft) != null;
                 previewStatus.setText(known ? R.string.cl_node_graphic_preview
@@ -911,15 +910,8 @@ final class NodeEditorView extends FrameLayout {
             cell.setPadding(dp(4), dp(4), dp(4), dp(4));
             cells[i] = cell;
             row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
-            if (sources[i] == null && (type == NodeGraph.ValueType.TEXT
-                    || type == NodeGraph.ValueType.ANY)) {
-                TextParameterHeader header = new TextParameterHeader(labels[i]);
-                textHeaders[i] = header;
-                cell.addView(header, new LinearLayout.LayoutParams(-1, -2));
-            } else {
-                TextView label = catalogText(labels[i], 12, Workspace.COLOR_MUTED);
-                cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
-            }
+            TextView label = catalogText(labels[i], 12, Workspace.COLOR_MUTED);
+            cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
 
             if (sources[i] != null) {
                 NodeGraph.Node source = sources[i];
@@ -1002,7 +994,6 @@ final class NodeEditorView extends FrameLayout {
                     ? row : null;
         }
         panel.addView(error);
-        LinearLayout actions = parameterActions(panel, cancel, apply);
         cancel.setOnClickListener(v -> dialog.dismiss());
         apply.setOnClickListener(v -> {
             if (graph != current || !current.nodes().contains(node) || !node.text().equals(originalText)) {
@@ -1029,45 +1020,46 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         validate.run();
-        openAdaptiveParameters(dialog, panel, heading, actions, cells, fields, graphicPreview, textHeaders);
+        openAdaptiveParameters(dialog, panel, heading, cells, fields, graphicPreview);
     }
 
-    /** Field-local actions only appear during compact textual editing. */
-    private final class TextParameterHeader extends LinearLayout {
-        final TextView label;
+    /** One persistent action header for the entire detached parameter draft. */
+    private final class ParameterHeader extends LinearLayout {
         final FrameLayout discard, confirm;
+        private final WorkspaceIconView confirmIcon;
 
-        TextParameterHeader(String name) {
+        ParameterHeader(String name) {
             super(activity);
             setOrientation(LinearLayout.HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
-            label = catalogText(name, 12, Workspace.COLOR_MUTED);
+            setPadding(dp(12), dp(4), dp(8), dp(4));
+            TextView label = catalogText(name, 16, Workspace.COLOR_TEXT);
+            label.setTypeface(Typeface.DEFAULT_BOLD);
+            label.setMaxLines(2);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
 
             discard = iconControl(new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, Workspace.COLOR_TEXT));
-            labelControl(discard, R.string.cl_node_discard_field);
+            labelControl(discard, android.R.string.cancel);
             addView(discard, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
-            confirm = iconControl(new WorkspaceIconView(activity, WorkspaceIconView.CHECK,
-                    Workspace.actionText(Workspace.COLOR_FOLDER)));
-            labelControl(confirm, R.string.cl_node_confirm_field);
-            GradientDrawable background = surface(Workspace.actionBackground(Workspace.COLOR_FOLDER), 8);
-            background.setStroke(0, Color.TRANSPARENT);
-            confirm.setBackground(background);
+            confirmIcon = new WorkspaceIconView(activity, WorkspaceIconView.CHECK,
+                    Workspace.actionText(Workspace.COLOR_FOLDER));
+            confirm = iconControl(confirmIcon);
+            labelControl(confirm, R.string.cl_node_apply_parameter);
             LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(dp(44), dp(44));
             confirmParams.leftMargin = dp(4);
             addView(confirm, confirmParams);
-            setCompact(false);
+            setApplyEnabled(false);
         }
 
-        void setCompact(boolean compact) {
-            discard.setVisibility(compact ? View.VISIBLE : View.GONE);
-            confirm.setVisibility(compact ? View.VISIBLE : View.GONE);
-            label.setTextSize(compact ? 14 : 12);
-            label.setTypeface(compact ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            label.setTextColor(compact ? Workspace.COLOR_TEXT : Workspace.COLOR_MUTED);
-            label.setMaxLines(compact ? 2 : Integer.MAX_VALUE);
-            label.setEllipsize(compact ? android.text.TextUtils.TruncateAt.END : null);
+        void setApplyEnabled(boolean enabled) {
+            confirm.setEnabled(enabled);
+            confirmIcon.setAppearanceColor(enabled ? Workspace.actionText(Workspace.COLOR_FOLDER) : Workspace.COLOR_MUTED);
+            GradientDrawable background = surface(enabled
+                    ? Workspace.actionBackground(Workspace.COLOR_FOLDER) : Workspace.COLOR_FIELD, 8);
+            if (enabled) background.setStroke(0, Color.TRANSPARENT);
+            confirm.setBackground(background);
         }
     }
 
@@ -1351,7 +1343,7 @@ final class NodeEditorView extends FrameLayout {
     private void showColorParameters(NodeGraph current, NodeGraph.Node node) {
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        View heading = addDialogHeading(panel, nodeTitle(node.kind));
+        ParameterHeader heading = new ParameterHeader(nodeTitle(node.kind));
         String[] original = new String[4];
         NodeGraph.Node[] sources = new NodeGraph.Node[4];
         for (int i = 0; i < 4; i++) {
@@ -1379,8 +1371,8 @@ final class NodeEditorView extends FrameLayout {
         TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
         error.setPadding(0, dp(4), 0, dp(4));
         error.setVisibility(View.GONE);
-        TextView apply = dialogButton(R.string.cl_node_apply_parameter, true);
-        TextView cancel = dialogButton(android.R.string.cancel, false);
+        FrameLayout apply = heading.confirm;
+        FrameLayout cancel = heading.discard;
         Runnable updatePreview = () -> {
             boolean valid = true;
             boolean editable = false;
@@ -1394,7 +1386,7 @@ final class NodeEditorView extends FrameLayout {
                     : R.string.cl_node_color_preview);
             error.setText(R.string.cl_node_color_range);
             error.setVisibility(valid ? View.GONE : View.VISIBLE);
-            setParameterApplyEnabled(apply, editable && valid);
+            heading.setApplyEnabled(editable && valid);
             swatch.invalidate();
         };
 
@@ -1470,7 +1462,6 @@ final class NodeEditorView extends FrameLayout {
             panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         panel.addView(error);
-        LinearLayout actions = parameterActions(panel, cancel, apply);
         cancel.setOnClickListener(v -> dialog.dismiss());
         apply.setOnClickListener(v -> {
             if (graph != current || !current.nodes().contains(node)) {
@@ -1492,31 +1483,22 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         updatePreview.run();
-        openAdaptiveParameters(dialog, panel, heading, actions, rows, fields, null, null);
+        openAdaptiveParameters(dialog, panel, heading, rows, fields, null);
     }
 
-    private LinearLayout parameterActions(LinearLayout panel, TextView cancel, TextView apply) {
-        LinearLayout actions = new LinearLayout(activity);
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(44), 1f);
-        left.rightMargin = dp(8);
-        actions.addView(cancel, left);
-        actions.addView(apply, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        panel.addView(actions);
-        return actions;
-    }
-
-    private void openAdaptiveParameters(Dialog dialog, LinearLayout panel, View heading,
-                                        View actions, View[] rows, EditText[] fields, View graphicPreview,
-                                        TextParameterHeader[] textHeaders) {
+    private void openAdaptiveParameters(Dialog dialog, LinearLayout panel, ParameterHeader heading,
+                                        View[] rows, EditText[] fields, View graphicPreview) {
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackground(surface(Workspace.COLOR_PANEL, 16));
         shell.setClipToOutline(true);
         shell.setFocusableInTouchMode(true);
+        // Keep actions outside the scrolling form, even with the keyboard visible.
+        shell.addView(heading, new LinearLayout.LayoutParams(-1, -2));
         // The shell owns the dialog surface; the inner form has no second border.
         panel.setBackground(null);
         panel.setClipToOutline(false);
-        panel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        panel.setPadding(dp(12), dp(2), dp(12), dp(10));
 
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.HORIZONTAL);
@@ -1563,8 +1545,6 @@ final class NodeEditorView extends FrameLayout {
         if (window == null) return;
         View decor = window.getDecorView();
         final int[] compactPort = {-1};
-        // Capture the field's draft before the IME opens, not the original saved node.
-        final String[] beforeEdit = new String[fields.length];
         sync[0] = () -> {
             if (!dialog.isShowing()) return;
             android.view.WindowInsets insets = decor.getRootWindowInsets();
@@ -1587,23 +1567,8 @@ final class NodeEditorView extends FrameLayout {
                 }
             }
             if (compactPort[0] == active) return;
-            int previous = compactPort[0];
             compactPort[0] = active;
             boolean compact = active >= 0;
-            if (textHeaders != null) {
-                if (previous >= 0 && textHeaders[previous] != null) {
-                    beforeEdit[previous] = null;
-                    // Back keeps the current field draft; the next focus starts a fresh edit.
-                    if (!keyboard && fields[previous].hasFocus()) shell.requestFocus();
-                }
-                if (compact && textHeaders[active] != null && beforeEdit[active] == null)
-                    beforeEdit[active] = fields[active].getText().toString();
-                for (int i = 0; i < textHeaders.length; i++) {
-                    if (textHeaders[i] != null) textHeaders[i].setCompact(i == active);
-                }
-            }
-            heading.setVisibility(compact ? View.GONE : View.VISIBLE);
-            actions.setVisibility(compact ? View.GONE : View.VISIBLE);
             for (EditText field : fields) {
                 if (field instanceof GraphicNumberField)
                     ((GraphicNumberField) field).setScrubEnabled(!compact);
@@ -1620,26 +1585,10 @@ final class NodeEditorView extends FrameLayout {
             v.post(() -> { if (sync[0] != null) sync[0].run(); });
             return insets;
         });
-        for (int i = 0; i < fields.length; i++) {
-            final int index = i;
-            EditText field = fields[i];
+        for (EditText field : fields) {
             if (field == null) continue;
-            TextParameterHeader header = textHeaders == null ? null : textHeaders[i];
-            if (header != null) {
-                header.discard.setOnClickListener(v -> {
-                    if (compactPort[0] != index) return;
-                    if (beforeEdit[index] != null) field.setText(beforeEdit[index]);
-                    finishEditing.run();
-                });
-                header.confirm.setOnClickListener(v -> {
-                    if (compactPort[0] == index) finishEditing.run();
-                });
-            }
-            field.setOnFocusChangeListener((v, focused) -> {
-                if (focused && header != null && compactPort[0] != index)
-                    beforeEdit[index] = field.getText().toString();
-                v.post(() -> { if (sync[0] != null) sync[0].run(); });
-            });
+            field.setOnFocusChangeListener((v, focused) ->
+                    v.post(() -> { if (sync[0] != null) sync[0].run(); }));
             field.setOnEditorActionListener((v, actionId, event) -> {
                 if (actionId != EditorInfo.IME_ACTION_DONE) return false;
                 finishEditing.run();

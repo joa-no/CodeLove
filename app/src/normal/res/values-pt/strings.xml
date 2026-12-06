@@ -346,8 +346,6 @@
     <string name="cl_node_preview">Prévia Lua</string>
     <string name="cl_node_text">Texto</string>
     <string name="cl_node_apply_parameter">Aplicar</string>
-    <string name="cl_node_discard_field">Descartar edição do campo</string>
-    <string name="cl_node_confirm_field">Confirmar edição do campo</string>
     <string name="cl_node_graphic_preview">Prévia · escala automática</string>
     <string name="cl_node_graphic_unavailable">Prévia indisponível</string>
     <string name="cl_node_invalid_parameter">Parâmetro de texto inválido.</string>

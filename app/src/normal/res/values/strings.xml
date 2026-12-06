@@ -346,8 +346,6 @@
     <string name="cl_node_preview">Lua preview</string>
     <string name="cl_node_text">Text</string>
     <string name="cl_node_apply_parameter">Apply</string>
-    <string name="cl_node_discard_field">Discard field edit</string>
-    <string name="cl_node_confirm_field">Confirm field edit</string>
     <string name="cl_node_graphic_preview">Sample · auto fit</string>
     <string name="cl_node_graphic_unavailable">Preview unavailable</string>
     <string name="cl_node_invalid_parameter">Invalid text parameter.</string>
