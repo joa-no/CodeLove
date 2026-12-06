@@ -347,6 +347,8 @@
     <string name="cl_node_text">Texto</string>
     <string name="cl_node_apply_parameter">Aplicar</string>
     <string name="cl_node_graphic_preview">Prévia · escala automática</string>
+    <string name="cl_node_math_result">Resultado</string>
+    <string name="cl_node_math_unavailable">Resultado indisponível</string>
     <string name="cl_node_graphic_unavailable">Prévia indisponível</string>
     <string name="cl_node_invalid_parameter">Parâmetro de texto inválido.</string>
     <string name="cl_node_preview_notice">Apenas prévia. O arquivo Lua original não foi alterado.</string>

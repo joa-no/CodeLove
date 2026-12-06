@@ -347,6 +347,8 @@
     <string name="cl_node_text">Text</string>
     <string name="cl_node_apply_parameter">Apply</string>
     <string name="cl_node_graphic_preview">Sample · auto fit</string>
+    <string name="cl_node_math_result">Result</string>
+    <string name="cl_node_math_unavailable">Result unavailable</string>
     <string name="cl_node_graphic_unavailable">Preview unavailable</string>
     <string name="cl_node_invalid_parameter">Invalid text parameter.</string>
     <string name="cl_node_preview_notice">Preview only. The original Lua file is unchanged.</string>

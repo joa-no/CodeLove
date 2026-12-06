@@ -78,8 +78,44 @@ public final class NodeGraphCheck {
                 "Literal boolean text sample");
     }
 
+    private static void checkMathPreviews() {
+        NodeGraph graph = new NodeGraph();
+        NodeGraph.Kind[] kinds = {NodeGraph.Kind.ADD, NodeGraph.Kind.SUBTRACT,
+                NodeGraph.Kind.MULTIPLY, NodeGraph.Kind.DIVIDE, NodeGraph.Kind.MODULO,
+                NodeGraph.Kind.POWER};
+        String[] expected = {"13", "7", "30", "3.3333333333333335", "1", "1000"};
+        for (int i = 0; i < kinds.length; i++) {
+            NodeGraph.Node node = graph.add(kinds[i], 0, 0);
+            graph.markSaved();
+            require(expected[i].equals(node.previewMath(new String[]{"10", "3"})),
+                    "Arithmetic preview " + kinds[i]);
+            require(node.inputText(0).equals("0") && !graph.isDirty(), "Preview is read-only");
+            require(node.previewMath(new String[]{"bad", "3"}) == null, "Invalid arithmetic draft");
+        }
+        NodeGraph.Node mod = graph.add(NodeGraph.Kind.MODULO, 0, 0);
+        require("2".equals(mod.previewMath(new String[]{"-10", "3"})), "Lua negative dividend");
+        require("-2".equals(mod.previewMath(new String[]{"10", "-3"})), "Lua negative divisor");
+        require(mod.previewMath(new String[]{"10", "0"}) == null, "Modulo by zero");
+        NodeGraph.Node div = graph.add(NodeGraph.Kind.DIVIDE, 0, 0);
+        require(div.previewMath(new String[]{"10", "-0"}) == null, "Division by zero");
+        NodeGraph.Node pow = graph.add(NodeGraph.Kind.POWER, 0, 0);
+        require(pow.previewMath(new String[]{"-2", "0.5"}) == null, "Non-real power");
+        require(pow.previewMath(new String[]{"1e308", "2"}) == null, "Overflowing power");
+        NodeGraph.Node add = graph.add(NodeGraph.Kind.ADD, 0, 0);
+        NodeGraph.Node literal = graph.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(graph.setText(literal, "42") && graph.connectData(literal, add, 0), "Numeric literal connection");
+        graph.markSaved();
+        require("47".equals(add.previewMath(new String[]{"0", "5"})) && !graph.isDirty(),
+                "Connected literal overrides fallback without editing");
+        NodeGraph.Node dynamic = graph.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        require(graph.connectData(dynamic, add, 1) && add.previewMath(new String[]{"0", "5"}) == null,
+                "Dynamic input has no static preview");
+        require(literal.previewMath(new String[]{"1", "2"}) == null, "Non-arithmetic node");
+    }
+
     public static void main(String[] args) {
         checkGraphicPreviews();
+        checkMathPreviews();
         require("83".equals(NodeGraph.scrubNumber("80", 3)), "Scrub increases");
         require("-2.5".equals(NodeGraph.scrubNumber("0.5", -3)), "Scrub preserves fractions and sign");
         require("-0.3".equals(NodeGraph.scrubNumber("0.7", -1)), "Scrub avoids binary rounding artifacts");

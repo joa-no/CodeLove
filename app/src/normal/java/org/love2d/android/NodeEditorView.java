@@ -865,6 +865,20 @@ final class NodeEditorView extends FrameLayout {
             graphicPreview.addView(previewStatus, new LinearLayout.LayoutParams(-1, -2));
             graphicPreview.addView(graphic, new LinearLayout.LayoutParams(-1, dp(76)));
         }
+        LinearLayout resultPanel = node.kind.hasMathPreview() ? new LinearLayout(activity) : null;
+        TextView resultValue = resultPanel == null ? null : catalogText("", 16, Workspace.COLOR_FOLDER);
+        if (resultPanel != null) {
+            resultPanel.setGravity(Gravity.CENTER_VERTICAL);
+            resultPanel.setPadding(dp(10), dp(8), dp(10), dp(8));
+            resultPanel.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            TextView resultLabel = catalogText(activity.getString(R.string.cl_node_math_result), 12,
+                    Workspace.COLOR_MUTED);
+            resultPanel.addView(resultLabel, new LinearLayout.LayoutParams(-2, -2));
+            resultValue.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            resultValue.setTypeface(Typeface.DEFAULT_BOLD);
+            resultValue.setPadding(dp(8), 0, 0, 0);
+            resultPanel.addView(resultValue, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
         Runnable validate = () -> {
             String problem = null;
             boolean editable = false;
@@ -883,6 +897,14 @@ final class NodeEditorView extends FrameLayout {
             error.setText(problem);
             error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
             heading.setApplyEnabled(editable && problem == null);
+            if (resultValue != null) {
+                String result = node.previewMath(draft);
+                resultValue.setText(result == null
+                        ? activity.getString(R.string.cl_node_math_unavailable) : result);
+                resultValue.setTextColor(result == null ? Workspace.COLOR_MUTED : Workspace.COLOR_FOLDER);
+                resultValue.setContentDescription(activity.getString(R.string.cl_node_math_result)
+                        + ": " + resultValue.getText());
+            }
             if (graphic != null) {
                 boolean known = node.previewGraphics(draft) != null;
                 previewStatus.setText(known ? R.string.cl_node_graphic_preview
@@ -951,14 +973,13 @@ final class NodeEditorView extends FrameLayout {
                 cell.addView(choices, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 boolean multiline = !numeric && !named;
-                EditText value = numeric && node.kind.hasShapePreview()
-                        ? new GraphicNumberField() : new EditText(activity);
+                EditText value = numeric ? new ScrubNumberField() : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
                 value.setTextColor(Workspace.COLOR_TEXT);
                 value.setGravity(numeric ? Gravity.CENTER : Gravity.TOP | Gravity.START);
-                int horizontalPadding = value instanceof GraphicNumberField ? 23 : 10;
+                int horizontalPadding = value instanceof ScrubNumberField ? 23 : 10;
                 value.setPadding(dp(horizontalPadding), dp(6), dp(horizontalPadding), dp(6));
                 value.setBackground(surface(Workspace.COLOR_FIELD, 8));
                 applyParameterSelectionAppearance(value);
@@ -992,6 +1013,11 @@ final class NodeEditorView extends FrameLayout {
             // Pair only consecutive numeric parameters; names and text take a full row.
             row = numeric && !pair && i + 1 < count && types[i + 1] == NodeGraph.ValueType.NUMBER
                     ? row : null;
+        }
+        if (resultPanel != null) {
+            LinearLayout.LayoutParams resultParams = new LinearLayout.LayoutParams(-1, -2);
+            resultParams.setMargins(dp(4), dp(6), dp(4), dp(4));
+            panel.addView(resultPanel, resultParams);
         }
         panel.addView(error);
         cancel.setOnClickListener(v -> dialog.dismiss());
@@ -1151,14 +1177,14 @@ final class NodeEditorView extends FrameLayout {
     }
 
     /** Tap to type; horizontal motion adjusts a detached numeric draft without opening the IME. */
-    private final class GraphicNumberField extends EditText {
+    private final class ScrubNumberField extends EditText {
         private final Paint arrows = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int slop = android.view.ViewConfiguration.get(activity).getScaledTouchSlop();
         private boolean scrubEnabled = true, tracking, dragging;
         private float downX, downY;
         private String initial;
 
-        GraphicNumberField() { super(activity); }
+        ScrubNumberField() { super(activity); }
 
         void setScrubEnabled(boolean enabled) {
             scrubEnabled = enabled;
@@ -1570,8 +1596,8 @@ final class NodeEditorView extends FrameLayout {
             compactPort[0] = active;
             boolean compact = active >= 0;
             for (EditText field : fields) {
-                if (field instanceof GraphicNumberField)
-                    ((GraphicNumberField) field).setScrubEnabled(!compact);
+                if (field instanceof ScrubNumberField)
+                    ((ScrubNumberField) field).setScrubEnabled(!compact);
             }
             for (int i = 0; i < rows.length; i++)
                 rows[i].setVisibility(!compact || i == active ? View.VISIBLE : View.GONE);

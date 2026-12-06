@@ -128,6 +128,9 @@ final class NodeGraph {
         boolean isVariable() { return category == Category.VARIABLES; }
         boolean isExternal() { return category == Category.EXTERNAL; }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
+        boolean hasMathPreview() { return operator != null && inputCount() == 2
+                && inputAt(0).type == ValueType.NUMBER && inputAt(1).type == ValueType.NUMBER
+                && dataOutputType == ValueType.NUMBER; }
         boolean hasShapePreview() {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
                     || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
@@ -169,6 +172,43 @@ final class NodeGraph {
             }
             return (rgba >>> 8) | (rgba << 24);
         }
+        /** Isolated arithmetic preview; never evaluate variables, other nodes or Lua. */
+        String previewMath(String[] draft) {
+            if (!kind.hasMathPreview() || draft == null || draft.length != 2) return null;
+            double[] values = new double[2];
+            for (int i = 0; i < values.length; i++) {
+                Node source = sources[i];
+                if (source != null && source.kind != Kind.NUMBER) return null;
+                String literal = validatedParameter(kind, i, source == null ? draft[i] : source.text);
+                if (literal == null) return null;
+                values[i] = Double.parseDouble(literal);
+            }
+            double a = values[0], b = values[1], result;
+            switch (kind.operator) {
+                case "+": result = a + b; break;
+                case "-": result = a - b; break;
+                case "*": result = a * b; break;
+                case "/":
+                    if (b == 0) return null;
+                    result = a / b;
+                    break;
+                case "%":
+                    if (b == 0) return null;
+                    // Lua modulo follows the divisor's sign, unlike Java remainder.
+                    result = a % b;
+                    if (result != 0 && (result < 0) != (b < 0)) result += b;
+                    break;
+                case "^": result = Math.pow(a, b); break;
+                default: return null;
+            }
+            if (Double.isNaN(result) || Double.isInfinite(result)) return null;
+            if (result == 0) return "0";
+            java.math.BigDecimal display = java.math.BigDecimal.valueOf(result).stripTrailingZeros();
+            double magnitude = Math.abs(result);
+            return magnitude >= 0.000001 && magnitude < 1e12
+                    ? display.toPlainString() : display.toString();
+        }
+
         /** Isolated graphic preview: resolve only literal sources, never evaluate a graph or Lua. */
         String[] previewGraphics(String[] draft) {
             if (!kind.hasShapePreview() || draft == null || draft.length != kind.inputCount()) return null;
