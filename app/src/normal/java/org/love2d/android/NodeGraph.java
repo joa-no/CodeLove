@@ -344,7 +344,8 @@ final class NodeGraph {
         double initial = Double.parseDouble(normalized);
         double adjusted = initial + delta;
         if (Double.isNaN(adjusted) || Double.isInfinite(adjusted) || adjusted == initial) return original;
-        return java.math.BigDecimal.valueOf(adjusted).stripTrailingZeros().toPlainString();
+        return java.math.BigDecimal.valueOf(initial).add(java.math.BigDecimal.valueOf(delta))
+                .stripTrailingZeros().toPlainString();
     }
 
     boolean setText(Node node, String value) {
