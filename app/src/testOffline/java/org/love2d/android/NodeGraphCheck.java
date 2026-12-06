@@ -313,7 +313,7 @@ public final class NodeGraphCheck {
         require(!nested.connectData(add, check, 0) && !nested.isDirty(), "Condition requires boolean");
     }
 
-    private static void checkOperatorToolsAndDuplication() {
+    private static void checkIndependentNodesAndDuplication() {
         NodeGraph g = new NodeGraph();
         NodeGraph.Node add = g.add(NodeGraph.Kind.ADD, 10, 20);
         NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 0, 0);
@@ -324,28 +324,16 @@ public final class NodeGraphCheck {
                 && copy.inputText(0).equals("25") && copy.inputText(1).equals("10"),
                 "Duplicate copies fallbacks, not links");
         require(g.setInputText(copy, 1, "12") && add.inputText(1).equals("10"), "Independent copies");
-        require(g.changeOperation(add, NodeGraph.Kind.MULTIPLY)
-                && add.dataSource(0) == number && add.inputText(1).equals("10"), "Switch math operation");
+        NodeGraph.Node multiply = g.add(NodeGraph.Kind.MULTIPLY, 320, 30);
+        require(multiply != null && multiply.kind == NodeGraph.Kind.MULTIPLY
+                && add.kind == NodeGraph.Kind.ADD && add.dataSource(0) == number
+                && add.inputText(1).equals("10"), "Separate arithmetic nodes");
         NodeGraph.Node event = g.add(NodeGraph.Kind.LOAD, 0, 0);
         require(g.duplicate(event, 200, 0) == null, "Unique event not duplicated");
-        NodeGraph.Node logic = g.add(NodeGraph.Kind.AND, 0, 0);
-        NodeGraph.Node flag = g.add(NodeGraph.Kind.BOOLEAN, 0, 0);
-        require(g.connectData(flag, logic, 1), "Connected second operand");
-        g.markSaved();
-        require(!g.changeOperation(logic, NodeGraph.Kind.NOT) && !g.isDirty(), "Never drop linked operand");
-        require(g.changeOperation(logic, NodeGraph.Kind.OR), "Same logical arity");
-        NodeGraph.Node branch = g.add(NodeGraph.Kind.IF_ELSE, 0, 0);
-        NodeGraph.Node output = g.add(NodeGraph.Kind.PRINT, 0, 0);
-        require(g.connect(branch, output, 2) && !g.changeOperation(branch, NodeGraph.Kind.IF),
-                "Never drop false branch");
-        g.disconnect(branch, 2);
-        require(g.changeOperation(branch, NodeGraph.Kind.IF) && g.changeOperation(branch, NodeGraph.Kind.IF_ELSE),
-                "Toggle optional else branch");
-        require(!g.changeOperation(add, NodeGraph.Kind.AND), "Reject unrelated operation");
-        NodeGraph.Node eq = g.add(NodeGraph.Kind.EQUAL, 0, 0);
-        NodeGraph.Node text = g.add(NodeGraph.Kind.TEXT, 0, 0);
-        require(g.connectData(text, eq, 0) && !g.changeOperation(eq, NodeGraph.Kind.LESS),
-                "Reject incompatible comparison input");
+        NodeGraph.Node condition = g.add(NodeGraph.Kind.IF, 0, 0);
+        NodeGraph.Node alternative = g.add(NodeGraph.Kind.IF_ELSE, 0, 0);
+        require(condition != null && alternative != null && condition.kind == NodeGraph.Kind.IF
+                && alternative.kind == NodeGraph.Kind.IF_ELSE, "Separate condition nodes");
     }
 
     private static void checkOrganization() {
@@ -376,7 +364,7 @@ public final class NodeGraphCheck {
 
     public static void main(String[] args) {
         checkOrganization();
-        checkOperatorToolsAndDuplication();
+        checkIndependentNodesAndDuplication();
         checkStructuredFlow();
         checkBooleanOperators();
         checkConnectionSelection();

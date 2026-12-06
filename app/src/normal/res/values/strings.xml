@@ -510,11 +510,6 @@
     <string name="cl_node_project_discard_continue">Discard and continue</string>
     <string name="cl_node_duplicate">Duplicate node</string>
     <string name="cl_node_context_help">Node help</string>
-    <string name="cl_node_tool_calculate">Calculate</string>
-    <string name="cl_node_tool_compare">Compare</string>
-    <string name="cl_node_tool_logic">Logic</string>
-    <string name="cl_node_tool_condition">Condition</string>
-    <string name="cl_node_operation_connected">Disconnect incompatible or removed ports before changing this operation.</string>
     <string name="cl_node_help_events">Starts actions when this LÖVE event occurs. For example, touchpressed runs on a new touch.</string>
     <string name="cl_node_help_values">Supplies a fixed number, text or boolean to another node.</string>
     <string name="cl_node_help_variables">Read or write a named value, for example the score.</string>

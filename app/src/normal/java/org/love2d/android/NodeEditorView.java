@@ -487,16 +487,6 @@ final class NodeEditorView extends FrameLayout {
                 : categoryColor(category != NodeGraph.Category.EVENTS);
     }
 
-    private String toolTitle(NodeGraph.Kind kind) {
-        switch (kind.toolKind()) {
-            case ADD: return activity.getString(R.string.cl_node_tool_calculate);
-            case LESS: return activity.getString(R.string.cl_node_tool_compare);
-            case AND: return activity.getString(R.string.cl_node_tool_logic);
-            case IF: return activity.getString(R.string.cl_node_tool_condition);
-            default: return nodeTitle(kind);
-        }
-    }
-
     private String nodeTitle(NodeGraph.Kind kind) {
         switch (kind) {
             case TEXT: return activity.getString(R.string.cl_node_value_text);
@@ -623,9 +613,7 @@ final class NodeEditorView extends FrameLayout {
                 for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
                     if (kind.category == group && (kind.title.toLowerCase(Locale.ROOT).contains(query)
                             || nodeTitle(kind).toLowerCase(Locale.ROOT).contains(query)
-                            || toolTitle(kind).toLowerCase(Locale.ROOT).contains(query)
-                            || category.toLowerCase(Locale.ROOT).contains(query))
-                            && !matches.contains(kind.toolKind())) matches.add(kind.toolKind());
+                            || category.toLowerCase(Locale.ROOT).contains(query))) matches.add(kind);
                 }
                 if (matches.isEmpty()) continue;
                 any = true;
@@ -680,17 +668,12 @@ final class NodeEditorView extends FrameLayout {
                     LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
                     iconParams.rightMargin = dp(9);
                     row.addView(icon, iconParams);
-                    TextView name = catalogText(toolTitle(kind), 13, Workspace.COLOR_TEXT);
+                    TextView name = catalogText(nodeTitle(kind), 13, Workspace.COLOR_TEXT);
                     row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                     row.setFocusable(true);
                     row.setOnClickListener(view -> {
                         dialog.dismiss();
-                        // Dismiss clears catalogDialog before opening a new chooser.
-                        post(() -> {
-                            if (graph != current || !landscapeAvailable || !isShown()) return;
-                            if (kind.isOperatorTool()) showOperationChooser(current, null, kind);
-                            else addNode(kind);
-                        });
+                        if (graph == current && landscapeAvailable && isShown()) addNode(kind);
                     });
                     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(40));
                     p.bottomMargin = dp(4);
@@ -890,60 +873,6 @@ final class NodeEditorView extends FrameLayout {
         openNodeDialog(dialog, panel, 460, WindowManager.LayoutParams.WRAP_CONTENT, null);
     }
 
-    private void showOperationChooser(NodeGraph current, NodeGraph.Node node, NodeGraph.Kind tool) {
-        if (!canOpenNodeDialog() || graph != current) return;
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        LinearLayout panel = dialogPanel();
-        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, toolTitle(tool),
-                android.R.string.cancel, -1, 0, false);
-        heading.close.setOnClickListener(v -> dialog.dismiss());
-        panel.addView(heading);
-        if (node != null) {
-            TextView edit = control();
-            edit.setText(R.string.cl_node_parameters);
-            edit.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            panel.addView(edit, new LinearLayout.LayoutParams(-1, dp(44)));
-            edit.setOnClickListener(v -> {
-                dialog.dismiss();
-                post(() -> { if (graph == current && selected == node && canOpenNodeDialog())
-                    showGenericParameters(current, node); });
-            });
-        }
-        ScrollView scroll = new ScrollView(activity);
-        LinearLayout list = new LinearLayout(activity);
-        list.setOrientation(LinearLayout.VERTICAL);
-        for (NodeGraph.Kind option : NodeGraph.Kind.values()) {
-            if (option.toolKind() != tool || !option.isOperatorTool()) continue;
-            TextView choice = control();
-            choice.setText(nodeTitle(option) + (option.operator == null ? "" : "  (" + option.operator + ")"));
-            boolean active = node != null && node.kind == option;
-            choice.setTextColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
-            choice.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(42));
-            params.topMargin = dp(4);
-            list.addView(choice, params);
-            choice.setOnClickListener(v -> {
-                if (graph != current || (node != null && selected != node)) { dialog.dismiss(); return; }
-                if (node != null && !current.changeOperation(node, option)) {
-                    CodeLoveNotice.show(activity, R.string.cl_node_operation_connected);
-                    return;
-                }
-                dialog.dismiss();
-                if (node == null) {
-                    int previousCount = current.nodes().size();
-                    addNode(option);
-                    if (current.nodes().size() == previousCount) return;
-                } else { pending = null; refreshContent(); }
-                NodeGraph.Node chosen = selected;
-                post(() -> { if (graph == current && selected == chosen && chosen != null
-                        && canOpenNodeDialog()) showGenericParameters(current, chosen); });
-            });
-        }
-        scroll.addView(list);
-        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        openNodeDialog(dialog, panel, 380, 320, null);
-    }
-
     private void showNodeHelp(NodeGraph.Node node) {
         NodeGraph.Kind kind = node.kind;
         int detail;
@@ -996,8 +925,7 @@ final class NodeEditorView extends FrameLayout {
         if (selected == null) return;
         NodeGraph current = graph;
         NodeGraph.Node node = selected;
-        if (node.kind.isOperatorTool()) showOperationChooser(current, node, node.kind.toolKind());
-        else if (node.kind.isColor()) showColorParameters(current, node);
+        if (node.kind.isColor()) showColorParameters(current, node);
         else showGenericParameters(current, node);
     }
 
@@ -2105,6 +2033,8 @@ final class NodeEditorView extends FrameLayout {
         text.setHintTextColor(Workspace.COLOR_MUTED);
         text.setHint(group ? R.string.cl_node_group_name : R.string.cl_node_comment_text);
         text.setSingleLine(group);
+        text.setImeOptions((group ? EditorInfo.IME_ACTION_DONE : EditorInfo.IME_ACTION_NONE)
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         text.setGravity(Gravity.TOP | Gravity.START);
         text.setPadding(dp(8), dp(8), dp(8), dp(8));
         text.setBackground(surface(Workspace.COLOR_FIELD, 8));
@@ -2124,6 +2054,8 @@ final class NodeEditorView extends FrameLayout {
             sizes[i] = field;
             field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
             field.setSingleLine(true);
+            field.setImeOptions(EditorInfo.IME_ACTION_DONE
+                    | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
             field.setTextSize(14);
             field.setTextColor(Workspace.COLOR_TEXT);
             field.setGravity(Gravity.CENTER);

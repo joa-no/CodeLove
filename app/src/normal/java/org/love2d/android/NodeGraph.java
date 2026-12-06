@@ -165,27 +165,13 @@ final class NodeGraph {
         boolean hasExecutionOutput() { return isEvent() || input; }
         boolean isFlow() { return category == Category.FLOW; }
 
-        // Grouped editor tools retain the concrete kind on disk and in generated Lua.
-        Kind toolKind() {
-            switch (category) {
-                case MATH: return ADD;
-                case COMPARISON: return LESS;
-                case LOGIC: return AND;
-                case FLOW: return this == IF_ELSE ? IF : this;
-                default: return this;
-            }
-        }
-        boolean isOperatorTool() {
-            return category == Category.MATH || category == Category.COMPARISON
-                    || category == Category.LOGIC || this == IF || this == IF_ELSE;
-        }
         int executionOutputCount() {
             return this == IF_ELSE ? 3 : isFlow() ? 2 : hasExecutionOutput() ? 1 : 0;
         }
     }
     static final int MAX_NODES = 200;
     static final class Node {
-        Kind kind;
+        final Kind kind;
         float x, y;
         Node next;
         private Node branch, otherwise;
@@ -200,8 +186,8 @@ final class NodeGraph {
             else otherwise = target;
         }
 
-        private Node[] sources;
-        private String[] fallbacks;
+        private final Node[] sources;
+        private final String[] fallbacks;
         private String text;
         Node dataSource() { return sources.length == 0 ? null : sources[0]; }
         Node dataSource(int port) { return sources[port]; }
@@ -570,35 +556,8 @@ final class NodeGraph {
         Node copy = add(original.kind, x, y);
         if (copy == null) return null;
         copy.text = original.text;
-        copy.fallbacks = original.fallbacks.clone();
+        System.arraycopy(original.fallbacks, 0, copy.fallbacks, 0, original.fallbacks.length);
         return copy;
-    }
-
-    /** Switch a grouped operation atomically, preserving compatible ports and literals.
-     * A connected port or existing branch may never silently disappear. */
-    boolean changeOperation(Node node, Kind kind) {
-        if (!nodes.contains(node) || kind == null || !node.kind.isOperatorTool()
-                || node.kind.toolKind() != kind.toolKind()) return false;
-        if (node.kind == kind) return true;
-        for (int i = 0; i < node.sources.length; i++) {
-            Node source = node.sources[i];
-            if (source != null && (i >= kind.inputCount()
-                    || !kind.inputAt(i).type.accepts(source.kind.dataOutputType))) return false;
-        }
-        for (int i = kind.executionOutputCount(); i < node.kind.executionOutputCount(); i++)
-            if (node.executionTarget(i) != null) return false;
-        Node[] sources = new Node[kind.inputCount()];
-        String[] fallbacks = new String[kind.inputCount()];
-        for (int i = 0; i < fallbacks.length; i++) {
-            if (i < node.sources.length) sources[i] = node.sources[i];
-            String previous = i < node.fallbacks.length ? validatedParameter(kind, i, node.fallbacks[i]) : null;
-            fallbacks[i] = previous == null ? kind.inputAt(i).fallback : previous;
-        }
-        node.kind = kind;
-        node.sources = sources;
-        node.fallbacks = fallbacks;
-        dirty = true;
-        return true;
     }
 
     boolean connect(Node from, Node to) { return connect(from, to, 0); }

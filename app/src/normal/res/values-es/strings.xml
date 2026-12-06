@@ -510,11 +510,6 @@
     <string name="cl_node_project_discard_continue">Descartar y continuar</string>
     <string name="cl_node_duplicate">Duplicar nodo</string>
     <string name="cl_node_context_help">Ayuda del nodo</string>
-    <string name="cl_node_tool_calculate">Calcular</string>
-    <string name="cl_node_tool_compare">Comparar</string>
-    <string name="cl_node_tool_logic">Lógica</string>
-    <string name="cl_node_tool_condition">Condición</string>
-    <string name="cl_node_operation_connected">Desconecta los puertos incompatibles o que se eliminarían antes de cambiar la operación.</string>
     <string name="cl_node_help_events">Inicia acciones cuando ocurre este evento de LÖVE, por ejemplo touchpressed al tocar la pantalla.</string>
     <string name="cl_node_help_values">Proporciona un número, texto o booleano fijo a otro nodo.</string>
     <string name="cl_node_help_variables">Lee o define un valor con nombre, como la puntuación.</string>
