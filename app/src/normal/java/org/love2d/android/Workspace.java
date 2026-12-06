@@ -2909,8 +2909,13 @@ public final class Workspace {
         ui.showScrollableMenu(null, activity.getString(R.string.cl_move_to), labels, actions);
     }
 
+    private boolean isMoveMetadataPath(File file) {
+        return isInside(file, new File(activeProject, NodeGraphStore.DIRECTORY));
+    }
+
     private void collectMoveFolders(File directory, File target, List<File> out) {
-        if (directory == null || !isInside(directory, activeProject)) return;
+        if (directory == null || !isInside(directory, activeProject)
+                || isMoveMetadataPath(directory)) return;
         if (sameFile(directory, target) || isInside(directory, target)) return;
         out.add(directory);
 
@@ -2963,7 +2968,8 @@ public final class Workspace {
         if (activeProject == null || destination == null
             || sameFile(target, activeProject) || sameFile(target, destination)
             || !isInside(target, activeProject) || !isInside(destination, activeProject)
-            || isInside(destination, target)) {
+            || isInside(destination, target)
+            || isMoveMetadataPath(destination)) {
             toast(activity.getString(R.string.cl_invalid_destination));
             return;
         }
