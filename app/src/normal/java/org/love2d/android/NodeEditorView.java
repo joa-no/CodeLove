@@ -1083,6 +1083,8 @@ final class NodeEditorView extends FrameLayout {
         private final NodeGraph.Node node;
         private final String[] draft;
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // A stable minimum sample range makes ordinary size edits visibly change the preview.
+        private static final double SAMPLE_RANGE = 120.0;
 
         GraphicParameterPreview(NodeGraph.Node node, String[] draft) {
             super(activity);
@@ -1118,10 +1120,14 @@ final class NodeEditorView extends FrameLayout {
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
             if (node.kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
                 double radius = Double.parseDouble(values[2]);
-                if (radius > 0) canvas.drawCircle(cx, cy, Math.min(width, height) / 2f, brush);
+                if (radius > 0) {
+                    double fraction = Math.min(1.0, radius / (SAMPLE_RANGE / 2));
+                    canvas.drawCircle(cx, cy, (float) (fraction * Math.min(width, height) / 2), brush);
+                }
                 return;
             }
             double dx, dy;
+            double units = 1.0;
             if (node.kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
                 dx = Math.abs(Double.parseDouble(values[2]));
                 dy = Math.abs(Double.parseDouble(values[3]));
@@ -1132,15 +1138,22 @@ final class NodeEditorView extends FrameLayout {
                 double magnitude = Math.max(Math.max(Math.abs(x1), Math.abs(x2)),
                         Math.max(Math.abs(y1), Math.abs(y2)));
                 if (magnitude == 0) return;
-                dx = x2 / magnitude - x1 / magnitude;
-                dy = y2 / magnitude - y1 / magnitude;
+                // Use direct subtraction where finite, otherwise use normalized endpoints.
+                dx = x2 - x1;
+                dy = y2 - y1;
+                if (Double.isInfinite(dx) || Double.isInfinite(dy)) {
+                    units = magnitude;
+                    dx = x2 / magnitude - x1 / magnitude;
+                    dy = y2 / magnitude - y1 / magnitude;
+                }
             }
             double magnitude = Math.max(Math.abs(dx), Math.abs(dy));
             if (magnitude == 0) return;
             dx /= magnitude;
             dy /= magnitude;
-            double scale = Math.min(width / Math.max(Math.abs(dx), 1e-12),
+            double fit = Math.min(width / Math.max(Math.abs(dx), 1e-12),
                     height / Math.max(Math.abs(dy), 1e-12));
+            double scale = Math.min(fit, Math.min(width, height) / SAMPLE_RANGE * magnitude * units);
             float halfX = (float) (dx * scale / 2), halfY = (float) (dy * scale / 2);
             if (node.kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
                 if (halfX > 0 && halfY > 0)
@@ -1382,7 +1395,9 @@ final class NodeEditorView extends FrameLayout {
                 decor.getWindowVisibleDisplayFrame(visible);
                 keyboard = closedBottom - visible.bottom > dp(80);
             }
-            int active = -1;
+            // Keep the compact view until the keyboard is actually hidden, even
+            // if Finish editing has already moved focus away from the field.
+            int active = keyboard ? compactPort[0] : -1;
             if (keyboard) {
                 for (int i = 0; i < fields.length; i++) {
                     if (fields[i] != null && fields[i].hasFocus()) {
