@@ -257,6 +257,31 @@ public final class NodeGraphStoreCheck {
                     "Boolean operator round trip " + kind);
         }
         reject("CLNODE2\n1\nNOT 0.0 0.0 -1 -1 0\n\n");
+        NodeGraph flow = new NodeGraph();
+        NodeGraph.Node flowRoot = flow.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node decision = flow.add(NodeGraph.Kind.IF_ELSE, 1, 2);
+        NodeGraph.Node yes = flow.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node no = flow.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node loop = flow.add(NodeGraph.Kind.FOR, 0, 0);
+        NodeGraph.Node loopBody = flow.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node afterLoop = flow.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node condition = flow.add(NodeGraph.Kind.BOOLEAN, 0, 0);
+        require(flow.setText(condition, "true") && flow.connectData(condition, decision, 0)
+                && flow.connect(flowRoot, decision) && flow.connect(decision, yes, 1)
+                && flow.connect(decision, no, 2) && flow.connect(decision, loop)
+                && flow.connect(loop, loopBody, 1) && flow.connect(loop, afterLoop), "Flow codec fixture");
+        String flowRaw = NodeGraphStore.encode(flow);
+        NodeGraph restoredFlow = NodeGraphStore.decode(flowRaw);
+        require(flowRaw.startsWith("CLNODE4\n") && flowRaw.equals(NodeGraphStore.encode(restoredFlow))
+                && restoredFlow.preview().code.equals(flow.preview().code)
+                && !restoredFlow.isDirty(), "Flow round trip");
+        require(restoredFlow.nodes().get(1).executionTarget(2) == restoredFlow.nodes().get(3)
+                && restoredFlow.nodes().get(4).executionTarget(1) == restoredFlow.nodes().get(5),
+                "Branch and loop body restored");
+        reject("CLNODE3\n1\nIF 0.0 0.0 -1 1 0\n\n-1 5\nfalse\n");
+        reject("CLNODE4\n1\nIF 0.0 0.0 -1 -1 0 1 0\n\n-1 5\nfalse\n");
+        reject("CLNODE4\n1\nIF 0.0 0.0 -1 0 -1 1 0\n\n-1 5\nfalse\n");
+        reject("CLNODE4\n2\nIF_ELSE 0.0 0.0 -1 1 1 1 0\n\n-1 5\nfalse\nPRINT 0.0 0.0 -1 -1 -1 1 0\n\n-1 0\n\n");
         System.out.println("Portable Node graph codec checks passed");
     }
 }

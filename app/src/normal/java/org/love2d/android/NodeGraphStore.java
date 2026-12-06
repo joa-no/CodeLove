@@ -13,6 +13,7 @@ final class NodeGraphStore {
     private static final String HEADER = "CLNODE1\n";
     private static final String DATA_HEADER = "CLNODE2\n";
     private static final String PORT_HEADER = "CLNODE3\n";
+    private static final String FLOW_HEADER = "CLNODE4\n";
     private static final int MAX_BYTES = 512 * 1024;
 
     private NodeGraphStore() {}
@@ -28,16 +29,24 @@ final class NodeGraphStore {
         List<NodeGraph.Node> nodes = graph.nodes();
         int version = 1;
         for (NodeGraph.Node node : nodes) {
-            if (node.kind.inputCount() > 1 || node.kind.hasNamedParameter() || node.kind.operator != null) { version = 3; break; }
-            if (node.kind.isValue() || node.dataSource() != null) version = 2;
+            if (node.kind.isFlow()) { version = 4; break; }
+            if (node.kind.inputCount() > 1 || node.kind.hasNamedParameter() || node.kind.operator != null)
+                version = 3;
+            else if (version < 2 && (node.kind.isValue() || node.dataSource() != null)) version = 2;
         }
-        StringBuilder out = new StringBuilder(version == 3 ? PORT_HEADER : version == 2 ? DATA_HEADER : HEADER);
+        StringBuilder out = new StringBuilder(version == 4 ? FLOW_HEADER
+                : version == 3 ? PORT_HEADER : version == 2 ? DATA_HEADER : HEADER);
         out.append(nodes.size()).append('\n');
         for (NodeGraph.Node node : nodes) {
             out.append(node.kind.name()).append(' ').append(node.x).append(' ')
                     .append(node.y).append(' ').append(index(nodes, node.next)).append(' ');
             if (version == 2) out.append(index(nodes, node.dataSource())).append(' ');
-            if (version == 3) {
+            if (version >= 3) {
+                if (version == 4) {
+                    int outputs = node.kind.executionOutputCount();
+                    out.append(outputs > 1 ? index(nodes, node.executionTarget(1)) : -1).append(' ')
+                            .append(outputs > 2 ? index(nodes, node.executionTarget(2)) : -1).append(' ');
+                }
                 out.append(node.kind.inputCount()).append(' ');
                 writeValue(out, node.kind.inputCount() == 0 || node.kind.hasNamedParameter() ? node.text() : "");
                 for (int i = 0; i < node.kind.inputCount(); i++) {
@@ -106,29 +115,37 @@ final class NodeGraphStore {
         if (text == null || text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)
             throw new IOException("Unknown or oversized diagram");
         int version = text.startsWith(HEADER) ? 1 : text.startsWith(DATA_HEADER) ? 2
-                : text.startsWith(PORT_HEADER) ? 3 : 0;
+                : text.startsWith(PORT_HEADER) ? 3 : text.startsWith(FLOW_HEADER) ? 4 : 0;
         if (version == 0) throw new IOException("Unknown diagram version");
         NodeGraph graph = new NodeGraph();
         Reader reader = new Reader(text, HEADER.length());
         try {
             int count = Integer.parseInt(reader.line());
             if (count < 0 || count > NodeGraph.MAX_NODES) throw new IOException("Invalid node count");
-            int[] edges = new int[count];
+            int[][] edges = new int[count][3];
             int[][] sources = new int[count][];
             for (int i = 0; i < count; i++) {
                 String[] parts = reader.line().split(" ", -1);
-                if (parts.length != (version == 1 ? 5 : 6)) throw new IOException("Invalid node header");
+                if (parts.length != (version == 1 ? 5 : version == 4 ? 8 : 6)) throw new IOException("Invalid node header");
                 NodeGraph.Kind kind = NodeGraph.Kind.valueOf(parts[0]);
-                if ((version == 1 && kind.isValue()) || (version < 3 && (kind.inputCount() > 1 || kind.hasNamedParameter() || kind.operator != null)))
+                if ((version < 4 && kind.isFlow()) || (version == 1 && kind.isValue()) || (version < 3 && (kind.inputCount() > 1 || kind.hasNamedParameter() || kind.operator != null)))
                     throw new IOException("Node incompatible with diagram version");
                 NodeGraph.Node node = graph.add(kind, Float.parseFloat(parts[1]), Float.parseFloat(parts[2]));
                 if (node == null) throw new IOException("Invalid node");
-                edges[i] = edge(parts[3], count);
+                java.util.Arrays.fill(edges[i], -1);
+                edges[i][0] = edge(parts[3], count);
+                if (version == 4) {
+                    edges[i][1] = edge(parts[4], count);
+                    edges[i][2] = edge(parts[5], count);
+                    for (int port = 0; port < 3; port++)
+                        if (port >= kind.executionOutputCount() && edges[i][port] != -1)
+                            throw new IOException("Unexpected execution output");
+                }
                 sources[i] = new int[kind.inputCount()];
                 java.util.Arrays.fill(sources[i], -1);
-                String value = reader.value(Integer.parseInt(parts[version == 1 ? 4 : 5]));
-                if (version == 3) {
-                    if (Integer.parseInt(parts[4]) != kind.inputCount())
+                String value = reader.value(Integer.parseInt(parts[version == 1 ? 4 : version == 4 ? 7 : 5]));
+                if (version >= 3) {
+                    if (Integer.parseInt(parts[version == 4 ? 6 : 4]) != kind.inputCount())
                         throw new IOException("Invalid port count");
                     if (kind.inputCount() > 0 && !kind.hasNamedParameter()) {
                         if (!value.isEmpty()) throw new IOException("Unexpected literal");
@@ -154,8 +171,9 @@ final class NodeGraphStore {
             if (reader.pos != text.length()) throw new IOException("Trailing diagram data");
             List<NodeGraph.Node> nodes = graph.nodes();
             for (int i = 0; i < count; i++) {
-                if (edges[i] >= 0 && !graph.connect(nodes.get(i), nodes.get(edges[i])))
-                    throw new IOException("Invalid connection");
+                for (int port = 0; port < 3; port++)
+                    if (edges[i][port] >= 0 && !graph.connect(nodes.get(i), nodes.get(edges[i][port]), port))
+                        throw new IOException("Invalid connection");
                 for (int port = 0; port < sources[i].length; port++)
                     if (sources[i][port] >= 0 && !graph.connectData(nodes.get(sources[i][port]), nodes.get(i), port))
                         throw new IOException("Invalid data connection");

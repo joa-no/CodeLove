@@ -250,7 +250,71 @@ public final class NodeGraphCheck {
         return g.nodes().get(0);
     }
 
+    private static void checkStructuredFlow() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node conditional = g.add(NodeGraph.Kind.IF_ELSE, 0, 0);
+        NodeGraph.Node trueAction = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node falseAction = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node loop = g.add(NodeGraph.Kind.FOR, 0, 0);
+        NodeGraph.Node body = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node after = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.setInputText(conditional, 0, "true")
+                && g.setText(trueAction, "yes") && g.setText(falseAction, "no")
+                && g.setInputText(loop, 0, "3") && g.setText(body, "repeat")
+                && g.setText(after, "done"), "Flow parameters");
+        require(g.connect(load, conditional) && g.connect(conditional, trueAction, 1)
+                && g.connect(conditional, falseAction, 2) && g.connect(conditional, loop)
+                && g.connect(loop, body, 1) && g.connect(loop, after), "Structured execution");
+        require(!g.connect(conditional, after, 1) && !g.connect(body, conditional)
+                && !g.connect(after, loop) && !g.connect(loop, falseAction, 2),
+                "Reject occupied ports, shared actions and invalid flow output");
+        NodeGraph.Node spare = g.add(NodeGraph.Kind.IF, 0, 0);
+        NodeGraph.Node spareBody = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(spare, spareBody, 1) && !g.connect(spareBody, spare),
+                "Reject cycles across branch edges");
+        require(g.preview().disconnectedActions == 2, "Detached branch counted");
+        g.remove(spare);
+        g.remove(spareBody);
+        String code = g.preview().code;
+        require(g.preview().isRunnable() && code.equals("function love.load()\n"
+                + "    if true then\n        print(\"yes\")\n    else\n        print(\"no\")\n    end\n"
+                + "    for _cl_i = 1, (3) do\n        print(\"repeat\")\n    end\n"
+                + "    print(\"done\")\nend\n"), "Structured Lua: " + code);
+        NodeGraph.Connection edge = null;
+        for (NodeGraph.Connection connection : g.connectionsOf(conditional))
+            if (connection.port == -3) edge = connection;
+        require(edge != null && g.disconnectConnection(edge)
+                && conditional.executionTarget(1) == trueAction && conditional.next == loop,
+                "Disconnect only selected false branch");
+        require(!g.disconnectConnection(edge), "Stale branch edge rejected");
+        require(g.connect(conditional, falseAction, 2), "Reconnect branch");
+        g.remove(falseAction);
+        require(conditional.executionTarget(2) == null, "Delete clears branch edge");
+
+        NodeGraph nested = new NodeGraph();
+        NodeGraph.Node update = nested.add(NodeGraph.Kind.UPDATE, 0, 0);
+        NodeGraph.Node check = nested.add(NodeGraph.Kind.IF, 0, 0);
+        NodeGraph.Node repeat = nested.add(NodeGraph.Kind.FOR, 0, 0);
+        NodeGraph.Node print = nested.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node done = nested.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node compare = nested.add(NodeGraph.Kind.GREATER, 0, 0);
+        NodeGraph.Node add = nested.add(NodeGraph.Kind.ADD, 0, 0);
+        require(nested.connect(update, check) && nested.connect(check, repeat, 1)
+                && nested.connect(repeat, print, 1) && nested.connect(check, done)
+                && nested.connectData(compare, check, 0) && nested.connectData(add, print, 0)
+                && nested.connectData(add, done, 0), "Nested flow and expression scopes");
+        String lua = nested.preview().code;
+        require(nested.preview().isRunnable() && lua.contains("    if _cl_values[6] then\n")
+                && lua.contains("        for _cl_i = 1, (10) do\n            local _cl_values = {}\n")
+                && lua.contains("    end\n    _cl_values[7] = (0) + (0)\n    print(_cl_values[7])"),
+                "Branch-local expressions and continuation recomputation: " + lua);
+        nested.markSaved();
+        require(!nested.connectData(add, check, 0) && !nested.isDirty(), "Condition requires boolean");
+    }
+
     public static void main(String[] args) {
+        checkStructuredFlow();
         checkBooleanOperators();
         checkConnectionSelection();
         checkGraphicPreviews();

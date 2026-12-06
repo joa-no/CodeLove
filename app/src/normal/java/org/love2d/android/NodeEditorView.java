@@ -443,6 +443,8 @@ final class NodeEditorView extends FrameLayout {
             return Workspace.isLightTheme() ? 0xFF7851A0 : 0xFFC2A5EF;
         if (category == NodeGraph.Category.LOGIC)
             return Workspace.isLightTheme() ? 0xFF356D54 : 0xFF87CDAA;
+        if (category == NodeGraph.Category.FLOW)
+            return Workspace.isLightTheme() ? 0xFF975130 : 0xFFE6AC8C;
         if (category == NodeGraph.Category.EXTERNAL)
             return Workspace.isLightTheme() ? 0xFF3167A2 : 0xFF8CB8EF;
         if (category == NodeGraph.Category.GRAPHICS)
@@ -477,6 +479,9 @@ final class NodeEditorView extends FrameLayout {
             case AND: return activity.getString(R.string.cl_node_logic_and);
             case OR: return activity.getString(R.string.cl_node_logic_or);
             case NOT: return activity.getString(R.string.cl_node_logic_not);
+            case IF: return activity.getString(R.string.cl_node_flow_if);
+            case IF_ELSE: return activity.getString(R.string.cl_node_flow_if_else);
+            case FOR: return activity.getString(R.string.cl_node_flow_for);
             case EXTERNAL_GET_NUMBER: return activity.getString(R.string.cl_node_external_get_number);
             case EXTERNAL_SET_NUMBER: return activity.getString(R.string.cl_node_external_set_number);
             case EXTERNAL_GET_TEXT: return activity.getString(R.string.cl_node_external_get_text);
@@ -514,6 +519,7 @@ final class NodeEditorView extends FrameLayout {
             case MATH: return R.string.cl_node_category_math;
             case COMPARISON: return R.string.cl_node_category_comparison;
             case LOGIC: return R.string.cl_node_category_logic;
+            case FLOW: return R.string.cl_node_category_flow;
             case DEBUG: return R.string.cl_node_category_debug;
             case EXTERNAL: return R.string.cl_node_category_external;
             case GRAPHICS: return R.string.cl_node_category_graphics;
@@ -731,11 +737,21 @@ final class NodeEditorView extends FrameLayout {
                     return activity.getString(R.string.cl_node_comparison_text_operand, name);
                 return name;
             case "argument": return activity.getString(R.string.cl_node_external_argument);
+            case "condition": return activity.getString(R.string.cl_node_flow_condition);
+            case "count": return activity.getString(R.string.cl_node_flow_count);
             case "width": return activity.getString(R.string.cl_node_graphics_width_input);
             case "height": return activity.getString(R.string.cl_node_graphics_height_input);
             case "radius": return activity.getString(R.string.cl_node_graphics_radius_input);
             default: return name;
         }
+    }
+
+    private String executionLabel(NodeGraph.Kind kind, int port) {
+        if (!kind.isFlow()) return activity.getString(R.string.cl_node_disconnect_action);
+        if (port == 0) return activity.getString(R.string.cl_node_flow_after);
+        if (port == 2) return activity.getString(R.string.cl_node_flow_false);
+        return activity.getString(kind == NodeGraph.Kind.FOR
+                ? R.string.cl_node_flow_body : R.string.cl_node_flow_true);
     }
 
     private String connectionNodeLabel(NodeGraph current, NodeGraph.Node node) {
@@ -788,7 +804,7 @@ final class NodeEditorView extends FrameLayout {
         for (NodeGraph.Connection edge : connections) {
             boolean incoming = edge.to == node;
             NodeGraph.Node other = incoming ? edge.from : edge.to;
-            String port = edge.port < 0 ? activity.getString(R.string.cl_node_disconnect_action)
+            String port = edge.port < 0 ? executionLabel(edge.from.kind, -1 - edge.port)
                     : inputLabel(edge.to, edge.port);
             String label = activity.getString(incoming ? R.string.cl_node_disconnect_incoming
                     : R.string.cl_node_disconnect_outgoing, port, connectionNodeLabel(current, other));
@@ -1976,7 +1992,14 @@ final class NodeEditorView extends FrameLayout {
             return PORT_Y + DATA_STEP * (port + (node.kind.input ? 1 : 0));
         }
 
+        private float outputY(NodeGraph.Kind kind, int port) {
+            if (!kind.isFlow()) return PORT_Y;
+            int row = port == 0 ? kind.executionOutputCount() - 1 : port - 1;
+            return PORT_Y + DATA_STEP * (1 + kind.inputCount() + row);
+        }
+
         private float height(NodeGraph.Kind kind) {
+            if (kind.isFlow()) return outputY(kind, 0) + 18f;
             int count = kind.inputCount();
             return count == 0 ? H : Math.max(H,
                     PORT_Y + DATA_STEP * (count - 1 + (kind.input ? 1 : 0)) + 18f);
@@ -1986,6 +2009,7 @@ final class NodeEditorView extends FrameLayout {
             return height(node.kind);
         }
 
+        private int pendingOutput;
         private final class InputHit {
             final NodeGraph.Node node;
             final int port;
@@ -2050,14 +2074,18 @@ final class NodeEditorView extends FrameLayout {
             c.save();
             c.translate(offsetX, offsetY);
             c.scale(scale(), scale());
-            for (NodeGraph.Node n : graph.nodes()) if (n.next != null)
-                edge(c, n.x + W, n.y + PORT_Y, n.next.x, n.next.y + PORT_Y, Workspace.COLOR_MUTED);
+            for (NodeGraph.Node n : graph.nodes())
+                for (int port = 0; port < n.kind.executionOutputCount(); port++) {
+                    NodeGraph.Node target = n.executionTarget(port);
+                    if (target != null) edge(c, n.x + W, n.y + outputY(n.kind, port),
+                            target.x, target.y + PORT_Y, Workspace.COLOR_MUTED);
+                }
             for (NodeGraph.Node n : graph.nodes()) for (int i = 0; i < n.kind.inputCount(); i++) {
                 NodeGraph.Node source = n.dataSource(i);
                 if (source != null) edge(c, source.x + W, source.y + PORT_Y, n.x, n.y + dataY(n, i), dataColor());
             }
             if (pending != null && connecting)
-                edge(c, pending.x + W, pending.y + PORT_Y, worldX(lastX), worldY(lastY),
+                edge(c, pending.x + W, pending.y + outputY(pending.kind, pendingOutput), worldX(lastX), worldY(lastY),
                         pending.kind.isValue() ? dataColor() : Workspace.COLOR_FOLDER);
             for (NodeGraph.Node n : graph.nodes()) drawNode(c, n);
             c.restore();
@@ -2137,13 +2165,25 @@ final class NodeEditorView extends FrameLayout {
                 c.restore();
                 port(c, x, y + rowY, source != null, false, dataColor());
             }
-            boolean incoming = false;
-            if (n.kind.input) {
-                for (NodeGraph.Node other : graph.nodes()) if (other.next == n) { incoming = true; break; }
-                port(c, x, y + PORT_Y, incoming, false, Workspace.COLOR_MUTED);
+            if (n.kind.input)
+                port(c, x, y + PORT_Y, graph.hasExecutionInput(n), false, Workspace.COLOR_MUTED);
+            if (n.kind.isValue())
+                port(c, x + W, y + PORT_Y, graph.hasDataConsumers(n), n == pending, dataColor());
+            else for (int output = 0; output < n.kind.executionOutputCount(); output++) {
+                float rowY = outputY(n.kind, output);
+                if (n.kind.isFlow()) {
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Workspace.COLOR_MUTED);
+                    paint.setTextAlign(Paint.Align.RIGHT);
+                    c.save();
+                    c.clipRect(x + 9, y + rowY - 14, x + W - 9, y + rowY + 10);
+                    c.drawText(executionLabel(n.kind, output), x + W - 11, y + rowY, paint);
+                    c.restore();
+                    paint.setTextAlign(Paint.Align.LEFT);
+                }
+                port(c, x + W, y + rowY, n.executionTarget(output) != null,
+                        n == pending && pendingOutput == output, Workspace.COLOR_MUTED);
             }
-            port(c, x + W, y + PORT_Y, n.kind.isValue() ? graph.hasDataConsumers(n) : n.next != null,
-                    n == pending, n.kind.isValue() ? dataColor() : Workspace.COLOR_MUTED);
             if (n.kind.isColor()) drawColorSwatch(c, paint, x + W - 40, y + 34,
                     x + W - 12, y + 48, n.previewColor());
         }
@@ -2181,12 +2221,17 @@ final class NodeEditorView extends FrameLayout {
             return null;
         }
 
-        private NodeGraph.Node hitOutput(float x, float y) {
+        private InputHit hitOutput(float x, float y) {
             List<NodeGraph.Node> nodes = graph.nodes();
             float radius = Math.max(10, dp(16) / scale());
             for (int i = nodes.size() - 1; i >= 0; i--) {
                 NodeGraph.Node n = nodes.get(i);
-                if (Math.hypot(x - n.x - W, y - n.y - PORT_Y) <= radius) return n;
+                int count = n.kind.isValue() ? 1 : n.kind.executionOutputCount();
+                for (int port = 0; port < count; port++) {
+                    float dy = y - n.y - outputY(n.kind, port);
+                    if (Math.abs(dy) <= Math.min(15, radius)
+                            && Math.hypot(x - n.x - W, dy) <= radius) return new InputHit(n, port);
+                }
             }
             return null;
         }
@@ -2203,7 +2248,7 @@ final class NodeEditorView extends FrameLayout {
         private void finishConnection(InputHit target) {
             if (pending != null && target != null) {
                 boolean linked = pending.kind.isValue() ? graph.connectData(pending, target.node, target.port)
-                        : graph.connect(pending, target.node);
+                        : graph.connect(pending, target.node, pendingOutput);
                 if (!linked) CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
             }
             pending = null;
@@ -2222,10 +2267,11 @@ final class NodeEditorView extends FrameLayout {
                     panning = connecting = moved = multiTouch = false;
                     drag = null;
                     InputHit input = hitInput(worldX(x), worldY(y));
-                    NodeGraph.Node output = hitOutput(worldX(x), worldY(y));
+                    InputHit output = hitOutput(worldX(x), worldY(y));
                     if (pending != null && input != null) finishConnection(input);
                     else if (output != null) {
-                        selected = pending = output;
+                        selected = pending = output.node;
+                        pendingOutput = output.port;
                         connecting = true;
                     } else {
                         pending = null;

@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, EXTERNAL, GRAPHICS, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -92,7 +92,13 @@ final class NodeGraph {
         AND("and", Category.LOGIC, "and", ValueType.BOOLEAN),
         OR("or", Category.LOGIC, "or", ValueType.BOOLEAN),
         NOT("not", null, Category.LOGIC, null, ValueType.BOOLEAN, "not",
-                new Input("value", ValueType.BOOLEAN, "false"));
+                new Input("value", ValueType.BOOLEAN, "false")),
+
+        IF("if", null, Category.FLOW, null, null, null,
+                new Input("condition", ValueType.BOOLEAN, "false")),
+        IF_ELSE("if/else", null, Category.FLOW, null, null, null,
+                new Input("condition", ValueType.BOOLEAN, "false")),
+        FOR("for", null, Category.FLOW, null, null, null, numeric("count", "10"));
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -157,12 +163,27 @@ final class NodeGraph {
         boolean isEvent() { return callbackParameters != null; }
         boolean isValue() { return dataOutputType != null; }
         boolean hasExecutionOutput() { return isEvent() || input; }
+        boolean isFlow() { return category == Category.FLOW; }
+        int executionOutputCount() {
+            return this == IF_ELSE ? 3 : isFlow() ? 2 : hasExecutionOutput() ? 1 : 0;
+        }
     }
     static final int MAX_NODES = 200;
     static final class Node {
         final Kind kind;
         float x, y;
         Node next;
+        private Node branch, otherwise;
+
+        Node executionTarget(int port) {
+            if (port < 0 || port >= kind.executionOutputCount()) throw new IndexOutOfBoundsException();
+            return port == 0 ? next : port == 1 ? branch : otherwise;
+        }
+        private void setExecutionTarget(int port, Node target) {
+            if (port == 0) next = target;
+            else if (port == 1) branch = target;
+            else otherwise = target;
+        }
 
         private final Node[] sources;
         private final String[] fallbacks;
@@ -418,16 +439,35 @@ final class NodeGraph {
         return node;
     }
 
-    boolean connect(Node from, Node to) {
+    boolean connect(Node from, Node to) { return connect(from, to, 0); }
+
+    boolean connect(Node from, Node to, int port) {
         if (from == null || to == null || from == to || !nodes.contains(from)
-                || !nodes.contains(to) || !from.kind.hasExecutionOutput() || !to.kind.input) return false;
-        if (from.next == to) return true;
-        if (from.next != null) return false;
-        for (Node n : nodes) if (n.next == to) return false;
-        for (Node n = to; n != null; n = n.next) if (n == from) return false;
-        from.next = to;
+                || !nodes.contains(to) || port < 0 || port >= from.kind.executionOutputCount()
+                || !to.kind.input) return false;
+        if (from.executionTarget(port) == to) return true;
+        if (from.executionTarget(port) != null || hasExecutionInput(to)
+                || reachesExecution(to, from)) return false;
+        from.setExecutionTarget(port, to);
         dirty = true;
         return true;
+    }
+
+    boolean hasExecutionInput(Node target) {
+        for (Node node : nodes)
+            for (int port = 0; port < node.kind.executionOutputCount(); port++)
+                if (node.executionTarget(port) == target) return true;
+        return false;
+    }
+
+    // Execution is a forest: one parent per action, no cycles, distinct branch bodies.
+    private boolean reachesExecution(Node node, Node target) {
+        if (node == target) return true;
+        for (int port = 0; port < node.kind.executionOutputCount(); port++) {
+            Node child = node.executionTarget(port);
+            if (child != null && reachesExecution(child, target)) return true;
+        }
+        return false;
     }
 
 
@@ -454,7 +494,8 @@ final class NodeGraph {
     }
 
     /** A single edge, independent of which end is selected in the editor.
-     * Port -1 represents execution; nonnegative ports represent data inputs. */
+     * Negative ports encode execution outputs (-1 is continuation, -2 branch, -3 else).
+     * Nonnegative ports represent data inputs. */
     static final class Connection {
         final Node from, to;
         final int port;
@@ -465,8 +506,9 @@ final class NodeGraph {
 
     boolean hasConnections(Node node) {
         if (!nodes.contains(node)) return false;
-        if (node.next != null || hasDataInputs(node) || hasDataConsumers(node)) return true;
-        for (Node other : nodes) if (other.next == node) return true;
+        if (hasDataInputs(node) || hasDataConsumers(node) || hasExecutionInput(node)) return true;
+        for (int port = 0; port < node.kind.executionOutputCount(); port++)
+            if (node.executionTarget(port) != null) return true;
         return false;
     }
 
@@ -474,8 +516,11 @@ final class NodeGraph {
         List<Connection> result = new ArrayList<>();
         if (!nodes.contains(node)) return result;
         for (Node other : nodes) {
-            if (other.next != null && (other == node || other.next == node))
-                result.add(new Connection(other, other.next, -1));
+            for (int port = 0; port < other.kind.executionOutputCount(); port++) {
+                Node target = other.executionTarget(port);
+                if (target != null && (other == node || target == node))
+                    result.add(new Connection(other, target, -1 - port));
+            }
             for (int port = 0; port < other.sources.length; port++) {
                 Node source = other.sources[port];
                 if (source != null && (other == node || source == node))
@@ -488,9 +533,11 @@ final class NodeGraph {
     /** Ignore stale selection entries; never disconnect a replacement edge. */
     boolean disconnectConnection(Connection edge) {
         if (edge == null || !nodes.contains(edge.from) || !nodes.contains(edge.to)) return false;
-        if (edge.port == -1) {
-            if (edge.from.next != edge.to) return false;
-            disconnect(edge.from);
+        if (edge.port < 0) {
+            int port = -1 - edge.port;
+            if (port >= edge.from.kind.executionOutputCount()
+                    || edge.from.executionTarget(port) != edge.to) return false;
+            disconnect(edge.from, port);
         } else {
             if (edge.port < 0 || edge.port >= edge.to.sources.length
                     || edge.to.sources[edge.port] != edge.from) return false;
@@ -689,56 +736,76 @@ final class NodeGraph {
                 if (code.length() > 0) code.append('\n');
                 code.append("function ").append(kind.title)
                         .append('(').append(kind.callbackParameters).append(")\n");
-                DataExpressions expressions = new DataExpressions(code);
-                for (Node action = node.next; action != null; action = action.next) {
-                    if (action.kind.category == Category.GRAPHICS) {
-                        // Evaluate dependencies before writing the complete statement.
-                        java.util.ArrayList<String> arguments = new java.util.ArrayList<>();
-                        if (action.kind == Kind.GRAPHICS_RECTANGLE || action.kind == Kind.GRAPHICS_CIRCLE)
-                            arguments.add(quoteLua("fill"));
-                        for (int port = 0; port < action.kind.inputCount(); port++) {
-                            String value = expressions.input(action, port);
-                            if (action.kind == Kind.GRAPHICS_PRINT && port == 0)
-                                value = "tostring(" + value + ")";
-                            arguments.add(value);
-                        }
-                        code.append("    ").append(action.kind.title).append('(');
-                        for (int i = 0; i < arguments.size(); i++) {
-                            if (i > 0) code.append(", ");
-                            code.append(arguments.get(i));
-                        }
-                        code.append(")\n");
-                    } else if (action.kind.isExternal()) {
-                        if (action.kind == Kind.REQUIRE_MODULE) {
-                            code.append("    require(").append(quoteLua(action.text)).append(")\n");
-                        } else if (action.kind == Kind.CALL_FUNCTION || action.kind == Kind.CALL_FUNCTION_ARG) {
-                            String argument = action.kind.inputCount() == 0 ? "" : expressions.input(action, 0);
-                            code.append("    ").append(externalAccess(action.text)).append('(')
-                                    .append(argument).append(")\n");
-                        } else {
-                            String value = expressions.input(action, 0);
-                            code.append("    ").append(externalAccess(action.text)).append(" = ")
-                                    .append(value).append('\n');
-                        }
-                        // External calls and writes may change any shared value.
-                        expressions.invalidate();
-                    } else {
-                        String value = expressions.input(action, 0);
-                        if (action.kind.isVariable()) {
-                            code.append("    ").append(variableAccess(action)).append(" = ").append(value).append('\n');
-                            expressions.invalidate();
-                        } else {
-                            code.append("    print(").append(value).append(")\n");
-                        }
-                    }
-                    disconnected--;
-                }
+                disconnected -= emitChain(code, node.next, "    ");
                 code.append("end\n");
             }
         }
         return new Preview(code.toString(), disconnected);
     }
 
+
+    /** Each structured body has its own expression cache; re-evaluate after branches and loops. */
+    private int emitChain(StringBuilder code, Node first, String indent) {
+        DataExpressions expressions = new DataExpressions(code, indent);
+        int emittedActions = 0;
+        for (Node action = first; action != null; action = action.next) {
+            if (action.kind.isFlow()) {
+                String value = expressions.input(action, 0);
+                if (action.kind == Kind.FOR)
+                    code.append(indent).append("for _cl_i = 1, (").append(value).append(") do\n");
+                else code.append(indent).append("if ").append(value).append(" then\n");
+                emittedActions += emitChain(code, action.executionTarget(1), indent + "    ");
+                if (action.kind == Kind.IF_ELSE) {
+                    code.append(indent).append("else\n");
+                    emittedActions += emitChain(code, action.executionTarget(2), indent + "    ");
+                }
+                code.append(indent).append("end\n");
+                // Either body may have written variables or called external Lua.
+                expressions.invalidate();
+            } else if (action.kind.category == Category.GRAPHICS) {
+                // Evaluate dependencies before writing the complete statement.
+                java.util.ArrayList<String> arguments = new java.util.ArrayList<>();
+                if (action.kind == Kind.GRAPHICS_RECTANGLE || action.kind == Kind.GRAPHICS_CIRCLE)
+                    arguments.add(quoteLua("fill"));
+                for (int port = 0; port < action.kind.inputCount(); port++) {
+                    String value = expressions.input(action, port);
+                    if (action.kind == Kind.GRAPHICS_PRINT && port == 0)
+                        value = "tostring(" + value + ")";
+                    arguments.add(value);
+                }
+                code.append(indent).append(action.kind.title).append('(');
+                for (int i = 0; i < arguments.size(); i++) {
+                    if (i > 0) code.append(", ");
+                    code.append(arguments.get(i));
+                }
+                code.append(")\n");
+            } else if (action.kind.isExternal()) {
+                if (action.kind == Kind.REQUIRE_MODULE) {
+                    code.append(indent).append("require(").append(quoteLua(action.text)).append(")\n");
+                } else if (action.kind == Kind.CALL_FUNCTION || action.kind == Kind.CALL_FUNCTION_ARG) {
+                    String argument = action.kind.inputCount() == 0 ? "" : expressions.input(action, 0);
+                    code.append(indent).append(externalAccess(action.text)).append('(')
+                            .append(argument).append(")\n");
+                } else {
+                    String value = expressions.input(action, 0);
+                    code.append(indent).append(externalAccess(action.text)).append(" = ")
+                            .append(value).append('\n');
+                }
+                // External calls and writes may change any shared value.
+                expressions.invalidate();
+            } else {
+                String value = expressions.input(action, 0);
+                if (action.kind.isVariable()) {
+                    code.append(indent).append(variableAccess(action)).append(" = ").append(value).append('\n');
+                    expressions.invalidate();
+                } else {
+                    code.append(indent).append("print(").append(value).append(")\n");
+                }
+            }
+            emittedActions++;
+        }
+        return emittedActions;
+    }
 
     private static String variableAccess(Node node) {
         // Separate type namespaces; names are data, never raw Lua identifiers.
@@ -761,7 +828,8 @@ final class NodeGraph {
         final StringBuilder code;
         final boolean[] emitted = new boolean[nodes.size()];
         boolean tableCreated;
-        DataExpressions(StringBuilder code) { this.code = code; }
+        final String indent;
+        DataExpressions(StringBuilder code, String indent) { this.code = code; this.indent = indent; }
 
         String input(Node node, int port) {
             Node source = node.sources[port];
@@ -785,10 +853,10 @@ final class NodeGraph {
                 String left = input(node, 0);
                 String right = node.kind.inputCount() == 2 ? input(node, 1) : null;
                 if (!tableCreated) {
-                    code.append("    local _cl_values = {}\n");
+                    code.append(indent).append("local _cl_values = {}\n");
                     tableCreated = true;
                 }
-                code.append("    ").append(name).append(" = ");
+                code.append(indent).append(name).append(" = ");
                 if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
                 else code.append("(").append(left).append(") ").append(node.kind.operator)
                         .append(" (").append(right).append(")");
@@ -824,9 +892,12 @@ final class NodeGraph {
         return out.append('"').toString();
     }
 
-    void disconnect(Node from) {
-        if (nodes.contains(from) && from.next != null) {
-            from.next = null;
+    void disconnect(Node from) { disconnect(from, 0); }
+
+    void disconnect(Node from, int port) {
+        if (nodes.contains(from) && port >= 0 && port < from.kind.executionOutputCount()
+                && from.executionTarget(port) != null) {
+            from.setExecutionTarget(port, null);
             dirty = true;
         }
     }
@@ -835,8 +906,11 @@ final class NodeGraph {
         if (!nodes.contains(node)) return;
         disconnectDataOutput(node);
         nodes.remove(node);
-        for (Node n : nodes) if (n.next == node) n.next = null;
-        node.next = null;
+        for (Node n : nodes)
+            for (int port = 0; port < n.kind.executionOutputCount(); port++)
+                if (n.executionTarget(port) == node) n.setExecutionTarget(port, null);
+        for (int port = 0; port < node.kind.executionOutputCount(); port++)
+            node.setExecutionTarget(port, null);
         java.util.Arrays.fill(node.sources, null);
         dirty = true;
     }
