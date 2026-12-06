@@ -26,8 +26,6 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.MotionEvent;
-import android.view.ViewConfiguration;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
@@ -123,6 +121,9 @@ final class CodeEditor {
     private final CodeLoveClosingOvertype soraClosingOvertype;
     private final LinearLayout footer;
     private final View footerSpacer;
+    private final android.widget.FrameLayout undoButton, redoButton;
+    private final WorkspaceIconView undoIcon, redoIcon;
+    private final Runnable refreshHistory = this::updateHistoryControls;
     private final NodeEditorView nodeEditor;
     private boolean nodeMode;
 
@@ -253,6 +254,21 @@ final class CodeEditor {
         footer.addView(footerSpacer, new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
+        undoIcon = new WorkspaceIconView(activity, WorkspaceIconView.UNDO, Workspace.COLOR_TEXT);
+        redoIcon = new WorkspaceIconView(activity, WorkspaceIconView.REDO, Workspace.COLOR_TEXT);
+        undoButton = historyButton(undoIcon, R.string.cl_editor_undo);
+        redoButton = historyButton(redoIcon, R.string.cl_editor_redo);
+        undoButton.setOnClickListener(v -> runHistoryAction(false));
+        redoButton.setOnClickListener(v -> runHistoryAction(true));
+        undoButton.setEnabled(false);
+        redoButton.setEnabled(false);
+        footer.addView(undoButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout.LayoutParams redoParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        redoParams.leftMargin = dp(6);
+        footer.addView(redoButton, redoParams);
+        footer.addView(new View(activity), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
         closeButton = new TextView(activity);
         TextView close = closeButton;
         close.setText("\u00D7");
@@ -299,7 +315,7 @@ final class CodeEditor {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Sora gerencia a edicao, os numeros de linha, a selecao e a rolagem.
-        soraInput = new TabSwipeInput(activity);
+        soraInput = new io.github.rosemoe.sora.widget.CodeEditor(activity);
         // Keep blinking, but move the caret immediately with each edit.
         soraInput.setCursorAnimationEnabled(false);
         soraInput.setTypefaceText(Typeface.MONOSPACE);
@@ -334,6 +350,9 @@ final class CodeEditor {
         soraClosingOvertype = new CodeLoveClosingOvertype(soraInput);
         soraInput.subscribeAlways(io.github.rosemoe.sora.event.ContentChangeEvent.class,
             event -> {
+                // Sora may update its history pointer after dispatching the text event.
+                soraInput.removeCallbacks(refreshHistory);
+                soraInput.post(refreshHistory);
                 if (loading || file == null || event.getAction()
                     == io.github.rosemoe.sora.event.ContentChangeEvent.ACTION_SET_NEW_TEXT) {
                     return;
@@ -439,12 +458,48 @@ final class CodeEditor {
         view.addView(footerDivider, footerDividerLp);
         view.addView(footer, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        updateHistoryControls();
+    }
 
+    private android.widget.FrameLayout historyButton(WorkspaceIconView icon, int label) {
+        android.widget.FrameLayout button = new android.widget.FrameLayout(activity);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        button.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        button.setBackground(box(Workspace.COLOR_FIELD, 12, false));
+        button.setContentDescription(activity.getString(label));
+        if (android.os.Build.VERSION.SDK_INT >= 26) button.setTooltipText(activity.getString(label));
+        button.setFocusable(true);
+        return button;
+    }
+
+    private void updateHistoryControls() {
+        boolean editable = file != null && !nodeMode && !textReadOnly && soraInput.isEditable();
+        boolean undo = editable && soraInput.canUndo();
+        boolean redo = editable && soraInput.canRedo();
+        undoButton.setEnabled(undo);
+        redoButton.setEnabled(redo);
+        undoButton.setAlpha(undo ? 1f : 0.4f);
+        redoButton.setAlpha(redo ? 1f : 0.4f);
+    }
+
+    private void runHistoryAction(boolean redo) {
+        if (file == null || nodeMode || textReadOnly || !soraInput.isEditable()) return;
+        if (redo ? soraInput.canRedo() : soraInput.canUndo()) {
+            if (redo) soraInput.redo();
+            else soraInput.undo();
+        }
+        updateHistoryControls();
     }
 
     /** Refresh localized editor chrome without replacing the document. */
     void applyLanguage() {
         filesMenuButton.setContentDescription(activity.getString(R.string.cl_open_files));
+        undoButton.setContentDescription(activity.getString(R.string.cl_editor_undo));
+        redoButton.setContentDescription(activity.getString(R.string.cl_editor_redo));
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            undoButton.setTooltipText(activity.getString(R.string.cl_editor_undo));
+            redoButton.setTooltipText(activity.getString(R.string.cl_editor_redo));
+        }
         emptyTitle.setText(activity.getString(R.string.cl_empty_open));
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
@@ -469,6 +524,11 @@ final class CodeEditor {
         nodeHelp.setBackground(box(Workspace.COLOR_FIELD, 10, false));
         closeButton.setTextColor(Workspace.COLOR_TEXT);
         closeButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
+        undoIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        redoIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        undoButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
+        redoButton.setBackground(box(Workspace.COLOR_FIELD, 12, false));
+        updateHistoryControls();
         tabsScroller.setBackgroundColor(Workspace.isLightTheme()
             ? Workspace.COLOR_FIELD : 0xFF1B1E2A);
         headerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
@@ -602,6 +662,7 @@ final class CodeEditor {
         boolean showExplanation = traditionalLua && !showingTraditionalCode;
         textReadOnly = tab != null && (nodeMode || tab.hasNodeDiagram || tab.nodeMetadataUnavailable);
         soraInput.setEditable(!textReadOnly);
+        updateHistoryControls();
         soraInput.setVisibility(tab != null && !showDiagram && !showExplanation ? View.VISIBLE : View.GONE);
         traditionalFilePanel.setVisibility(showExplanation ? View.VISIBLE : View.GONE);
         nodeEditor.setVisibility(showDiagram ? View.VISIBLE : View.GONE);
@@ -835,6 +896,7 @@ final class CodeEditor {
     }
 
     void disposeEditorHelpers() {
+        soraInput.removeCallbacks(refreshHistory);
         soraInput.removeCallbacks(draftCheckpoint);
         luaDiagnostics.close();
     }
@@ -952,114 +1014,6 @@ final class CodeEditor {
         activateTab(tab);
         listener.onEdited();
         return null;
-    }
-
-    /**
-     * Only gestures starting in the upper half of the actual text viewport
-     * may switch tabs. Sora keeps ownership of selection handles and scrolling.
-     */
-    private final class TabSwipeInput extends io.github.rosemoe.sora.widget.CodeEditor {
-        private final int slop;
-        private boolean candidate;
-        private boolean captured;
-        private boolean aborted;
-        private float downX, downY;
-        private int direction;
-        private File startFile;
-
-        TabSwipeInput(Activity context) {
-            super(context);
-            slop = Math.max(dp(12), ViewConfiguration.get(context).getScaledTouchSlop());
-        }
-
-        @Override
-        public boolean dispatchTouchEvent(MotionEvent event) {
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                captured = false;
-                aborted = false;
-                downX = event.getX();
-                downY = event.getY();
-                startFile = file;
-                candidate = !nodeMode && startFile != null && openTabs.size() > 1
-                        && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
-                        && downY < getHeight() / 2f && !getCursor().isSelected();
-                boolean handled = super.dispatchTouchEvent(event);
-                // Sora detects scrollbar and cursor-handle grabs on DOWN.
-                if (!handled || getEventHandler().handlingMotions()) candidate = false;
-                return handled;
-            }
-
-            if (captured) {
-                if (action == MotionEvent.ACTION_POINTER_DOWN) aborted = true;
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    captured = false;
-                    candidate = false;
-                    float dx = event.getX() - downX;
-                    float dy = event.getY() - downY;
-                    if (!aborted && action == MotionEvent.ACTION_UP && !nodeMode
-                            && startFile != null && startFile.equals(file)
-                            && dx * direction >= dp(48) && Math.abs(dx) >= 1.5f * Math.abs(dy)) {
-                        switchAdjacentTab(direction < 0 ? 1 : -1);
-                    }
-                    startFile = null;
-                }
-                return true;
-            }
-
-            if (action == MotionEvent.ACTION_POINTER_DOWN
-                    || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                candidate = false;
-                startFile = null;
-            } else if (candidate && action == MotionEvent.ACTION_MOVE) {
-                if (nodeMode || startFile == null || !startFile.equals(file)
-                        || event.getPointerCount() != 1 || getCursor().isSelected()
-                        || getEventHandler().handlingMotions()
-                        || event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
-                    candidate = false;
-                } else {
-                    float dx = event.getX() - downX;
-                    float dy = event.getY() - downY;
-                    if (Math.max(Math.abs(dx), Math.abs(dy)) >= slop) {
-                        // Lock the axis once; a vertical/diagonal scroll cannot
-                        // turn into a tab swipe later in the same gesture.
-                        candidate = false;
-                        if (Math.abs(dx) >= 1.5f * Math.abs(dy)) {
-                            captured = true;
-                            direction = dx < 0 ? -1 : 1;
-                            MotionEvent cancel = MotionEvent.obtain(event);
-                            cancel.setAction(MotionEvent.ACTION_CANCEL);
-                            try {
-                                super.dispatchTouchEvent(cancel);
-                            } finally {
-                                cancel.recycle();
-                            }
-                            return true;
-                        }
-                    }
-                }
-            }
-            return super.dispatchTouchEvent(event);
-        }
-    }
-
-    private void switchAdjacentTab(int delta) {
-        ArrayList<TabState> tabs = new ArrayList<>(openTabs.values());
-        for (int i = 0; i < tabs.size(); i++) {
-            if (!tabs.get(i).file.equals(file)) continue;
-            int next = i + delta;
-            if (next < 0 || next >= tabs.size()) return;
-            TabState target = tabs.get(next);
-            activateTab(target);
-            // Reveal the selected tab even when the strip is horizontally scrolled.
-            tabsScroller.post(() -> {
-                if (!target.file.equals(file) || next >= tabsRow.getChildCount()) return;
-                View cell = tabsRow.getChildAt(next);
-                cell.requestRectangleOnScreen(new android.graphics.Rect(
-                        0, 0, cell.getWidth(), cell.getHeight()), false);
-            });
-            return;
-        }
     }
 
     private void activateTab(TabState tab) {

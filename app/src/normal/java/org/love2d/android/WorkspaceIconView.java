@@ -38,6 +38,8 @@ final class WorkspaceIconView extends View {
     static final int CODE = 24;
     static final int NODE_DELETE = 25;
     static final int NODE_UNLINK = 26;
+    static final int UNDO = 27;
+    static final int REDO = 28;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -65,6 +67,22 @@ final class WorkspaceIconView extends View {
 
         // Desenho em uma grade de 24 x 24.
         switch (kind) {
+            case UNDO:
+                path.moveTo(9f, 4f);
+                path.lineTo(3f, 10f);
+                path.lineTo(9f, 16f);
+                path.moveTo(3f, 10f);
+                path.lineTo(14f, 10f);
+                path.cubicTo(23f, 10f, 23f, 20f, 15f, 20f);
+                break;
+            case REDO:
+                path.moveTo(15f, 4f);
+                path.lineTo(21f, 10f);
+                path.lineTo(15f, 16f);
+                path.moveTo(21f, 10f);
+                path.lineTo(10f, 10f);
+                path.cubicTo(1f, 10f, 1f, 20f, 9f, 20f);
+                break;
             case NODE_DELETE:
                 path.moveTo(4f, 6f);
                 path.lineTo(20f, 6f);

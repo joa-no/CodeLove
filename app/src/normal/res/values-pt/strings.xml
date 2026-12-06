@@ -46,6 +46,8 @@
     <string name="cl_license_fallback">O arquivo de licenças (%1$s) não foi encontrado neste aplicativo.\n\nLicença do LÖVE: zlib. Copyright (c) 2006-2024 LOVE Development Team. Veja love2d.org.</string>
     <string name="cl_move_panel">Mover painel para o outro lado</string>
     <string name="cl_save_codelove">Salvar alterações no CodeLove</string>
+    <string name="cl_editor_undo">Desfazer</string>
+    <string name="cl_editor_redo">Refazer</string>
     <string name="cl_open_files">Abrir pastas e arquivos</string>
     <string name="cl_empty_open">Nenhum arquivo aberto</string>
     <string name="cl_empty_hint">Toque em ☰ para acessar suas pastas e abrir um arquivo.</string>

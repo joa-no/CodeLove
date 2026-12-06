@@ -46,6 +46,8 @@
     <string name="cl_license_fallback">The license file (%1$s) was not found in this app.\n\nLÖVE license: zlib. Copyright (c) 2006-2024 LOVE Development Team. See love2d.org.</string>
     <string name="cl_move_panel">Move panel to the other side</string>
     <string name="cl_save_codelove">Save changes in CodeLove</string>
+    <string name="cl_editor_undo">Undo</string>
+    <string name="cl_editor_redo">Redo</string>
     <string name="cl_open_files">Open folders and files</string>
     <string name="cl_empty_open">No file open</string>
     <string name="cl_empty_hint">Tap ☰ to browse folders and open a file.</string>
