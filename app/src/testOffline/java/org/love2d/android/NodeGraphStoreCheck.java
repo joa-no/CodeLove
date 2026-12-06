@@ -238,6 +238,25 @@ public final class NodeGraphStoreCheck {
             require(savedGraphics.equals(NodeGraphStore.encode(NodeGraphStore.decode(savedGraphics))),
                     "Graphics kind round trip " + kind);
         }
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+            if (!kind.hasBooleanPreview()) continue;
+            NodeGraph sample = new NodeGraph();
+            NodeGraph.Node op = sample.add(kind, 1, 2);
+            NodeGraph.Node event = sample.add(NodeGraph.Kind.LOAD, 0, 0);
+            NodeGraph.Node output = sample.add(NodeGraph.Kind.PRINT, 4, 5);
+            String fallback = kind.inputAt(0).type == NodeGraph.ValueType.BOOLEAN ? "true"
+                    : kind.inputAt(0).type == NodeGraph.ValueType.NUMBER ? "42" : "key";
+            require(sample.setInputText(op, 0, fallback) && sample.connect(event, output)
+                    && sample.connectData(op, output), "Boolean codec fixture");
+            String rawBoolean = NodeGraphStore.encode(sample);
+            NodeGraph roundTrip = NodeGraphStore.decode(rawBoolean);
+            require(rawBoolean.startsWith("CLNODE3\n")
+                    && roundTrip.nodes().get(0).inputText(0).equals(fallback)
+                    && rawBoolean.equals(NodeGraphStore.encode(roundTrip))
+                    && sample.preview().code.equals(roundTrip.preview().code),
+                    "Boolean operator round trip " + kind);
+        }
+        reject("CLNODE2\n1\nNOT 0.0 0.0 -1 -1 0\n\n");
         System.out.println("Portable Node graph codec checks passed");
     }
 }

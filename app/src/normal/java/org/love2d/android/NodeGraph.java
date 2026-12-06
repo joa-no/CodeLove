@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, EXTERNAL, GRAPHICS, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, EXTERNAL, GRAPHICS, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -81,7 +81,18 @@ final class NodeGraph {
         GRAPHICS_PRINT("love.graphics.print", null, Category.GRAPHICS, null, null, null,
                 new Input("value", ValueType.ANY, "Hello"), numeric("X", "20"), numeric("Y", "20")),
         GRAPHICS_WIDTH("love.graphics.getWidth", null, Category.GRAPHICS, null, ValueType.NUMBER, null),
-        GRAPHICS_HEIGHT("love.graphics.getHeight", null, Category.GRAPHICS, null, ValueType.NUMBER, null);
+        GRAPHICS_HEIGHT("love.graphics.getHeight", null, Category.GRAPHICS, null, ValueType.NUMBER, null),
+
+        EQUAL("equal", Category.COMPARISON, "==", ValueType.ANY),
+        NOT_EQUAL("not_equal", Category.COMPARISON, "~=", ValueType.ANY),
+        GREATER("greater", Category.COMPARISON, ">", ValueType.NUMBER),
+        LESS("less", Category.COMPARISON, "<", ValueType.NUMBER),
+        GREATER_EQUAL("greater_equal", Category.COMPARISON, ">=", ValueType.NUMBER),
+        LESS_EQUAL("less_equal", Category.COMPARISON, "<=", ValueType.NUMBER),
+        AND("and", Category.LOGIC, "and", ValueType.BOOLEAN),
+        OR("or", Category.LOGIC, "or", ValueType.BOOLEAN),
+        NOT("not", null, Category.LOGIC, null, ValueType.BOOLEAN, "not",
+                new Input("value", ValueType.BOOLEAN, "false"));
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -111,6 +122,11 @@ final class NodeGraph {
                     new Input("A", ValueType.NUMBER, "0"),
                     new Input("B", ValueType.NUMBER, rightDefault));
         }
+        Kind(String title, Category category, String operator, ValueType operand) {
+            this(title, null, category, null, ValueType.BOOLEAN, operator,
+                    new Input("A", operand, defaultValue(operand)),
+                    new Input("B", operand, defaultValue(operand)));
+        }
         Kind(String title, String callbackParameters, Category category,
                 ValueType parameterType, ValueType dataOutputType, String operator, Input... inputs) {
             this.title = title;
@@ -131,6 +147,7 @@ final class NodeGraph {
         boolean hasMathPreview() { return operator != null && inputCount() == 2
                 && inputAt(0).type == ValueType.NUMBER && inputAt(1).type == ValueType.NUMBER
                 && dataOutputType == ValueType.NUMBER; }
+        boolean hasBooleanPreview() { return category == Category.COMPARISON || category == Category.LOGIC; }
         boolean hasShapePreview() {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
                     || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
@@ -207,6 +224,42 @@ final class NodeGraph {
             double magnitude = Math.abs(result);
             return magnitude >= 0.000001 && magnitude < 1e12
                     ? display.toPlainString() : display.toString();
+        }
+
+        /** Literal-only preview. Unconnected ANY ports are text, just like Print. */
+        String previewBoolean(String[] draft) {
+            if (!kind.hasBooleanPreview() || draft == null || draft.length != kind.inputCount()) return null;
+            String[] values = new String[draft.length];
+            ValueType[] types = new ValueType[draft.length];
+            for (int i = 0; i < draft.length; i++) {
+                Node source = sources[i];
+                if (source != null && source.kind != Kind.NUMBER && source.kind != Kind.TEXT
+                        && source.kind != Kind.BOOLEAN) return null;
+                types[i] = source == null ? kind.inputAt(i).type : source.kind.dataOutputType;
+                if (types[i] == ValueType.ANY) types[i] = ValueType.TEXT;
+                values[i] = validatedText(types[i], source == null ? draft[i] : source.text);
+                if (values[i] == null) return null;
+            }
+            boolean result;
+            if (kind == Kind.NOT) result = !Boolean.parseBoolean(values[0]);
+            else if (kind == Kind.AND) result = Boolean.parseBoolean(values[0]) && Boolean.parseBoolean(values[1]);
+            else if (kind == Kind.OR) result = Boolean.parseBoolean(values[0]) || Boolean.parseBoolean(values[1]);
+            else if (kind == Kind.EQUAL || kind == Kind.NOT_EQUAL) {
+                boolean equal = types[0] == types[1] && (types[0] == ValueType.NUMBER
+                        ? Double.parseDouble(values[0]) == Double.parseDouble(values[1])
+                        : values[0].equals(values[1]));
+                result = kind == Kind.EQUAL ? equal : !equal;
+            } else {
+                double a = Double.parseDouble(values[0]), b = Double.parseDouble(values[1]);
+                switch (kind) {
+                    case GREATER: result = a > b; break;
+                    case LESS: result = a < b; break;
+                    case GREATER_EQUAL: result = a >= b; break;
+                    case LESS_EQUAL: result = a <= b; break;
+                    default: return null;
+                }
+            }
+            return Boolean.toString(result);
         }
 
         /** Isolated graphic preview: resolve only literal sources, never evaluate a graph or Lua. */
@@ -729,13 +782,17 @@ final class NodeGraph {
             int index = nodes.indexOf(node);
             String name = "_cl_values[" + (index + 1) + "]";
             if (!emitted[index]) {
-                String left = input(node, 0), right = input(node, 1);
+                String left = input(node, 0);
+                String right = node.kind.inputCount() == 2 ? input(node, 1) : null;
                 if (!tableCreated) {
                     code.append("    local _cl_values = {}\n");
                     tableCreated = true;
                 }
-                code.append("    ").append(name).append(" = (").append(left).append(") ")
-                        .append(node.kind.operator).append(" (").append(right).append(")\n");
+                code.append("    ").append(name).append(" = ");
+                if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
+                else code.append("(").append(left).append(") ").append(node.kind.operator)
+                        .append(" (").append(right).append(")");
+                code.append('\n');
                 emitted[index] = true;
             }
             return name;

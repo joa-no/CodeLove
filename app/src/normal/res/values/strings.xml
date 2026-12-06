@@ -483,4 +483,16 @@
     <string name="cl_node_reference_note">Preview only. Device sizes are estimates in logical units.</string>
     <string name="cl_node_reference_horizontal">Landscape</string>
     <string name="cl_node_reference_vertical">Portrait</string>
+    <string name="cl_node_category_comparison">Comparison</string>
+    <string name="cl_node_category_logic">Logic</string>
+    <string name="cl_node_logic_equal">Equal</string>
+    <string name="cl_node_logic_not_equal">Not equal</string>
+    <string name="cl_node_logic_greater">Greater than</string>
+    <string name="cl_node_logic_less">Less than</string>
+    <string name="cl_node_logic_greater_equal">Greater or equal</string>
+    <string name="cl_node_logic_less_equal">Less or equal</string>
+    <string name="cl_node_logic_and">AND</string>
+    <string name="cl_node_logic_or">OR</string>
+    <string name="cl_node_logic_not">NOT</string>
+    <string name="cl_node_comparison_text_operand">%1$s (text)</string>
 </resources>

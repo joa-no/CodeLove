@@ -439,6 +439,10 @@ final class NodeEditorView extends FrameLayout {
             return Workspace.isLightTheme() ? 0xFF236F88 : 0xFF83C8DF;
         if (category == NodeGraph.Category.MATH)
             return Workspace.isLightTheme() ? 0xFF91621B : 0xFFE1BD77;
+        if (category == NodeGraph.Category.COMPARISON)
+            return Workspace.isLightTheme() ? 0xFF7851A0 : 0xFFC2A5EF;
+        if (category == NodeGraph.Category.LOGIC)
+            return Workspace.isLightTheme() ? 0xFF356D54 : 0xFF87CDAA;
         if (category == NodeGraph.Category.EXTERNAL)
             return Workspace.isLightTheme() ? 0xFF3167A2 : 0xFF8CB8EF;
         if (category == NodeGraph.Category.GRAPHICS)
@@ -464,6 +468,15 @@ final class NodeEditorView extends FrameLayout {
             case DIVIDE: return activity.getString(R.string.cl_node_math_divide);
             case MODULO: return activity.getString(R.string.cl_node_math_modulo);
             case POWER: return activity.getString(R.string.cl_node_math_power);
+            case EQUAL: return activity.getString(R.string.cl_node_logic_equal);
+            case NOT_EQUAL: return activity.getString(R.string.cl_node_logic_not_equal);
+            case GREATER: return activity.getString(R.string.cl_node_logic_greater);
+            case LESS: return activity.getString(R.string.cl_node_logic_less);
+            case GREATER_EQUAL: return activity.getString(R.string.cl_node_logic_greater_equal);
+            case LESS_EQUAL: return activity.getString(R.string.cl_node_logic_less_equal);
+            case AND: return activity.getString(R.string.cl_node_logic_and);
+            case OR: return activity.getString(R.string.cl_node_logic_or);
+            case NOT: return activity.getString(R.string.cl_node_logic_not);
             case EXTERNAL_GET_NUMBER: return activity.getString(R.string.cl_node_external_get_number);
             case EXTERNAL_SET_NUMBER: return activity.getString(R.string.cl_node_external_set_number);
             case EXTERNAL_GET_TEXT: return activity.getString(R.string.cl_node_external_get_text);
@@ -499,6 +512,8 @@ final class NodeEditorView extends FrameLayout {
             case VALUES: return R.string.cl_node_category_values;
             case VARIABLES: return R.string.cl_node_category_variables;
             case MATH: return R.string.cl_node_category_math;
+            case COMPARISON: return R.string.cl_node_category_comparison;
+            case LOGIC: return R.string.cl_node_category_logic;
             case DEBUG: return R.string.cl_node_category_debug;
             case EXTERNAL: return R.string.cl_node_category_external;
             case GRAPHICS: return R.string.cl_node_category_graphics;
@@ -708,6 +723,13 @@ final class NodeEditorView extends FrameLayout {
         String name = node.kind.inputAt(port).name;
         switch (name) {
             case "value": return activity.getString(R.string.cl_node_value_input);
+            case "A":
+            case "B":
+                if (node.kind.category == NodeGraph.Category.COMPARISON
+                        && node.kind.inputAt(port).type == NodeGraph.ValueType.ANY
+                        && node.dataSource(port) == null)
+                    return activity.getString(R.string.cl_node_comparison_text_operand, name);
+                return name;
             case "argument": return activity.getString(R.string.cl_node_external_argument);
             case "width": return activity.getString(R.string.cl_node_graphics_width_input);
             case "height": return activity.getString(R.string.cl_node_graphics_height_input);
@@ -884,7 +906,8 @@ final class NodeEditorView extends FrameLayout {
             graphicPreview.addView(previewBody, new LinearLayout.LayoutParams(-1, -2));
             graphicPreview.addView(viewportStatus, new LinearLayout.LayoutParams(-1, -2));
         }
-        LinearLayout resultPanel = node.kind.hasMathPreview() ? new LinearLayout(activity) : null;
+        LinearLayout resultPanel = node.kind.hasMathPreview() || node.kind.hasBooleanPreview()
+                ? new LinearLayout(activity) : null;
         TextView resultValue = resultPanel == null ? null : catalogText("", 16, Workspace.COLOR_FOLDER);
         if (resultPanel != null) {
             resultPanel.setGravity(Gravity.CENTER_VERTICAL);
@@ -918,7 +941,7 @@ final class NodeEditorView extends FrameLayout {
             heading.primary.setEnabled((editable || (reference != null && reference.isChanged()))
                     && problem == null);
             if (resultValue != null) {
-                String result = node.previewMath(draft);
+                String result = node.kind.hasBooleanPreview() ? node.previewBoolean(draft) : node.previewMath(draft);
                 resultValue.setText(result == null
                         ? activity.getString(R.string.cl_node_math_unavailable) : result);
                 resultValue.setTextColor(result == null ? Workspace.COLOR_MUTED : Workspace.COLOR_FOLDER);
@@ -1017,7 +1040,7 @@ final class NodeEditorView extends FrameLayout {
                 });
                 cell.addView(choices, new LinearLayout.LayoutParams(-1, -2));
             } else {
-                boolean multiline = !numeric && !named;
+                boolean multiline = !numeric && !named && node.kind.category != NodeGraph.Category.COMPARISON;
                 EditText value = numeric ? new ScrubNumberField() : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);

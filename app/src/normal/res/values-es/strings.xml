@@ -483,4 +483,16 @@
     <string name="cl_node_reference_note">Solo la vista previa. Los tamaños del dispositivo son estimaciones en unidades lógicas.</string>
     <string name="cl_node_reference_horizontal">Horizontal</string>
     <string name="cl_node_reference_vertical">Vertical</string>
+    <string name="cl_node_category_comparison">Comparación</string>
+    <string name="cl_node_category_logic">Lógica</string>
+    <string name="cl_node_logic_equal">Igual</string>
+    <string name="cl_node_logic_not_equal">Distinto</string>
+    <string name="cl_node_logic_greater">Mayor que</string>
+    <string name="cl_node_logic_less">Menor que</string>
+    <string name="cl_node_logic_greater_equal">Mayor o igual</string>
+    <string name="cl_node_logic_less_equal">Menor o igual</string>
+    <string name="cl_node_logic_and">Y (AND)</string>
+    <string name="cl_node_logic_or">O (OR)</string>
+    <string name="cl_node_logic_not">NO (NOT)</string>
+    <string name="cl_node_comparison_text_operand">%1$s (texto)</string>
 </resources>

@@ -196,7 +196,62 @@ public final class NodeGraphCheck {
         require(g.connectionsOf(null).isEmpty() && !g.hasConnections(null), "No selection");
     }
 
+    private static void checkBooleanOperators() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Kind[] ordered = {NodeGraph.Kind.GREATER, NodeGraph.Kind.LESS,
+                NodeGraph.Kind.GREATER_EQUAL, NodeGraph.Kind.LESS_EQUAL};
+        String[] expected = {"true", "false", "true", "false"};
+        for (int i = 0; i < ordered.length; i++) {
+            NodeGraph.Node n = g.add(ordered[i], 0, 0);
+            require(expected[i].equals(n.previewBoolean(new String[]{"80", "50"})), "Numeric comparison");
+            require(n.previewBoolean(new String[]{"bad", "50"}) == null, "Invalid numeric comparison");
+        }
+        require("true".equals(g.add(NodeGraph.Kind.GREATER_EQUAL, 0, 0)
+                .previewBoolean(new String[]{"5", "5"})), "Inclusive greater");
+        require("true".equals(g.add(NodeGraph.Kind.LESS_EQUAL, 0, 0)
+                .previewBoolean(new String[]{"5", "5"})), "Inclusive less");
+        NodeGraph.Node eq = g.add(NodeGraph.Kind.EQUAL, 0, 0);
+        NodeGraph.Node ne = g.add(NodeGraph.Kind.NOT_EQUAL, 0, 0);
+        require("true".equals(eq.previewBoolean(new String[]{"door", "door"})), "Text equality");
+        require("true".equals(ne.previewBoolean(new String[]{"door", "key"})), "Text inequality");
+        NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(g.setText(number, "5") && g.connectData(number, eq, 0), "Typed equality");
+        require("false".equals(eq.previewBoolean(new String[]{"", "5"})), "Number is not text");
+        NodeGraph.Node number2 = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(g.setText(number2, "5.0") && g.connectData(number2, eq, 1), "Numeric equality input");
+        require("true".equals(eq.previewBoolean(new String[]{"", ""})), "Numeric equality");
+        NodeGraph.Node and = g.add(NodeGraph.Kind.AND, 0, 0);
+        NodeGraph.Node or = g.add(NodeGraph.Kind.OR, 0, 0);
+        NodeGraph.Node not = g.add(NodeGraph.Kind.NOT, 0, 0);
+        for (String a : new String[]{"true", "false"}) for (String b : new String[]{"true", "false"}) {
+            boolean av = Boolean.parseBoolean(a), bv = Boolean.parseBoolean(b);
+            require(Boolean.toString(av && bv).equals(and.previewBoolean(new String[]{a, b})), "AND truth table");
+            require(Boolean.toString(av || bv).equals(or.previewBoolean(new String[]{a, b})), "OR truth table");
+            require(Boolean.toString(!av).equals(not.previewBoolean(new String[]{a})), "NOT truth table");
+        }
+        require(!g.connectData(number, and, 0) && !g.connectData(not, orderedNode(g), 0),
+                "Reject incompatible data types");
+        require(g.connectData(eq, and, 0) && g.connectData(and, not, 0)
+                && !g.connectData(not, and, 1), "Boolean chain and cycle rejection");
+        require(and.previewBoolean(new String[]{"false", "true"}) == null, "Computed input preview unavailable");
+        NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(load, print) && g.connectData(not, print), "Boolean output consumed by print");
+        String lua = g.preview().code;
+        require(g.preview().isRunnable() && lua.contains("(5) == (5.0)")
+                && lua.contains(" and (false)") && lua.contains(" = not (")
+                && lua.contains("print(_cl_values["), "Generated boolean Lua: " + lua);
+        g.markSaved();
+        not.previewBoolean(new String[]{"true"});
+        require(!g.isDirty(), "Boolean previews never mutate graph");
+    }
+
+    private static NodeGraph.Node orderedNode(NodeGraph g) {
+        return g.nodes().get(0);
+    }
+
     public static void main(String[] args) {
+        checkBooleanOperators();
         checkConnectionSelection();
         checkGraphicPreviews();
         checkMathPreviews();
