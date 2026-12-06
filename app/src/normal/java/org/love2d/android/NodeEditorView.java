@@ -726,6 +726,13 @@ final class NodeEditorView extends FrameLayout {
         final NodeGraph.Node node = selected;
         List<NodeGraph.Connection> connections = current.connectionsOf(node);
         if (connections.isEmpty()) return;
+        if (connections.size() == 1) {
+            if (current.disconnectConnection(connections.get(0))) {
+                pending = null;
+                refreshContent();
+            }
+            return;
+        }
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
         CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
@@ -738,7 +745,9 @@ final class NodeEditorView extends FrameLayout {
         choices.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(choices, new ScrollView.LayoutParams(-1, -2));
-        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        // Measure the actual rows, including wrapped labels. Keep the header fixed,
+        // and scroll all selection controls together on short landscape displays.
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
 
         java.util.ArrayList<android.widget.CheckBox> checks = new java.util.ArrayList<>();
         TextView selectAll = control();
@@ -775,8 +784,8 @@ final class NodeEditorView extends FrameLayout {
             for (android.widget.CheckBox check : checks) all &= check.isChecked();
             for (android.widget.CheckBox check : checks) check.setChecked(!all);
         });
-        panel.addView(selectAll, new LinearLayout.LayoutParams(-1, dp(40)));
-        panel.addView(count);
+        choices.addView(selectAll, new LinearLayout.LayoutParams(-1, dp(40)));
+        choices.addView(count);
         heading.primary.setOnClickListener(v -> {
             if (graph != current || !current.nodes().contains(node)) {
                 dialog.dismiss();
@@ -789,7 +798,7 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         update.run();
-        openNodeDialog(dialog, panel, 460, Math.min(340, 114 + 54 * connections.size()), null);
+        openNodeDialog(dialog, panel, 460, WindowManager.LayoutParams.WRAP_CONTENT, null);
     }
 
     private void showParameters() {
