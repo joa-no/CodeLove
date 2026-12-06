@@ -124,8 +124,22 @@ jobs:
           sdkmanager "ndk;27.3.13750724"
         fi
         python3 tools/prepare_ndk_runtime_notice.py "$NDK"
+    - name: Check JVM source notice collector
+      run: python3 -m unittest discover -s tools -p 'test_jvm_source_notices.py' -v
+    - name: Restore exact JVM source artifacts
+      id: jvm-source-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/codelove-jvm-source-notices
+        key: jvm-source-notices-v1-${{ hashFiles('tools/collect_jvm_source_notices.py') }}
     - name: Collect exact Guava and JetBrains source notices
-      run: python3 tools/collect_jvm_source_notices.py
+      run: python3 tools/collect_jvm_source_notices.py --cache-dir "$RUNNER_TEMP/codelove-jvm-source-notices"
+    - name: Save verified JVM source artifacts
+      if: steps.jvm-source-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/codelove-jvm-source-notices
+        key: ${{ steps.jvm-source-cache.outputs.cache-primary-key }}
     - name: Prepare bundled offline embed template
       shell: bash
       run: |

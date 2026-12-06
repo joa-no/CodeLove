@@ -3,51 +3,106 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Collect verbatim copyright/license headers from the exact Maven source JARs."""
+import argparse
 import hashlib
+import io
+import json
 from pathlib import Path
 import re
 import subprocess
 import tempfile
-from zipfile import ZipFile
+import time
+from zipfile import BadZipFile, ZipFile
 
 root = Path(__file__).resolve().parents[1]
 coordinates = (
     ("com.google.guava", "listenablefuture", "1.0"),
     ("org.jetbrains", "annotations", "13.0"),
 )
-bases = ("https://repo.maven.apache.org/maven2/", "https://repo1.maven.org/maven2/")
-out = [b"Supplemental source copyright and license notices\n"
-       b"Original headers and notice files from the exact Maven Central source artifacts.\n"
-       b"The Apache 2.0 license text is in jvm-dependency-notices.txt.\n"]
-with tempfile.TemporaryDirectory() as tmp:
-    for group, artifact, version in coordinates:
-        filename = f"{artifact}-{version}-sources.jar"
-        relative = group.replace(".", "/") + f"/{artifact}/{version}/{filename}"
-        path = Path(tmp) / filename
-        for base in bases:
-            url = base + relative
-            try:
-                for address, target in ((url, path), (url + ".sha1", path.with_suffix(".sha1"))):
-                    subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
-                                    "--retry", "2", "--retry-max-time", "90",
-                                    "--connect-timeout", "20", "--max-time", "60",
-                                    "--output", str(target), address], check=True)
-            except subprocess.CalledProcessError:
-                if base == bases[-1]:
-                    raise
-            else:
-                break
-        payload = path.read_bytes()
-        expected = path.with_suffix(".sha1").read_text().split()[0].lower()
-        if hashlib.sha1(payload).hexdigest() != expected:
-            raise SystemExit("Maven Central checksum mismatch: " + filename)
-        out.append(("\n" + "=" * 64 + "\n" + ":".join((group, artifact, version))
+bases = (
+    "https://repo.maven.apache.org/maven2/",
+    "https://maven-central.storage-download.googleapis.com/maven2/",
+    "https://repo1.maven.org/maven2/",
+)
+
+
+def download(url, target):
+    subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                    "--proto", "=https", "--proto-redir", "=https",
+                    "--connect-timeout", "20", "--max-time", "60",
+                    "--output", str(target), url], check=True)
+
+
+def verify(payload, expected, filename):
+    if not re.fullmatch(r"[0-9a-f]{40}", expected) or hashlib.sha1(payload).hexdigest() != expected:
+        raise ValueError("Maven Central checksum mismatch: " + filename)
+    with ZipFile(io.BytesIO(payload)) as jar:
+        if jar.testzip() is not None:
+            raise ValueError("Corrupt source JAR: " + filename)
+
+
+def source_artifact(cache, coordinate):
+    group, artifact, version = coordinate
+    filename = f"{artifact}-{version}-sources.jar"
+    relative = group.replace(".", "/") + f"/{artifact}/{version}/{filename}"
+    urls = tuple(base + relative for base in bases)
+    path = cache / relative
+    metadata = path.with_suffix(".json")
+    if path.is_file() or metadata.is_file():
+        try:
+            payload = path.read_bytes()
+            record = json.loads(metadata.read_text())
+            if record["url"] not in urls or record["sha256"] != hashlib.sha256(payload).hexdigest():
+                raise ValueError("Cached artifact metadata mismatch")
+            verify(payload, record["sha1"], filename)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, BadZipFile) as error:
+            print(f"Discarding invalid cached {filename}: {error}", flush=True)
+        else:
+            print(f"Using verified cached {filename}", flush=True)
+            return payload, record["url"]
+
+    # Try independent hosts before backing off. Never skip checksum verification.
+    last_error = None
+    with tempfile.TemporaryDirectory() as tmp:
+        jar_path = Path(tmp) / filename
+        checksum_path = jar_path.with_suffix(".sha1")
+        for delay in (0, 10, 30):
+            if delay:
+                print(f"All Maven mirrors failed; retrying in {delay}s", flush=True)
+                time.sleep(delay)
+            for url in urls:
+                try:
+                    download(url, jar_path)
+                    download(url + ".sha1", checksum_path)
+                except subprocess.CalledProcessError as error:
+                    last_error = error
+                    print(f"Download failed: {url}", flush=True)
+                    continue
+                payload = jar_path.read_bytes()
+                fields = checksum_path.read_text().split()
+                expected = fields[0].lower() if fields else ""
+                verify(payload, expected, filename)
+                record = {"url": url, "sha1": expected,
+                          "sha256": hashlib.sha256(payload).hexdigest()}
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(payload)
+                metadata.write_text(json.dumps(record, sort_keys=True) + "\n")
+                return payload, url
+    raise RuntimeError("Unable to obtain verified Maven source JAR: " + filename) from last_error
+
+
+def collect(cache):
+    out = [b"Supplemental source copyright and license notices\n"
+           b"Original headers and notice files from the exact Maven Central source artifacts.\n"
+           b"The Apache 2.0 license text is in jvm-dependency-notices.txt.\n"]
+    for coordinate in coordinates:
+        group, artifact, version = coordinate
+        payload, url = source_artifact(cache, coordinate)
+        out.append(("\n" + "=" * 64 + "\n" + ":".join(coordinate)
                     + "\nSource: " + url + "\nSHA-256: "
                     + hashlib.sha256(payload).hexdigest() + "\n").encode())
         count = 0
-        with ZipFile(path) as jar:
-            if jar.testzip() is not None:
-                raise SystemExit("Corrupt source JAR: " + filename)
+        with ZipFile(io.BytesIO(payload)) as jar:
             for name in sorted(jar.namelist()):
                 if name.endswith("/"):
                     continue
@@ -67,8 +122,24 @@ with tempfile.TemporaryDirectory() as tmp:
                 out.extend([b"\nFile: " + name.encode() + b"\n", notice, b"\n"])
                 count += 1
         if not count:
-            raise SystemExit("No source notice found: " + filename)
+            raise SystemExit("No source notice found: " + ":".join(coordinate))
         print(f"{group}:{artifact}:{version}: {count} original source notices")
-target = root / "app/src/main/assets/jvm-source-notices.txt"
-target.parent.mkdir(parents=True, exist_ok=True)
-target.write_bytes(b"".join(out))
+    return b"".join(out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache-dir", type=Path)
+    args = parser.parse_args()
+    if args.cache_dir is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = collect(Path(tmp))
+    else:
+        payload = collect(args.cache_dir)
+    target = root / "app/src/main/assets/jvm-source-notices.txt"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(payload)
+
+
+if __name__ == "__main__":
+    main()
