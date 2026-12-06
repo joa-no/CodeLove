@@ -856,14 +856,30 @@ final class NodeEditorView extends FrameLayout {
         }
         LinearLayout graphicPreview = node.kind.hasShapePreview() ? new LinearLayout(activity) : null;
         TextView previewStatus = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
-        View graphic = graphicPreview == null ? null : new GraphicParameterPreview(node, draft);
+        GraphicParameterPreview graphic = graphicPreview == null ? null : new GraphicParameterPreview(node);
+        LinearLayout previewDetails = graphicPreview == null ? null : new LinearLayout(activity);
+        TextView positionLabel = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
+        TextView positionValue = graphicPreview == null ? null : catalogText("", 12, Workspace.COLOR_FOLDER);
+        TextView dimensionLabel = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
+        TextView dimensionValue = graphicPreview == null ? null : catalogText("", 12, Workspace.COLOR_FOLDER);
         if (graphicPreview != null) {
             graphicPreview.setOrientation(LinearLayout.VERTICAL);
-            graphicPreview.setPadding(dp(8), dp(4), dp(8), dp(4));
+            graphicPreview.setPadding(dp(8), dp(6), dp(8), dp(6));
             graphicPreview.setBackground(surface(Workspace.COLOR_FIELD, 8));
             previewStatus.setText(R.string.cl_node_graphic_preview);
             graphicPreview.addView(previewStatus, new LinearLayout.LayoutParams(-1, -2));
-            graphicPreview.addView(graphic, new LinearLayout.LayoutParams(-1, dp(76)));
+            LinearLayout previewBody = new LinearLayout(activity);
+            previewBody.setGravity(Gravity.CENTER_VERTICAL);
+            previewBody.addView(graphic, new LinearLayout.LayoutParams(0, dp(124), 1.65f));
+            previewDetails.setOrientation(LinearLayout.VERTICAL);
+            previewDetails.setPadding(dp(6), 0, 0, 0);
+            previewDetails.addView(positionLabel);
+            previewDetails.addView(positionValue);
+            dimensionLabel.setPadding(0, dp(10), 0, 0);
+            previewDetails.addView(dimensionLabel);
+            previewDetails.addView(dimensionValue);
+            previewBody.addView(previewDetails, new LinearLayout.LayoutParams(0, -2, 1f));
+            graphicPreview.addView(previewBody, new LinearLayout.LayoutParams(-1, -2));
         }
         LinearLayout resultPanel = node.kind.hasMathPreview() ? new LinearLayout(activity) : null;
         TextView resultValue = resultPanel == null ? null : catalogText("", 16, Workspace.COLOR_FOLDER);
@@ -906,11 +922,30 @@ final class NodeEditorView extends FrameLayout {
                         + ": " + resultValue.getText());
             }
             if (graphic != null) {
-                boolean known = node.previewGraphics(draft) != null;
+                String[] values = node.previewGraphics(draft);
+                boolean known = values != null;
                 previewStatus.setText(known ? R.string.cl_node_graphic_preview
                         : R.string.cl_node_graphic_unavailable);
-                graphic.setContentDescription(previewStatus.getText());
-                graphic.invalidate();
+                previewDetails.setVisibility(known ? View.VISIBLE : View.GONE);
+                graphic.setValues(values);
+                if (known) {
+                    boolean text = node.kind == NodeGraph.Kind.GRAPHICS_PRINT;
+                    boolean line = node.kind == NodeGraph.Kind.GRAPHICS_LINE;
+                    positionLabel.setText(line ? R.string.cl_node_graphic_start : R.string.cl_node_graphic_position);
+                    positionValue.setText(values[text ? 1 : 0] + ", " + values[text ? 2 : 1]);
+                    dimensionLabel.setVisibility(text ? View.GONE : View.VISIBLE);
+                    dimensionValue.setVisibility(text ? View.GONE : View.VISIBLE);
+                    if (line) {
+                        dimensionLabel.setText(R.string.cl_node_graphic_end);
+                        dimensionValue.setText(values[2] + ", " + values[3]);
+                    } else if (node.kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
+                        dimensionLabel.setText(R.string.cl_node_graphics_radius_input);
+                        dimensionValue.setText(values[2]);
+                    } else if (!text) {
+                        dimensionLabel.setText(R.string.cl_node_graphic_dimensions);
+                        dimensionValue.setText(values[2] + " × " + values[3]);
+                    }
+                }
             }
         };
 
@@ -1261,107 +1296,89 @@ final class NodeEditorView extends FrameLayout {
 
     /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
     private final class GraphicParameterPreview extends View {
-        private final NodeGraph.Node node;
-        private final String[] draft;
-        private final String[] reference;
+        private final NodeGraph.Kind kind;
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-        // A stable minimum sample range makes ordinary size edits visibly change the preview.
-        private static final double SAMPLE_RANGE = 120.0;
+        private String[] values;
+        private NodeGraph.GraphicBounds bounds;
 
-        GraphicParameterPreview(NodeGraph.Node node, String[] draft) {
+        GraphicParameterPreview(NodeGraph.Node node) {
             super(activity);
-            this.node = node;
-            this.draft = draft;
-            String[] initial = node.previewGraphics(draft);
-            reference = initial != null ? initial : draft.clone();
+            kind = node.kind;
+            // Coordinate values are also available as accessible text beside the sample.
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
-        private float offset(String value, String origin, float room) {
-            if (room <= 0) return 0;
-            try {
-                double difference = (Double.parseDouble(value) - Double.parseDouble(origin)) / SAMPLE_RANGE;
-                if (Double.isNaN(difference)) return 0;
-                return (float) (Math.max(-1, Math.min(1, difference)) * room);
-            } catch (NumberFormatException ignored) { return 0; }
+        void setValues(String[] values) {
+            this.values = values;
+            bounds = values == null ? null : new NodeGraph.GraphicBounds(kind, values);
+            invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            String[] values = node.previewGraphics(draft);
-            if (values == null) return;
-            float inset = dp(8);
-            float width = getWidth() - 2 * inset;
-            float height = getHeight() - 2 * inset;
+            if (bounds == null) return;
+            float left = dp(18), top = dp(15);
+            float right = getWidth() - dp(8), bottom = getHeight() - dp(13);
+            float width = right - left, height = bottom - top;
             if (width <= 0 || height <= 0) return;
+            double scale = Math.min(width / bounds.spanX, height / bounds.spanY);
+            // Fit the origin and shape together; x and y always share a single scale.
+            float ox = left + (float) ((width - bounds.spanX * scale) / 2 - bounds.minX * scale);
+            float oy = top + (float) ((height - bounds.spanY * scale) / 2 - bounds.minY * scale);
+            float x = ox + (float) (bounds.x * scale), y = oy + (float) (bounds.y * scale);
+            float ex = ox + (float) (bounds.endX * scale), ey = oy + (float) (bounds.endY * scale);
+            float step = Math.max(dp(12), (float) (Math.max(bounds.spanX, bounds.spanY) * scale / 5));
+
+            canvas.save();
+            canvas.clipRect(left, top, right, bottom);
+            brush.setStyle(Paint.Style.STROKE);
+            brush.setStrokeWidth(dp(1));
+            brush.setColor(Workspace.COLOR_BORDER);
+            // Both grid axes use the same spacing, anchored at the coordinate origin.
+            for (float gx = ox - (float) Math.floor((ox - left) / step) * step; gx <= right; gx += step)
+                canvas.drawLine(gx, top, gx, bottom, brush);
+            for (float gy = oy - (float) Math.floor((oy - top) / step) * step; gy <= bottom; gy += step)
+                canvas.drawLine(left, gy, right, gy, brush);
+            brush.setColor(Workspace.COLOR_MUTED);
+            canvas.drawLine(left, oy, right, oy, brush);
+            canvas.drawLine(ox, top, ox, bottom, brush);
             brush.setColor(Workspace.COLOR_FOLDER);
+            brush.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(3), dp(3)}, 0));
+            canvas.drawLine(ox, y, x, y, brush);
+            canvas.drawLine(x, oy, x, y, brush);
+            brush.setPathEffect(null);
             brush.setStyle(Paint.Style.FILL);
-            if (node.kind == NodeGraph.Kind.GRAPHICS_PRINT) {
-                // Android text is an illustrative sample, not the runtime LÖVE font.
-                brush.setTextSize(dp(14));
+            if (kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
+                canvas.drawRect(Math.min(x, ex), Math.min(y, ey), Math.max(x, ex), Math.max(y, ey), brush);
+            } else if (kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
+                canvas.drawCircle(x, y, (float) (bounds.radius * scale), brush);
+            } else if (kind == NodeGraph.Kind.GRAPHICS_LINE) {
+                brush.setStrokeWidth(dp(2));
+                canvas.drawLine(x, y, ex, ey, brush);
+                canvas.drawCircle(ex, ey, dp(2), brush);
+            } else {
+                // Illustrative text, anchored at the real print position, not the runtime font.
+                brush.setTextSize(dp(11));
                 android.text.StaticLayout layout = android.text.StaticLayout.Builder
                         .obtain(values[0], 0, values[0].length(), new android.text.TextPaint(brush),
-                                Math.max(1, (int) width))
-                        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                                Math.max(1, (int) (right - x)))
+                        .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
                         .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
                 canvas.save();
-                canvas.clipRect(inset, inset, inset + width, inset + height);
-                float verticalRoom = Math.max(0, (height - layout.getHeight()) / 2f);
-                canvas.translate(inset + offset(values[1], reference[1], width / 4f),
-                        inset + verticalRoom + offset(values[2], reference[2], verticalRoom));
+                canvas.translate(x, y);
                 layout.draw(canvas);
                 canvas.restore();
-                return;
             }
-            float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            if (node.kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
-                double radius = Double.parseDouble(values[2]);
-                if (radius > 0) {
-                    double fraction = Math.min(1.0, radius / (SAMPLE_RANGE / 2));
-                    float r = (float) (fraction * Math.min(width, height) / 2);
-                    canvas.drawCircle(cx + offset(values[0], reference[0], width / 2 - r),
-                            cy + offset(values[1], reference[1], height / 2 - r), r, brush);
-                }
-                return;
-            }
-            double dx, dy;
-            double units = 1.0;
-            if (node.kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
-                dx = Math.abs(Double.parseDouble(values[2]));
-                dy = Math.abs(Double.parseDouble(values[3]));
-            } else {
-                double x1 = Double.parseDouble(values[0]), y1 = Double.parseDouble(values[1]);
-                double x2 = Double.parseDouble(values[2]), y2 = Double.parseDouble(values[3]);
-                // Normalize before subtraction to avoid overflow with finite extreme inputs.
-                double magnitude = Math.max(Math.max(Math.abs(x1), Math.abs(x2)),
-                        Math.max(Math.abs(y1), Math.abs(y2)));
-                if (magnitude == 0) return;
-                // Use direct subtraction where finite, otherwise use normalized endpoints.
-                dx = x2 - x1;
-                dy = y2 - y1;
-                if (Double.isInfinite(dx) || Double.isInfinite(dy)) {
-                    units = magnitude;
-                    dx = x2 / magnitude - x1 / magnitude;
-                    dy = y2 / magnitude - y1 / magnitude;
-                }
-            }
-            double magnitude = Math.max(Math.abs(dx), Math.abs(dy));
-            if (magnitude == 0) return;
-            dx /= magnitude;
-            dy /= magnitude;
-            double fit = Math.min(width / Math.max(Math.abs(dx), 1e-12),
-                    height / Math.max(Math.abs(dy), 1e-12));
-            double scale = Math.min(fit, Math.min(width, height) / SAMPLE_RANGE * magnitude * units);
-            float halfX = (float) (dx * scale / 2), halfY = (float) (dy * scale / 2);
-            if (node.kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
-                if (halfX > 0 && halfY > 0) {
-                    cx += offset(values[0], reference[0], width / 2 - halfX);
-                    cy += offset(values[1], reference[1], height / 2 - halfY);
-                    canvas.drawRect(cx - halfX, cy - halfY, cx + halfX, cy + halfY, brush);
-                }
-            } else {
-                brush.setStrokeWidth(dp(2));
-                canvas.drawLine(cx - halfX, cy - halfY, cx + halfX, cy + halfY, brush);
-            }
+            brush.setColor(Workspace.COLOR_TEXT);
+            canvas.drawCircle(x, y, dp(2), brush);
+            canvas.restore();
+            brush.setColor(Workspace.COLOR_MUTED);
+            brush.setTextSize(dp(9));
+            brush.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText("0,0", Math.max(0, Math.min(ox - dp(8), right - dp(18))),
+                    Math.max(dp(10), oy - dp(4)), brush);
+            canvas.drawText("X", right - dp(6), Math.max(dp(10), oy - dp(4)), brush);
+            canvas.drawText("Y", Math.max(0, ox - dp(9)), bottom + dp(10), brush);
         }
     }
 
@@ -1534,8 +1551,8 @@ final class NodeEditorView extends FrameLayout {
         scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
         body.addView(scroll, new LinearLayout.LayoutParams(0, -2, 1f));
         if (graphicPreview != null) {
-            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(136), -2);
-            previewParams.setMargins(0, dp(12), dp(12), dp(8));
+            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(0, -2, 0.9f);
+            previewParams.setMargins(0, dp(4), dp(12), dp(8));
             body.addView(graphicPreview, previewParams);
         }
         Runnable finishEditing = () -> {
@@ -1557,7 +1574,7 @@ final class NodeEditorView extends FrameLayout {
         final android.view.ViewTreeObserver.OnGlobalLayoutListener layout = () -> {
             if (sync[0] != null) sync[0].run();
         };
-        openNodeDialog(dialog, shell, graphicPreview == null ? 460 : 600,
+        openNodeDialog(dialog, shell, graphicPreview == null ? 460 : 720,
                 WindowManager.LayoutParams.WRAP_CONTENT, () -> {
             if (dialog.getWindow() != null) {
                 View decor = dialog.getWindow().getDecorView();
@@ -1595,6 +1612,8 @@ final class NodeEditorView extends FrameLayout {
             if (compactPort[0] == active) return;
             compactPort[0] = active;
             boolean compact = active >= 0;
+            // Reserve the reduced keyboard viewport for the focused field and fixed actions.
+            if (graphicPreview != null) graphicPreview.setVisibility(compact ? View.GONE : View.VISIBLE);
             for (EditText field : fields) {
                 if (field instanceof ScrubNumberField)
                     ((ScrubNumberField) field).setScrubEnabled(!compact);

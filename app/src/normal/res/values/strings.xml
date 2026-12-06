@@ -346,7 +346,11 @@
     <string name="cl_node_preview">Lua preview</string>
     <string name="cl_node_text">Text</string>
     <string name="cl_node_apply_parameter">Apply</string>
-    <string name="cl_node_graphic_preview">Sample · auto fit</string>
+    <string name="cl_node_graphic_preview">Preview · coordinates</string>
+    <string name="cl_node_graphic_position">Position</string>
+    <string name="cl_node_graphic_dimensions">Dimensions</string>
+    <string name="cl_node_graphic_start">Start</string>
+    <string name="cl_node_graphic_end">End</string>
     <string name="cl_node_math_result">Result</string>
     <string name="cl_node_math_unavailable">Result unavailable</string>
     <string name="cl_node_graphic_unavailable">Preview unavailable</string>

@@ -236,6 +236,32 @@ final class NodeGraph {
                     : "value" : defaultValue(kind.parameterType);
         }
     }
+    /** Normalized preview geometry: include the origin and fit with one scale on both axes.
+     * Divide before adding dimensions so even extreme finite Lua coordinates cannot overflow. */
+    static final class GraphicBounds {
+        final double x, y, endX, endY, radius, minX, minY, spanX, spanY;
+
+        GraphicBounds(Kind kind, String[] values) {
+            int start = kind == Kind.GRAPHICS_PRINT ? 1 : 0;
+            double unit = 200.0;
+            for (int i = start; i < values.length; i++)
+                unit = Math.max(unit, Math.abs(Double.parseDouble(values[i])));
+            x = Double.parseDouble(values[start]) / unit;
+            y = Double.parseDouble(values[start + 1]) / unit;
+            radius = kind == Kind.GRAPHICS_CIRCLE ? Double.parseDouble(values[2]) / unit : 0;
+            endX = kind == Kind.GRAPHICS_RECTANGLE ? x + Double.parseDouble(values[2]) / unit
+                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[2]) / unit : x;
+            endY = kind == Kind.GRAPHICS_RECTANGLE ? y + Double.parseDouble(values[3]) / unit
+                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[3]) / unit : y;
+            minX = Math.min(0, Math.min(x - radius, endX));
+            minY = Math.min(0, Math.min(y - radius, endY));
+            double maxX = Math.max(0, Math.max(x + radius, endX));
+            double maxY = Math.max(0, Math.max(y + radius, endY));
+            spanX = Math.max(maxX - minX, 200.0 / unit);
+            spanY = Math.max(maxY - minY, 200.0 / unit);
+        }
+    }
+
     private static String defaultValue(ValueType type) {
         return type == ValueType.NUMBER ? "0" : type == ValueType.BOOLEAN ? "false" : "";
     }

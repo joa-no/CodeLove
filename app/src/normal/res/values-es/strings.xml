@@ -346,7 +346,11 @@
     <string name="cl_node_preview">Vista previa Lua</string>
     <string name="cl_node_text">Texto</string>
     <string name="cl_node_apply_parameter">Aplicar</string>
-    <string name="cl_node_graphic_preview">Muestra · escala automática</string>
+    <string name="cl_node_graphic_preview">Vista previa · coordenadas</string>
+    <string name="cl_node_graphic_position">Posición</string>
+    <string name="cl_node_graphic_dimensions">Dimensiones</string>
+    <string name="cl_node_graphic_start">Inicio</string>
+    <string name="cl_node_graphic_end">Fin</string>
     <string name="cl_node_math_result">Resultado</string>
     <string name="cl_node_math_unavailable">Resultado no disponible</string>
     <string name="cl_node_graphic_unavailable">Vista previa no disponible</string>

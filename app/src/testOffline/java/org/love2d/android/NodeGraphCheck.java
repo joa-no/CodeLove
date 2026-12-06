@@ -58,6 +58,28 @@ public final class NodeGraphCheck {
         require(java.util.Arrays.equals(rect.previewGraphics(draft), draft)
                 && rect.inputText(2).equals("80") && !g.isDirty(), "Preview does not edit graph");
         require(rect.previewGraphics(new String[]{"0", "0", "bad", "80"}) == null, "Invalid preview");
+        NodeGraph.GraphicBounds bounds = new NodeGraph.GraphicBounds(rect.kind, draft);
+        require(bounds.x == 0.5 && bounds.y == 0.5 && bounds.endX == 1.1
+                && bounds.minX == 0 && bounds.minY == 0 && bounds.spanY == 1,
+                "Rectangle uses absolute coordinates and includes origin");
+        NodeGraph.GraphicBounds negative = new NodeGraph.GraphicBounds(rect.kind,
+                new String[]{"-100", "50", "-80", "20"});
+        require(negative.minX == -0.9 && negative.endX == -0.9 && negative.minY == 0,
+                "Negative coordinates and dimensions remain visible");
+        NodeGraph.GraphicBounds circleBounds = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_CIRCLE,
+                new String[]{"-10", "20", "40"});
+        require(circleBounds.minX == -0.25 && circleBounds.radius == 0.2
+                && Math.abs(circleBounds.minY + 0.1) < 1e-12, "Circle bounds include radius");
+        NodeGraph.GraphicBounds extreme = new NodeGraph.GraphicBounds(rect.kind,
+                new String[]{"1e308", "-1e308", "1e308", "-1e308"});
+        require(extreme.endX == 2 && extreme.endY == -2 && extreme.spanX == 2 && extreme.spanY == 2,
+                "Normalized coordinates avoid overflowing rectangle endpoints");
+        NodeGraph.GraphicBounds lineBounds = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_LINE,
+                new String[]{"-1e308", "0", "1e308", "5"});
+        require(lineBounds.spanX == 2 && lineBounds.spanY > 0, "Extreme line remains finite");
+        NodeGraph.GraphicBounds textBounds = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_PRINT,
+                new String[]{"Hello", "40", "60"});
+        require(textBounds.x == 0.2 && textBounds.y == 0.3, "Text anchor uses print coordinates");
         NodeGraph.Node literal = g.add(NodeGraph.Kind.NUMBER, 0, 0);
         require(g.setText(literal, "42") && g.connectData(literal, rect, 2)
                 && rect.previewGraphics(draft)[2].equals("42"), "Connected literal preview");
