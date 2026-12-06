@@ -236,36 +236,46 @@ final class NodeGraph {
                     : "value" : defaultValue(kind.parameterType);
         }
     }
-    /** Fixed illustrative viewport, independent of the running game.
+    /** Configurable illustrative viewport, independent of the running game.
      * Normalize by its width before adding dimensions to avoid overflowing finite inputs. */
     static final class GraphicViewport {
         static final int WIDTH = 800, HEIGHT = 600;
-        static final double VIEW_HEIGHT = (double) HEIGHT / WIDTH;
-        // Beyond this range Canvas cannot reliably rasterize large circles or lines.
-        private static final double MAX_COMPLEX_COORDINATE = 1_000_000.0 / WIDTH;
+        static final int MAX_DIMENSION = 32768;
+        final double viewHeight;
+        private final double maxComplexCoordinate;
         enum Visibility { INSIDE, PARTIAL, OUTSIDE, UNAVAILABLE }
 
         final Kind kind;
         final double x, y, endX, endY, radius, minX, minY, maxX, maxY;
 
+        static boolean validDimension(int value) { return value > 0 && value <= MAX_DIMENSION; }
+
         GraphicViewport(Kind kind, String[] values) {
+            this(kind, values, WIDTH, HEIGHT);
+        }
+
+        GraphicViewport(Kind kind, String[] values, int width, int height) {
+            if (!validDimension(width) || !validDimension(height))
+                throw new IllegalArgumentException("Invalid preview reference");
             this.kind = kind;
+            viewHeight = (double) height / width;
+            maxComplexCoordinate = 1_000_000.0 / width;
             int start = kind == Kind.GRAPHICS_PRINT ? 1 : 0;
-            x = Double.parseDouble(values[start]) / WIDTH;
-            y = Double.parseDouble(values[start + 1]) / WIDTH;
-            radius = kind == Kind.GRAPHICS_CIRCLE ? Double.parseDouble(values[2]) / WIDTH : 0;
-            endX = kind == Kind.GRAPHICS_RECTANGLE ? x + Double.parseDouble(values[2]) / WIDTH
-                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[2]) / WIDTH : x;
-            endY = kind == Kind.GRAPHICS_RECTANGLE ? y + Double.parseDouble(values[3]) / WIDTH
-                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[3]) / WIDTH : y;
+            x = Double.parseDouble(values[start]) / width;
+            y = Double.parseDouble(values[start + 1]) / width;
+            radius = kind == Kind.GRAPHICS_CIRCLE ? Double.parseDouble(values[2]) / width : 0;
+            endX = kind == Kind.GRAPHICS_RECTANGLE ? x + Double.parseDouble(values[2]) / width
+                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[2]) / width : x;
+            endY = kind == Kind.GRAPHICS_RECTANGLE ? y + Double.parseDouble(values[3]) / width
+                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[3]) / width : y;
             minX = Math.min(x - radius, endX);
             minY = Math.min(y - radius, endY);
             maxX = Math.max(x + radius, endX);
             maxY = Math.max(y + radius, endY);
         }
 
-        private static boolean inside(double x, double y) {
-            return x >= 0 && x < 1 && y >= 0 && y < VIEW_HEIGHT;
+        private boolean inside(double x, double y) {
+            return x >= 0 && x < 1 && y >= 0 && y < viewHeight;
         }
 
         private static double clamp(double value, double limit) {
@@ -276,16 +286,16 @@ final class NodeGraph {
             // The runtime font and text dimensions are unknown; classify only the anchor.
             if (kind == Kind.GRAPHICS_PRINT)
                 return inside(x, y) ? Visibility.INSIDE : Visibility.OUTSIDE;
-            if (maxX < 0 || maxY < 0 || minX >= 1 || minY >= VIEW_HEIGHT)
+            if (maxX < 0 || maxY < 0 || minX >= 1 || minY >= viewHeight)
                 return Visibility.OUTSIDE;
-            if (minX >= 0 && minY >= 0 && maxX <= 1 && maxY <= VIEW_HEIGHT)
+            if (minX >= 0 && minY >= 0 && maxX <= 1 && maxY <= viewHeight)
                 return Visibility.INSIDE;
             if (kind == Kind.GRAPHICS_RECTANGLE) return Visibility.PARTIAL;
             if (Math.max(Math.max(Math.abs(minX), Math.abs(maxX)),
-                    Math.max(Math.abs(minY), Math.abs(maxY))) > MAX_COMPLEX_COORDINATE)
+                    Math.max(Math.abs(minY), Math.abs(maxY))) > maxComplexCoordinate)
                 return Visibility.UNAVAILABLE;
             if (kind == Kind.GRAPHICS_CIRCLE) {
-                double distance = Math.hypot(x - clamp(x, 1), y - clamp(y, VIEW_HEIGHT));
+                double distance = Math.hypot(x - clamp(x, 1), y - clamp(y, viewHeight));
                 return distance <= radius ? Visibility.PARTIAL : Visibility.OUTSIDE;
             }
             // Intersect the segment's parameter interval with each viewport axis.
@@ -297,7 +307,7 @@ final class NodeGraph {
                 high = Math.min(high, Math.max(a, b));
             }
             if (dy != 0) {
-                double a = -y / dy, b = (VIEW_HEIGHT - y) / dy;
+                double a = -y / dy, b = (viewHeight - y) / dy;
                 low = Math.max(low, Math.min(a, b));
                 high = Math.min(high, Math.max(a, b));
             }

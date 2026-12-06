@@ -73,6 +73,17 @@ public final class NodeGraphCheck {
         require(Math.abs(negative.minX + 0.075) < 1e-12
                 && negative.visibility() == NodeGraph.GraphicViewport.Visibility.PARTIAL,
                 "Negative dimensions are clipped at origin");
+        NodeGraph.GraphicViewport portrait = new NodeGraph.GraphicViewport(rect.kind,
+                new String[]{"255", "146", "300", "144"}, 411, 914);
+        require(portrait.visibility() == NodeGraph.GraphicViewport.Visibility.PARTIAL,
+                "Custom portrait reference clips rectangle at right");
+        require(new NodeGraph.GraphicViewport(rect.kind, new String[]{"255", "146", "300", "144"}, 914, 411)
+                .visibility() == NodeGraph.GraphicViewport.Visibility.INSIDE, "Landscape reference fits rectangle");
+        require(new NodeGraph.GraphicViewport(rect.kind, new String[]{"0", "1000", "20", "20"}, 600, 1200)
+                .visibility() == NodeGraph.GraphicViewport.Visibility.INSIDE, "Custom reference uses its own height");
+        require(!NodeGraph.GraphicViewport.validDimension(0)
+                && !NodeGraph.GraphicViewport.validDimension(32769)
+                && NodeGraph.GraphicViewport.validDimension(32768), "Reference dimension bounds");
         require(new NodeGraph.GraphicViewport(rect.kind, new String[]{"800", "0", "80", "80"})
                 .visibility() == NodeGraph.GraphicViewport.Visibility.OUTSIDE, "Right edge is outside");
         require(new NodeGraph.GraphicViewport(rect.kind, new String[]{"0", "600", "80", "80"})
