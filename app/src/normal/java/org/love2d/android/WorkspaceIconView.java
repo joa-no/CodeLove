@@ -40,6 +40,7 @@ final class WorkspaceIconView extends View {
     static final int NODE_UNLINK = 26;
     static final int UNDO = 27;
     static final int REDO = 28;
+    static final int NODE_LINK = 29;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -98,6 +99,20 @@ final class WorkspaceIconView extends View {
                 path.lineTo(10f, 17f);
                 path.moveTo(14f, 10f);
                 path.lineTo(14f, 17f);
+                break;
+            case NODE_LINK:
+                path.moveTo(10f, 15f);
+                path.lineTo(7f, 18f);
+                path.cubicTo(3f, 22f, -2f, 16f, 2f, 12f);
+                path.lineTo(6f, 8f);
+                path.cubicTo(8f, 6f, 11f, 6f, 13f, 8f);
+                path.moveTo(14f, 9f);
+                path.lineTo(17f, 6f);
+                path.cubicTo(21f, 2f, 26f, 8f, 22f, 12f);
+                path.lineTo(18f, 16f);
+                path.cubicTo(16f, 18f, 13f, 18f, 11f, 16f);
+                path.moveTo(8f, 16f);
+                path.lineTo(16f, 8f);
                 break;
             case NODE_UNLINK:
                 path.moveTo(9f, 15f);

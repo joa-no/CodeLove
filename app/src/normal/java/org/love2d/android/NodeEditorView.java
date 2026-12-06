@@ -687,10 +687,15 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private void addDialogHeading(LinearLayout panel, int resource) {
-        TextView heading = catalogText(activity.getString(resource), 16, Workspace.COLOR_TEXT);
+        addDialogHeading(panel, activity.getString(resource));
+    }
+
+    private TextView addDialogHeading(LinearLayout panel, String title) {
+        TextView heading = catalogText(title, 16, Workspace.COLOR_TEXT);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         heading.setPadding(0, 0, 0, dp(6));
         panel.addView(heading);
+        return heading;
     }
 
     private void openNodeDialog(Dialog dialog, View panel, int widthDp, int heightDp,
@@ -821,10 +826,7 @@ final class NodeEditorView extends FrameLayout {
         if (count == 0) return;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        TextView heading = catalogText(nodeTitle(node.kind), 16, Workspace.COLOR_TEXT);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setPadding(0, 0, 0, dp(6));
-        panel.addView(heading);
+        TextView heading = addDialogHeading(panel, nodeTitle(node.kind));
 
         String originalText = node.text();
         String[] original = new String[count];
@@ -851,8 +853,11 @@ final class NodeEditorView extends FrameLayout {
         }
         Runnable validate = () -> {
             String problem = null;
+            boolean editable = false;
             for (int i = 0; i < count; i++) {
-                if (sources[i] == null && NodeGraph.validatedParameter(node.kind, ports[i], draft[i]) == null) {
+                if (sources[i] != null) continue;
+                editable = true;
+                if (NodeGraph.validatedParameter(node.kind, ports[i], draft[i]) == null) {
                     int message = ports[i] < 0 && node.kind.isVariable() ? R.string.cl_node_invalid_variable_name
                             : ports[i] < 0 && node.kind.isExternal() ? R.string.cl_node_invalid_external_reference
                             : types[i] == NodeGraph.ValueType.NUMBER ? R.string.cl_node_invalid_number
@@ -863,8 +868,7 @@ final class NodeEditorView extends FrameLayout {
             }
             error.setText(problem);
             error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
-            apply.setEnabled(problem == null);
-            apply.setAlpha(problem == null ? 1f : 0.45f);
+            setParameterApplyEnabled(apply, editable && problem == null);
         };
 
         LinearLayout row = null;
@@ -890,15 +894,9 @@ final class NodeEditorView extends FrameLayout {
 
             if (sources[i] != null) {
                 NodeGraph.Node source = sources[i];
-                TextView connected = catalogText(activity.getString(R.string.cl_node_parameter_connected,
-                        nodeTitle(source.kind) + (source.kind.parameterType == null ? "" : " · " + source.text())),
-                        13, Workspace.COLOR_TEXT);
-                connected.setMaxLines(2);
-                connected.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                connected.setMinHeight(dp(48));
-                connected.setGravity(Gravity.CENTER_VERTICAL);
-                connected.setPadding(dp(8), dp(4), dp(8), dp(4));
-                connected.setBackground(surface(Workspace.COLOR_FIELD, 8));
+                String name = nodeTitle(source.kind)
+                        + (source.kind.parameterType == null ? "" : " · " + source.text());
+                LinearLayout connected = connectedParameter(name, 13, false);
                 cell.addView(connected, new LinearLayout.LayoutParams(-1, -2));
                 TextView fallback = catalogText(activity.getString(R.string.cl_node_value_fallback)
                         + ": " + original[i], 11, Workspace.COLOR_MUTED);
@@ -933,7 +931,7 @@ final class NodeEditorView extends FrameLayout {
                 value.setGravity(numeric ? Gravity.CENTER : Gravity.TOP | Gravity.START);
                 value.setPadding(dp(10), dp(6), dp(10), dp(6));
                 value.setBackground(surface(Workspace.COLOR_FIELD, 8));
-                value.setHighlightColor(Workspace.accent().selection(Workspace.isLightTheme()));
+                applyParameterSelectionAppearance(value);
                 value.setRawInputType(numeric
                         ? android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                             | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -996,6 +994,62 @@ final class NodeEditorView extends FrameLayout {
         openAdaptiveParameters(dialog, panel, heading, actions, cells, fields);
     }
 
+    /** Connected inputs are informational, not text fields. */
+    private LinearLayout connectedParameter(String name, int textSize, boolean compact) {
+        LinearLayout info = new LinearLayout(activity);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setMinHeight(dp(48));
+        info.setPadding(dp(compact ? 2 : 6), dp(4), dp(compact ? 2 : 6), dp(4));
+        WorkspaceIconView link = new WorkspaceIconView(activity, WorkspaceIconView.NODE_LINK,
+                Workspace.COLOR_FOLDER);
+        link.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(16), dp(16));
+        iconParams.rightMargin = dp(6);
+        info.addView(link, iconParams);
+        TextView text = catalogText(activity.getString(R.string.cl_node_parameter_connected, name),
+                textSize, Workspace.COLOR_MUTED);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        return info;
+    }
+
+    private void setParameterApplyEnabled(TextView apply, boolean enabled) {
+        apply.setEnabled(enabled);
+        apply.setTextColor(enabled ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_MUTED);
+        apply.setBackground(surface(enabled ? Workspace.COLOR_FOLDER : Workspace.COLOR_FIELD, 9));
+    }
+
+    private void applyParameterSelectionAppearance(EditText field) {
+        field.setHighlightColor(Workspace.accent().selection(Workspace.isLightTheme()));
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            android.graphics.drawable.Drawable cursor = field.getTextCursorDrawable();
+            if (cursor != null) {
+                cursor = cursor.mutate();
+                cursor.setTint(Workspace.COLOR_FOLDER);
+                field.setTextCursorDrawable(cursor);
+            }
+            android.graphics.drawable.Drawable left = field.getTextSelectHandleLeft();
+            if (left != null) {
+                left = left.mutate();
+                left.setTint(Workspace.COLOR_FOLDER);
+                field.setTextSelectHandleLeft(left);
+            }
+            android.graphics.drawable.Drawable right = field.getTextSelectHandleRight();
+            if (right != null) {
+                right = right.mutate();
+                right.setTint(Workspace.COLOR_FOLDER);
+                field.setTextSelectHandleRight(right);
+            }
+            android.graphics.drawable.Drawable center = field.getTextSelectHandle();
+            if (center != null) {
+                center = center.mutate();
+                center.setTint(Workspace.COLOR_FOLDER);
+                field.setTextSelectHandle(center);
+            }
+        }
+    }
+
     private void styleParameterChoice(TextView choice, boolean selected) {
         choice.setSelected(selected);
         choice.setTextColor(selected ? Workspace.COLOR_ACCENT_TEXT : Workspace.COLOR_TEXT);
@@ -1006,7 +1060,7 @@ final class NodeEditorView extends FrameLayout {
     private void showColorParameters(NodeGraph current, NodeGraph.Node node) {
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        addDialogHeading(panel, R.string.cl_node_parameters);
+        View heading = addDialogHeading(panel, nodeTitle(node.kind));
         String[] original = new String[4];
         NodeGraph.Node[] sources = new NodeGraph.Node[4];
         for (int i = 0; i < 4; i++) {
@@ -1014,7 +1068,6 @@ final class NodeEditorView extends FrameLayout {
             sources[i] = node.dataSource(i);
         }
         String[] draft = original.clone();
-        View heading = panel.getChildAt(0);
         LinearLayout[] rows = new LinearLayout[4];
         EditText[] fields = new EditText[4];
         LinearLayout sample = new LinearLayout(activity);
@@ -1039,15 +1092,18 @@ final class NodeEditorView extends FrameLayout {
         TextView cancel = dialogButton(android.R.string.cancel, false);
         Runnable updatePreview = () -> {
             boolean valid = true;
-            for (int i = 0; i < 4; i++)
-                if (sources[i] == null && !NodeGraph.validColorEdit(original[i], draft[i])) valid = false;
+            boolean editable = false;
+            for (int i = 0; i < 4; i++) {
+                if (sources[i] != null) continue;
+                editable = true;
+                if (!NodeGraph.validColorEdit(original[i], draft[i])) valid = false;
+            }
             previewLabel.setText(!valid ? R.string.cl_node_color_range
                     : node.previewColor(draft) == null ? R.string.cl_node_color_dynamic
                     : R.string.cl_node_color_preview);
             error.setText(R.string.cl_node_color_range);
             error.setVisibility(valid ? View.GONE : View.VISIBLE);
-            apply.setEnabled(valid);
-            apply.setAlpha(valid ? 1f : 0.45f);
+            setParameterApplyEnabled(apply, editable && valid);
             swatch.invalidate();
         };
 
@@ -1072,15 +1128,12 @@ final class NodeEditorView extends FrameLayout {
                 boolean literal = source.kind == NodeGraph.Kind.NUMBER;
                 String name = literal ? source.text()
                         : source.kind.hasNamedParameter() ? source.text() : nodeTitle(source.kind);
-                TextView connected = catalogText(activity.getString(R.string.cl_node_parameter_connected, name),
-                        12, Workspace.COLOR_MUTED);
-                connected.setMaxLines(2);
-                connected.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                connected.setMaxWidth(dp(120));
-                row.addView(connected, new LinearLayout.LayoutParams(-2, -2));
+                LinearLayout connected = connectedParameter(name, 12, true);
+                row.addView(connected, new LinearLayout.LayoutParams(dp(132), -2));
                 slider.setEnabled(false);
                 slider.setAlpha(0.45f);
-                slider.setContentDescription(channel + " — " + connected.getText());
+                slider.setContentDescription(channel + " — "
+                        + activity.getString(R.string.cl_node_parameter_connected, name));
                 if (literal) slider.setProgress(colorProgress(source.text()));
                 else slider.setThumb(null);
             } else {
@@ -1092,6 +1145,7 @@ final class NodeEditorView extends FrameLayout {
                 value.setGravity(Gravity.CENTER);
                 value.setPadding(dp(6), 0, dp(6), 0);
                 value.setBackground(surface(Workspace.COLOR_FIELD, 8));
+                applyParameterSelectionAppearance(value);
                 // Keep existing decimal/exponent literals intact while requesting a numeric keyboard.
                 value.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER
                         | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
