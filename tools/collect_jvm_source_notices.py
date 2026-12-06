@@ -2,11 +2,12 @@
 # Copyright (c) 2026 joa-no (original CodeLove contributions)
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Collect verbatim copyright/license headers from the exact Maven source JARs."""
+"""Collect exact Maven source notices and stage verified signing-test JARs."""
 import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -18,6 +19,10 @@ root = Path(__file__).resolve().parents[1]
 coordinates = (
     ("com.google.guava", "listenablefuture", "1.0"),
     ("org.jetbrains", "annotations", "13.0"),
+)
+signing_coordinates = tuple(
+    ("org.bouncycastle", artifact, "1.86")
+    for artifact in ("bcprov-jdk18on", "bcutil-jdk18on", "bcpkix-jdk18on")
 )
 bases = (
     "https://repo.maven.apache.org/maven2/",
@@ -38,12 +43,13 @@ def verify(payload, expected, filename):
         raise ValueError("Maven Central checksum mismatch: " + filename)
     with ZipFile(io.BytesIO(payload)) as jar:
         if jar.testzip() is not None:
-            raise ValueError("Corrupt source JAR: " + filename)
+            raise ValueError("Corrupt JAR: " + filename)
 
 
-def source_artifact(cache, coordinate):
+def source_artifact(cache, coordinate, classifier="sources"):
     group, artifact, version = coordinate
-    filename = f"{artifact}-{version}-sources.jar"
+    suffix = "-" + classifier if classifier else ""
+    filename = f"{artifact}-{version}{suffix}.jar"
     relative = group.replace(".", "/") + f"/{artifact}/{version}/{filename}"
     urls = tuple(base + relative for base in bases)
     path = cache / relative
@@ -88,7 +94,33 @@ def source_artifact(cache, coordinate):
                 path.write_bytes(payload)
                 metadata.write_text(json.dumps(record, sort_keys=True) + "\n")
                 return payload, url
-    raise RuntimeError("Unable to obtain verified Maven source JAR: " + filename) from last_error
+    raise RuntimeError("Unable to obtain verified Maven JAR: " + filename) from last_error
+
+
+def signing_jar(cache, gradle_cache, coordinate):
+    group, artifact, version = coordinate
+    filename = f"{artifact}-{version}.jar"
+    # Gradle's module file cache stores the SHA-1 of the downloaded artifact
+    # as the parent directory name. Check it and ZIP integrity before reuse.
+    folder = gradle_cache / group / artifact / version
+    for path in sorted(folder.glob("*/" + filename)):
+        try:
+            payload = path.read_bytes()
+            verify(payload, path.parent.name, filename)
+        except (OSError, ValueError, RuntimeError, BadZipFile) as error:
+            print(f"Ignoring invalid Gradle cached {filename}: {error}", flush=True)
+            continue
+        print(f"Using Gradle cached {filename}", flush=True)
+        return payload
+    return source_artifact(cache, coordinate, classifier="")[0]
+
+
+def stage_signing_jars(cache, gradle_cache, output):
+    output.mkdir(parents=True, exist_ok=True)
+    for coordinate in signing_coordinates:
+        _, artifact, version = coordinate
+        payload = signing_jar(cache, gradle_cache, coordinate)
+        (output / f"{artifact}-{version}.jar").write_bytes(payload)
 
 
 def collect(cache):
@@ -130,7 +162,17 @@ def collect(cache):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir", type=Path)
+    parser.add_argument("--signing-jars", type=Path,
+                        help="Stage binary signing-test dependencies instead of collecting notices")
+    parser.add_argument("--gradle-cache-dir", type=Path, default=(
+        Path(os.environ.get("GRADLE_USER_HOME", str(Path.home() / ".gradle")))
+        / "caches" / "modules-2" / "files-2.1"))
     args = parser.parse_args()
+    if args.signing_jars is not None:
+        if args.cache_dir is None:
+            parser.error("--signing-jars requires --cache-dir")
+        stage_signing_jars(args.cache_dir, args.gradle_cache_dir, args.signing_jars)
+        return
     if args.cache_dir is None:
         with tempfile.TemporaryDirectory() as tmp:
             payload = collect(Path(tmp))

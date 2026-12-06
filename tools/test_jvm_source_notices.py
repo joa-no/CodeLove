@@ -70,6 +70,42 @@ class SourceNoticeTest(unittest.TestCase):
                 self.assertEqual(fetch.call_count, len(collector.bases) * 3)
                 self.assertEqual([call.args[0] for call in sleep.call_args_list], [10, 30])
 
+    def test_signing_jars_use_exact_gradle_cache(self):
+        gradle = self.cache / "gradle"
+        group, artifact, version = collector.signing_coordinates[0]
+        folder = gradle / group / artifact / version / hashlib.sha1(self.payload).hexdigest()
+        folder.mkdir(parents=True)
+        (folder / f"{artifact}-{version}.jar").write_bytes(self.payload)
+        with patch.object(collector, "download") as fetch:
+            self.assertEqual(collector.signing_jar(self.cache, gradle, (group, artifact, version)), self.payload)
+            fetch.assert_not_called()
+
+    def test_signing_jars_ignore_corrupt_gradle_cache_and_use_mirrors(self):
+        gradle = self.cache / "gradle"
+        group, artifact, version = collector.signing_coordinates[0]
+        folder = gradle / group / artifact / version / ("0" * 40)
+        folder.mkdir(parents=True)
+        (folder / f"{artifact}-{version}.jar").write_bytes(b"corrupt")
+        def first_mirror_fails(url, target):
+            if url.startswith(collector.bases[0]):
+                raise subprocess.CalledProcessError(22, "curl")
+            self.download(url, target)
+        with patch.object(collector, "download", side_effect=first_mirror_fails) as fetch:
+            self.assertEqual(collector.signing_jar(self.cache, gradle, (group, artifact, version)), self.payload)
+            self.assertEqual(fetch.call_count, 3)
+            self.assertTrue(fetch.call_args_list[1].args[0].endswith(f"{artifact}-{version}.jar"))
+        with patch.object(collector, "download") as fetch:
+            self.assertEqual(collector.signing_jar(self.cache, gradle, (group, artifact, version)), self.payload)
+            fetch.assert_not_called()
+
+    def test_stage_all_signing_jars(self):
+        output = self.cache / "output"
+        with patch.object(collector, "download", side_effect=self.download):
+            collector.stage_signing_jars(self.cache / "maven", self.cache / "gradle", output)
+        self.assertEqual({p.name for p in output.iterdir()},
+                         {f"{a}-{v}.jar" for _, a, v in collector.signing_coordinates})
+        self.assertTrue(all(p.read_bytes() == self.payload for p in output.iterdir()))
+
     def test_verbatim_notices(self):
         with patch.object(collector, "download", side_effect=self.download):
             result = collector.collect(self.cache)
