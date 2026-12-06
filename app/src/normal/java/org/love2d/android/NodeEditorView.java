@@ -998,7 +998,7 @@ final class NodeEditorView extends FrameLayout {
     private LinearLayout connectedParameter(String name, int textSize, boolean compact) {
         LinearLayout info = new LinearLayout(activity);
         info.setGravity(Gravity.CENTER_VERTICAL);
-        info.setMinHeight(dp(48));
+        info.setMinimumHeight(dp(48));
         info.setPadding(dp(compact ? 2 : 6), dp(4), dp(compact ? 2 : 6), dp(4));
         WorkspaceIconView link = new WorkspaceIconView(activity, WorkspaceIconView.NODE_LINK,
                 Workspace.COLOR_FOLDER);
