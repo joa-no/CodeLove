@@ -505,4 +505,7 @@
     <string name="cl_node_flow_true">Verdadero</string>
     <string name="cl_node_flow_false">Falso</string>
     <string name="cl_node_flow_body">Repetir</string>
+    <string name="cl_node_project_unavailable">Proyecto inaccesible</string>
+    <string name="cl_node_project_unavailable_detail">No se puede acceder a la carpeta del proyecto anterior. Los cambios de diagramas sin guardar no se pueden guardar allí en este momento. ¿Descartar esos cambios y abrir el proyecto seleccionado?</string>
+    <string name="cl_node_project_discard_continue">Descartar y continuar</string>
 </resources>

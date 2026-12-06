@@ -505,4 +505,7 @@
     <string name="cl_node_flow_true">True</string>
     <string name="cl_node_flow_false">False</string>
     <string name="cl_node_flow_body">Repeat</string>
+    <string name="cl_node_project_unavailable">Project unavailable</string>
+    <string name="cl_node_project_unavailable_detail">The previous project folder cannot be accessed. Unsaved diagram changes cannot be saved there right now. Discard these changes and open the selected project?</string>
+    <string name="cl_node_project_discard_continue">Discard and continue</string>
 </resources>

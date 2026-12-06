@@ -505,4 +505,7 @@
     <string name="cl_node_flow_true">Verdadeiro</string>
     <string name="cl_node_flow_false">Falso</string>
     <string name="cl_node_flow_body">Repetir</string>
+    <string name="cl_node_project_unavailable">Projeto inacessível</string>
+    <string name="cl_node_project_unavailable_detail">A pasta do projeto anterior está inacessível. As alterações não salvas dos diagramas não podem ser gravadas nela neste momento. Descartar essas alterações e abrir o projeto selecionado?</string>
+    <string name="cl_node_project_discard_continue">Descartar e continuar</string>
 </resources>

@@ -2798,33 +2798,7 @@ public final class Workspace {
                 return;
             }
 
-            boolean sameProject = workspace.activeSafStorage != null
-                    && workspace.activeSafStorage.matchesProject(treeUri, selection.documentId);
-            // Selecting the current SAF tree refreshes it without closing tabs.
-            if (!sameProject && workspace.editor != null && (workspace.editor.hasUnsavedTabs()
-                    || workspace.editor.hasUnsavedNodeGraphs())) {
-                workspace.editor.closeAllTabs();
-                return;
-            }
-
-            String error = SafProjectManager.register(activity, treeUri, grantedFlags,
-                selection.documentId, selection.displayName);
-            if (error != null) {
-                workspace.showProjectNotice(error);
-                return;
-            }
-
-            if (sameProject) {
-                workspace.editor.reconcileExternalTabs();
-                workspace.renderTree();
-                workspace.saveState();
-            } else {
-                DirectSafStorage storage = new DirectSafStorage(
-                    activity, treeUri, selection.documentId, selection.displayName);
-                workspace.selectDirectProject(storage);
-            }
-            workspace.dismissProjectNotice();
-            CodeLoveNotice.success(activity, R.string.cl_folder_selected);
+            workspace.finishSafSelection(treeUri, grantedFlags, selection, null);
         } catch (RuntimeException e) {
             Log.e(TAG, "Falha inesperada ao processar a pasta selecionada pelo SAF", e);
             workspace.showProjectNotice(
@@ -2832,6 +2806,81 @@ public final class Workspace {
         }
     }
 
+    /** A listing failure is not proof of deletion: the provider may recover. */
+    private boolean canListProject(DirectSafStorage storage) {
+        try {
+            storage.list(storage.getRoot());
+            return true;
+        } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
+            Log.w(TAG, "Cannot list SAF project", e);
+            return false;
+        }
+    }
+
+    /** The optional confirmed storage identifies exactly the unavailable session
+     * whose unsaved visual changes the user agreed to discard. */
+    private void finishSafSelection(Uri treeUri, int grantedFlags,
+                                    SafProjectManager.ProjectSelection selection,
+                                    DirectSafStorage confirmedDiscard) {
+        if (disposed || currentInstance != this || activity.isFinishing()
+                || activity.isDestroyed() || editor == null) return;
+        if (confirmedDiscard != null && activeSafStorage != confirmedDiscard) return;
+        try {
+            boolean sameProject = activeSafStorage != null
+                    && activeSafStorage.matchesProject(treeUri, selection.documentId);
+            boolean discardGraph = false;
+            if (!sameProject && (editor.hasUnsavedTabs() || editor.hasUnsavedNodeGraphs())) {
+                // Do not discard text drafts or bypass normal save guards for accessible projects.
+                if (editor.hasUnsavedTabs() || activeSafStorage == null
+                        || canListProject(activeSafStorage)) {
+                    editor.closeAllTabs();
+                    return;
+                }
+                if (confirmedDiscard == null) {
+                    final DirectSafStorage previous = activeSafStorage;
+                    CodeLoveModal.confirm(activity,
+                            activity.getString(R.string.cl_node_project_unavailable),
+                            activity.getString(R.string.cl_node_project_unavailable_detail),
+                            activity.getString(R.string.cl_node_project_discard_continue),
+                            () -> finishSafSelection(treeUri, grantedFlags, selection, previous),
+                            () -> {});
+                    return;
+                }
+                discardGraph = true;
+            }
+
+            DirectSafStorage destination = sameProject ? activeSafStorage
+                    : new DirectSafStorage(activity, treeUri, selection.documentId, selection.displayName);
+            // Validate the new folder while the picker grant is still available.
+            // Failure must not register a replacement or discard the old graph.
+            if (!sameProject && !canListProject(destination)) {
+                showProjectNotice(activity.getString(R.string.cl_access_lost));
+                return;
+            }
+
+            String error = SafProjectManager.register(activity, treeUri, grantedFlags,
+                    selection.documentId, selection.displayName);
+            if (error != null) {
+                showProjectNotice(error);
+                return;
+            }
+
+            if (sameProject) {
+                editor.reconcileExternalTabs();
+                renderTree();
+                saveState();
+            } else {
+                // Only discard after explicit consent and successful destination registration.
+                if (discardGraph) editor.discardNodeChanges();
+                selectDirectProject(destination);
+            }
+            dismissProjectNotice();
+            CodeLoveNotice.success(activity, R.string.cl_folder_selected);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Cannot finish SAF project selection", e);
+            showProjectNotice(activity.getString(R.string.cl_android_folder_error));
+        }
+    }
 
     private void showRowMenu(Row row, View anchor) {
         final File file = row.file;
