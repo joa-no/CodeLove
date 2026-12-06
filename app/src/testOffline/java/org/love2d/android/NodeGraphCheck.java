@@ -58,32 +58,50 @@ public final class NodeGraphCheck {
         require(java.util.Arrays.equals(rect.previewGraphics(draft), draft)
                 && rect.inputText(2).equals("80") && !g.isDirty(), "Preview does not edit graph");
         require(rect.previewGraphics(new String[]{"0", "0", "bad", "80"}) == null, "Invalid preview");
-        NodeGraph.GraphicBounds bounds = new NodeGraph.GraphicBounds(rect.kind, draft);
-        require(bounds.x == 0.5 && bounds.y == 0.5 && bounds.endX == 1.1
-                && bounds.minX == 0 && bounds.minY == 0 && bounds.spanY == 1,
-                "Rectangle uses absolute coordinates and includes origin");
-        NodeGraph.GraphicBounds negative = new NodeGraph.GraphicBounds(rect.kind,
-                new String[]{"-100", "50", "-80", "20"});
-        require(negative.minX == -0.9 && negative.endX == -0.9 && negative.minY == 0,
-                "Negative coordinates and dimensions remain visible");
-        NodeGraph.GraphicBounds circleBounds = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_CIRCLE,
+        NodeGraph.GraphicViewport bounds = new NodeGraph.GraphicViewport(rect.kind, draft);
+        require(bounds.x == 0.125 && bounds.y == 0.125
+                && Math.abs(bounds.endX - 0.275) < 1e-12
+                && bounds.visibility() == NodeGraph.GraphicViewport.Visibility.INSIDE,
+                "Rectangle uses fixed 800 by 600 reference");
+        NodeGraph.GraphicViewport moved = new NodeGraph.GraphicViewport(rect.kind,
+                new String[]{"700", "400", "120", "80"});
+        require(Math.abs((moved.endX - moved.x) - (bounds.endX - bounds.x)) < 1e-12
+                && moved.visibility() == NodeGraph.GraphicViewport.Visibility.PARTIAL,
+                "Moving rectangle preserves scale and clips at reference edge");
+        NodeGraph.GraphicViewport negative = new NodeGraph.GraphicViewport(rect.kind,
+                new String[]{"20", "50", "-80", "20"});
+        require(Math.abs(negative.minX + 0.075) < 1e-12
+                && negative.visibility() == NodeGraph.GraphicViewport.Visibility.PARTIAL,
+                "Negative dimensions are clipped at origin");
+        require(new NodeGraph.GraphicViewport(rect.kind, new String[]{"800", "0", "80", "80"})
+                .visibility() == NodeGraph.GraphicViewport.Visibility.OUTSIDE, "Right edge is outside");
+        require(new NodeGraph.GraphicViewport(rect.kind, new String[]{"0", "600", "80", "80"})
+                .visibility() == NodeGraph.GraphicViewport.Visibility.OUTSIDE, "Bottom edge is outside");
+        NodeGraph.GraphicViewport circlePreview = new NodeGraph.GraphicViewport(NodeGraph.Kind.GRAPHICS_CIRCLE,
                 new String[]{"-10", "20", "40"});
-        require(circleBounds.minX == -0.25 && circleBounds.radius == 0.2
-                && Math.abs(circleBounds.minY + 0.1) < 1e-12, "Circle bounds include radius");
-        NodeGraph.GraphicBounds extreme = new NodeGraph.GraphicBounds(rect.kind,
-                new String[]{"1e308", "-1e308", "1e308", "-1e308"});
-        require(extreme.endX == 2 && extreme.endY == -2 && extreme.spanX == 2 && extreme.spanY == 2,
-                "Normalized coordinates avoid overflowing rectangle endpoints");
-        NodeGraph.GraphicBounds lineBounds = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_LINE,
-                new String[]{"-1e308", "0", "1e308", "5"});
-        require(lineBounds.spanX == 2 && lineBounds.spanY > 0, "Extreme line remains finite");
-        NodeGraph.GraphicBounds textBounds = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_PRINT,
-                new String[]{"Hello", "40", "60"});
-        require(textBounds.x == 0.2 && textBounds.y == 0.3, "Text anchor uses print coordinates");
-        NodeGraph.GraphicBounds distantText = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_PRINT,
-                new String[]{"Hello", "1000", "1000"});
-        require(distantText.minX + distantText.spanX > distantText.x
-                && distantText.minY + distantText.spanY > distantText.y, "Text anchor has room for sample");
+        require(circlePreview.visibility() == NodeGraph.GraphicViewport.Visibility.PARTIAL, "Circle clips at left");
+        require(new NodeGraph.GraphicViewport(NodeGraph.Kind.GRAPHICS_CIRCLE,
+                new String[]{"-30", "-30", "40"}).visibility() == NodeGraph.GraphicViewport.Visibility.OUTSIDE,
+                "Circle outside corner is not partially visible");
+        NodeGraph.GraphicViewport extreme = new NodeGraph.GraphicViewport(rect.kind,
+                new String[]{"-1e308", "0", "1e308", "80"});
+        require(Double.isFinite(extreme.endX) && extreme.endX == 0,
+                "Normalized extreme rectangle endpoint remains finite");
+        require(new NodeGraph.GraphicViewport(rect.kind, new String[]{"1e308", "0", "1e308", "80"})
+                .visibility() == NodeGraph.GraphicViewport.Visibility.OUTSIDE, "Huge rectangle outside");
+        require(new NodeGraph.GraphicViewport(NodeGraph.Kind.GRAPHICS_LINE,
+                new String[]{"-100", "100", "900", "100"}).visibility()
+                == NodeGraph.GraphicViewport.Visibility.PARTIAL, "Line crosses reference");
+        require(new NodeGraph.GraphicViewport(NodeGraph.Kind.GRAPHICS_LINE,
+                new String[]{"-100", "50", "50", "-100"}).visibility()
+                == NodeGraph.GraphicViewport.Visibility.OUTSIDE, "Line misses corner");
+        require(new NodeGraph.GraphicViewport(NodeGraph.Kind.GRAPHICS_LINE,
+                new String[]{"-1e308", "0", "1e308", "5"}).visibility()
+                == NodeGraph.GraphicViewport.Visibility.UNAVAILABLE, "Extreme line is not misrepresented");
+        require(new NodeGraph.GraphicViewport(NodeGraph.Kind.GRAPHICS_PRINT, new String[]{"Hello", "40", "60"})
+                .visibility() == NodeGraph.GraphicViewport.Visibility.INSIDE, "Text anchor inside");
+        require(new NodeGraph.GraphicViewport(NodeGraph.Kind.GRAPHICS_PRINT, new String[]{"Hello", "1000", "1000"})
+                .visibility() == NodeGraph.GraphicViewport.Visibility.OUTSIDE, "Text anchor outside");
         NodeGraph.Node literal = g.add(NodeGraph.Kind.NUMBER, 0, 0);
         require(g.setText(literal, "42") && g.connectData(literal, rect, 2)
                 && rect.previewGraphics(draft)[2].equals("42"), "Connected literal preview");

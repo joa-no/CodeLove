@@ -236,32 +236,72 @@ final class NodeGraph {
                     : "value" : defaultValue(kind.parameterType);
         }
     }
-    /** Normalized preview geometry: include the origin and fit with one scale on both axes.
-     * Divide before adding dimensions so even extreme finite Lua coordinates cannot overflow. */
-    static final class GraphicBounds {
-        final double x, y, endX, endY, radius, minX, minY, spanX, spanY;
+    /** Fixed illustrative viewport, independent of the running game.
+     * Normalize by its width before adding dimensions to avoid overflowing finite inputs. */
+    static final class GraphicViewport {
+        static final int WIDTH = 800, HEIGHT = 600;
+        static final double VIEW_HEIGHT = (double) HEIGHT / WIDTH;
+        // Beyond this range Canvas cannot reliably rasterize large circles or lines.
+        private static final double MAX_COMPLEX_COORDINATE = 1_000_000.0 / WIDTH;
+        enum Visibility { INSIDE, PARTIAL, OUTSIDE, UNAVAILABLE }
 
-        GraphicBounds(Kind kind, String[] values) {
+        final Kind kind;
+        final double x, y, endX, endY, radius, minX, minY, maxX, maxY;
+
+        GraphicViewport(Kind kind, String[] values) {
+            this.kind = kind;
             int start = kind == Kind.GRAPHICS_PRINT ? 1 : 0;
-            double unit = 200.0;
-            for (int i = start; i < values.length; i++)
-                unit = Math.max(unit, Math.abs(Double.parseDouble(values[i])));
-            x = Double.parseDouble(values[start]) / unit;
-            y = Double.parseDouble(values[start + 1]) / unit;
-            radius = kind == Kind.GRAPHICS_CIRCLE ? Double.parseDouble(values[2]) / unit : 0;
-            endX = kind == Kind.GRAPHICS_RECTANGLE ? x + Double.parseDouble(values[2]) / unit
-                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[2]) / unit : x;
-            endY = kind == Kind.GRAPHICS_RECTANGLE ? y + Double.parseDouble(values[3]) / unit
-                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[3]) / unit : y;
-            minX = Math.min(0, Math.min(x - radius, endX));
-            minY = Math.min(0, Math.min(y - radius, endY));
-            double maxX = Math.max(0, Math.max(x + radius, endX));
-            double maxY = Math.max(0, Math.max(y + radius, endY));
-            double fitX = Math.max(maxX - minX, 200.0 / unit);
-            double fitY = Math.max(maxY - minY, 200.0 / unit);
-            // The sample font has screen-space dimensions, so reserve space after its anchor.
-            spanX = kind == Kind.GRAPHICS_PRINT ? fitX * 1.5 : fitX;
-            spanY = kind == Kind.GRAPHICS_PRINT ? fitY * 1.5 : fitY;
+            x = Double.parseDouble(values[start]) / WIDTH;
+            y = Double.parseDouble(values[start + 1]) / WIDTH;
+            radius = kind == Kind.GRAPHICS_CIRCLE ? Double.parseDouble(values[2]) / WIDTH : 0;
+            endX = kind == Kind.GRAPHICS_RECTANGLE ? x + Double.parseDouble(values[2]) / WIDTH
+                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[2]) / WIDTH : x;
+            endY = kind == Kind.GRAPHICS_RECTANGLE ? y + Double.parseDouble(values[3]) / WIDTH
+                    : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[3]) / WIDTH : y;
+            minX = Math.min(x - radius, endX);
+            minY = Math.min(y - radius, endY);
+            maxX = Math.max(x + radius, endX);
+            maxY = Math.max(y + radius, endY);
+        }
+
+        private static boolean inside(double x, double y) {
+            return x >= 0 && x < 1 && y >= 0 && y < VIEW_HEIGHT;
+        }
+
+        private static double clamp(double value, double limit) {
+            return Math.max(0, Math.min(limit, value));
+        }
+
+        Visibility visibility() {
+            // The runtime font and text dimensions are unknown; classify only the anchor.
+            if (kind == Kind.GRAPHICS_PRINT)
+                return inside(x, y) ? Visibility.INSIDE : Visibility.OUTSIDE;
+            if (maxX < 0 || maxY < 0 || minX >= 1 || minY >= VIEW_HEIGHT)
+                return Visibility.OUTSIDE;
+            if (minX >= 0 && minY >= 0 && maxX <= 1 && maxY <= VIEW_HEIGHT)
+                return Visibility.INSIDE;
+            if (kind == Kind.GRAPHICS_RECTANGLE) return Visibility.PARTIAL;
+            if (Math.max(Math.max(Math.abs(minX), Math.abs(maxX)),
+                    Math.max(Math.abs(minY), Math.abs(maxY))) > MAX_COMPLEX_COORDINATE)
+                return Visibility.UNAVAILABLE;
+            if (kind == Kind.GRAPHICS_CIRCLE) {
+                double distance = Math.hypot(x - clamp(x, 1), y - clamp(y, VIEW_HEIGHT));
+                return distance <= radius ? Visibility.PARTIAL : Visibility.OUTSIDE;
+            }
+            // Intersect the segment's parameter interval with each viewport axis.
+            double low = 0, high = 1;
+            double dx = endX - x, dy = endY - y;
+            if (dx != 0) {
+                double a = -x / dx, b = (1 - x) / dx;
+                low = Math.max(low, Math.min(a, b));
+                high = Math.min(high, Math.max(a, b));
+            }
+            if (dy != 0) {
+                double a = -y / dy, b = (VIEW_HEIGHT - y) / dy;
+                low = Math.max(low, Math.min(a, b));
+                high = Math.min(high, Math.max(a, b));
+            }
+            return low <= high ? Visibility.PARTIAL : Visibility.OUTSIDE;
         }
     }
 

@@ -352,7 +352,12 @@
     <string name="cl_node_preview">Vista previa Lua</string>
     <string name="cl_node_text">Texto</string>
     <string name="cl_node_apply_parameter">Aplicar</string>
-    <string name="cl_node_graphic_preview">Vista previa · coordenadas</string>
+    <string name="cl_node_graphic_preview">Vista previa · referencia %1$d × %2$d</string>
+    <string name="cl_node_graphic_inside">Dentro de la referencia</string>
+    <string name="cl_node_graphic_partial">Parcialmente fuera de la referencia</string>
+    <string name="cl_node_graphic_outside">Fuera de la referencia</string>
+    <string name="cl_node_graphic_anchor_inside">Origen del texto dentro de la referencia</string>
+    <string name="cl_node_graphic_anchor_outside">Origen del texto fuera de la referencia</string>
     <string name="cl_node_graphic_position">Posición</string>
     <string name="cl_node_graphic_dimensions">Dimensiones</string>
     <string name="cl_node_graphic_start">Inicio</string>

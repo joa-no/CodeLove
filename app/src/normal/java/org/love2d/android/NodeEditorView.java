@@ -845,6 +845,7 @@ final class NodeEditorView extends FrameLayout {
         }
         LinearLayout graphicPreview = node.kind.hasShapePreview() ? new LinearLayout(activity) : null;
         TextView previewStatus = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
+        TextView viewportStatus = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
         GraphicParameterPreview graphic = graphicPreview == null ? null : new GraphicParameterPreview(node);
         LinearLayout previewDetails = graphicPreview == null ? null : new LinearLayout(activity);
         TextView positionLabel = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
@@ -855,7 +856,8 @@ final class NodeEditorView extends FrameLayout {
             graphicPreview.setOrientation(LinearLayout.VERTICAL);
             graphicPreview.setPadding(dp(8), dp(6), dp(8), dp(6));
             graphicPreview.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            previewStatus.setText(R.string.cl_node_graphic_preview);
+            previewStatus.setText(activity.getString(R.string.cl_node_graphic_preview,
+                    NodeGraph.GraphicViewport.WIDTH, NodeGraph.GraphicViewport.HEIGHT));
             graphicPreview.addView(previewStatus, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout previewBody = new LinearLayout(activity);
             previewBody.setGravity(Gravity.CENTER_VERTICAL);
@@ -874,6 +876,7 @@ final class NodeEditorView extends FrameLayout {
             previewDetails.addView(dimensionValue);
             previewBody.addView(previewDetails, new LinearLayout.LayoutParams(0, -2, 1f));
             graphicPreview.addView(previewBody, new LinearLayout.LayoutParams(-1, -2));
+            graphicPreview.addView(viewportStatus, new LinearLayout.LayoutParams(-1, -2));
         }
         LinearLayout resultPanel = node.kind.hasMathPreview() ? new LinearLayout(activity) : null;
         TextView resultValue = resultPanel == null ? null : catalogText("", 16, Workspace.COLOR_FOLDER);
@@ -918,10 +921,10 @@ final class NodeEditorView extends FrameLayout {
             if (graphic != null) {
                 String[] values = node.previewGraphics(draft);
                 boolean known = values != null;
-                previewStatus.setText(known ? R.string.cl_node_graphic_preview
-                        : R.string.cl_node_graphic_unavailable);
-                previewDetails.setVisibility(known ? View.VISIBLE : View.GONE);
+                // Reserve the same area even for invalid drafts; the viewport must not zoom.
+                previewDetails.setVisibility(known ? View.VISIBLE : View.INVISIBLE);
                 graphic.setValues(values);
+                viewportStatus.setText(graphic.statusResource());
                 if (known) {
                     boolean text = node.kind == NodeGraph.Kind.GRAPHICS_PRINT;
                     boolean line = node.kind == NodeGraph.Kind.GRAPHICS_LINE;
@@ -1246,69 +1249,128 @@ final class NodeEditorView extends FrameLayout {
         private final android.graphics.DashPathEffect guides =
                 new android.graphics.DashPathEffect(new float[]{dp(3), dp(3)}, 0);
         private String[] values;
-        private NodeGraph.GraphicBounds bounds;
+        private NodeGraph.GraphicViewport viewport;
+        private NodeGraph.GraphicViewport.Visibility visibility;
 
         GraphicParameterPreview(NodeGraph.Node node) {
             super(activity);
             kind = node.kind;
-            // Coordinate values are also available as accessible text beside the sample.
+            // Coordinate values and visibility are also available as accessible text.
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
         void setValues(String[] values) {
             this.values = values;
-            bounds = values == null ? null : new NodeGraph.GraphicBounds(kind, values);
+            viewport = values == null ? null : new NodeGraph.GraphicViewport(kind, values);
+            visibility = viewport == null ? NodeGraph.GraphicViewport.Visibility.UNAVAILABLE
+                    : viewport.visibility();
             invalidate();
+        }
+
+        int statusResource() {
+            switch (visibility) {
+                case INSIDE:
+                    return kind == NodeGraph.Kind.GRAPHICS_PRINT
+                            ? R.string.cl_node_graphic_anchor_inside : R.string.cl_node_graphic_inside;
+                case OUTSIDE:
+                    return kind == NodeGraph.Kind.GRAPHICS_PRINT
+                            ? R.string.cl_node_graphic_anchor_outside : R.string.cl_node_graphic_outside;
+                case PARTIAL: return R.string.cl_node_graphic_partial;
+                default: return R.string.cl_node_graphic_unavailable;
+            }
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (bounds == null) return;
-            float left = dp(18), top = dp(15);
-            float right = getWidth() - dp(8), bottom = getHeight() - dp(13);
-            float width = right - left, height = bottom - top;
+            float margin = dp(4), topInset = dp(15), bottomInset = dp(14);
+            float width = getWidth() - 2 * margin, height = getHeight() - topInset - bottomInset;
             if (width <= 0 || height <= 0) return;
-            double scale = Math.min(width / bounds.spanX, height / bounds.spanY);
-            // Fit the origin and shape together; x and y always share a single scale.
-            float ox = left + (float) ((width - bounds.spanX * scale) / 2 - bounds.minX * scale);
-            float oy = top + (float) ((height - bounds.spanY * scale) / 2 - bounds.minY * scale);
-            float x = ox + (float) (bounds.x * scale), y = oy + (float) (bounds.y * scale);
-            float ex = ox + (float) (bounds.endX * scale), ey = oy + (float) (bounds.endY * scale);
-            float step = Math.max(dp(12), (float) (Math.max(bounds.spanX, bounds.spanY) * scale / 5));
-
-            canvas.save();
-            canvas.clipRect(left, top, right, bottom);
+            // Fit the fixed reference screen into the view, never fit to the shape.
+            float scale = Math.min(width, height / (float) NodeGraph.GraphicViewport.VIEW_HEIGHT);
+            float screenHeight = scale * (float) NodeGraph.GraphicViewport.VIEW_HEIGHT;
+            float left = margin + (width - scale) / 2, top = topInset + (height - screenHeight) / 2;
+            float right = left + scale, bottom = top + screenHeight;
+            brush.setStyle(Paint.Style.FILL);
+            brush.setColor(Workspace.COLOR_OUTER);
+            canvas.drawRect(left, top, right, bottom, brush);
             brush.setStyle(Paint.Style.STROKE);
             brush.setStrokeWidth(dp(1));
             brush.setColor(Workspace.COLOR_BORDER);
-            // Both grid axes use the same spacing, anchored at the coordinate origin.
-            for (float gx = ox - (float) Math.floor((ox - left) / step) * step; gx <= right; gx += step)
-                canvas.drawLine(gx, top, gx, bottom, brush);
-            for (float gy = oy - (float) Math.floor((oy - top) / step) * step; gy <= bottom; gy += step)
-                canvas.drawLine(left, gy, right, gy, brush);
+            for (int grid = 100; grid < NodeGraph.GraphicViewport.WIDTH; grid += 100) {
+                float x = left + scale * grid / NodeGraph.GraphicViewport.WIDTH;
+                canvas.drawLine(x, top, x, bottom, brush);
+            }
+            for (int grid = 100; grid < NodeGraph.GraphicViewport.HEIGHT; grid += 100) {
+                float y = top + scale * grid / NodeGraph.GraphicViewport.WIDTH;
+                canvas.drawLine(left, y, right, y, brush);
+            }
+
+            canvas.save();
+            canvas.clipRect(left, top, right, bottom);
+            if (viewport != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
+                drawShape(canvas, left, top, right, scale);
+            }
+            canvas.restore();
+
+            brush.setStyle(Paint.Style.STROKE);
+            brush.setStrokeWidth(dp(1));
             brush.setColor(Workspace.COLOR_MUTED);
-            canvas.drawLine(left, oy, right, oy, brush);
-            canvas.drawLine(ox, top, ox, bottom, brush);
-            brush.setColor(Workspace.COLOR_FOLDER);
-            brush.setPathEffect(guides);
-            canvas.drawLine(ox, y, x, y, brush);
-            canvas.drawLine(x, oy, x, y, brush);
-            brush.setPathEffect(null);
+            canvas.drawRect(left, top, right, bottom, brush);
             brush.setStyle(Paint.Style.FILL);
+            brush.setTextSize(dp(9));
+            brush.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText("0,0", left, top - dp(3), brush);
+            brush.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText(Integer.toString(NodeGraph.GraphicViewport.WIDTH), right, top - dp(3), brush);
+            canvas.drawText(NodeGraph.GraphicViewport.WIDTH + "," + NodeGraph.GraphicViewport.HEIGHT,
+                    right, bottom + dp(10), brush);
+            brush.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(Integer.toString(NodeGraph.GraphicViewport.HEIGHT), left, bottom + dp(10), brush);
+        }
+
+        private void drawShape(Canvas canvas, float left, float top, float right, float scale) {
+            boolean anchorVisible = viewport.x >= 0 && viewport.x < 1
+                    && viewport.y >= 0 && viewport.y < NodeGraph.GraphicViewport.VIEW_HEIGHT;
+            boolean text = kind == NodeGraph.Kind.GRAPHICS_PRINT;
+            if (visibility == NodeGraph.GraphicViewport.Visibility.OUTSIDE && !text) return;
+            // A negative text anchor can still leave illustrative text visible inside the clip.
+            if (text && (viewport.x >= 1 || viewport.y >= NodeGraph.GraphicViewport.VIEW_HEIGHT
+                    || viewport.x < -4 || viewport.y < -4)) return;
+            // An offscreen rectangle anchor is not needed; its bounds are clipped below.
+            boolean useAnchor = anchorVisible || kind != NodeGraph.Kind.GRAPHICS_RECTANGLE;
+            float x = useAnchor ? left + (float) (viewport.x * scale) : left;
+            float y = useAnchor ? top + (float) (viewport.y * scale) : top;
+            if (anchorVisible) {
+                brush.setStyle(Paint.Style.STROKE);
+                brush.setStrokeWidth(dp(1));
+                brush.setColor(Workspace.COLOR_FOLDER);
+                brush.setPathEffect(guides);
+                canvas.drawLine(left, y, x, y, brush);
+                canvas.drawLine(x, top, x, y, brush);
+                brush.setPathEffect(null);
+            }
+            brush.setStyle(Paint.Style.FILL);
+            brush.setColor(Workspace.COLOR_FOLDER);
             if (kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
-                canvas.drawRect(Math.min(x, ex), Math.min(y, ey), Math.max(x, ex), Math.max(y, ey), brush);
+                // Clip normalized rectangle bounds before converting to float, including huge dimensions.
+                float x1 = left + (float) (Math.max(0, Math.min(1, viewport.minX)) * scale);
+                float y1 = top + (float) (Math.max(0, Math.min(NodeGraph.GraphicViewport.VIEW_HEIGHT, viewport.minY)) * scale);
+                float x2 = left + (float) (Math.max(0, Math.min(1, viewport.maxX)) * scale);
+                float y2 = top + (float) (Math.max(0, Math.min(NodeGraph.GraphicViewport.VIEW_HEIGHT, viewport.maxY)) * scale);
+                canvas.drawRect(x1, y1, x2, y2, brush);
             } else if (kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
-                canvas.drawCircle(x, y, (float) (bounds.radius * scale), brush);
+                canvas.drawCircle(x, y, (float) (viewport.radius * scale), brush);
             } else if (kind == NodeGraph.Kind.GRAPHICS_LINE) {
+                float ex = left + (float) (viewport.endX * scale), ey = top + (float) (viewport.endY * scale);
                 brush.setStrokeWidth(dp(2));
                 canvas.drawLine(x, y, ex, ey, brush);
                 canvas.drawCircle(ex, ey, dp(2), brush);
             } else {
-                // Illustrative text, anchored at the real print position, not the runtime font.
+                // The text anchor is exact, but Android's sample font is not the LÖVE runtime font.
                 brush.setTextSize(dp(11));
                 android.text.StaticLayout layout = android.text.StaticLayout.Builder
                         .obtain(values[0], 0, values[0].length(), new android.text.TextPaint(brush),
-                                Math.max(1, (int) (right - x)))
+                                Math.max(1, (int) (right - left)))
                         .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
                         .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
                 canvas.save();
@@ -1316,16 +1378,10 @@ final class NodeEditorView extends FrameLayout {
                 layout.draw(canvas);
                 canvas.restore();
             }
-            brush.setColor(Workspace.COLOR_TEXT);
-            canvas.drawCircle(x, y, dp(2), brush);
-            canvas.restore();
-            brush.setColor(Workspace.COLOR_MUTED);
-            brush.setTextSize(dp(9));
-            brush.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText("0,0", Math.max(0, Math.min(ox - dp(8), right - dp(18))),
-                    Math.max(dp(10), oy - dp(4)), brush);
-            canvas.drawText("X", right - dp(6), Math.max(dp(10), oy - dp(4)), brush);
-            canvas.drawText("Y", Math.max(0, ox - dp(9)), bottom + dp(10), brush);
+            if (anchorVisible) {
+                brush.setColor(Workspace.COLOR_TEXT);
+                canvas.drawCircle(x, y, dp(2), brush);
+            }
         }
     }
 

@@ -352,7 +352,12 @@
     <string name="cl_node_preview">Lua preview</string>
     <string name="cl_node_text">Text</string>
     <string name="cl_node_apply_parameter">Apply</string>
-    <string name="cl_node_graphic_preview">Preview · coordinates</string>
+    <string name="cl_node_graphic_preview">Preview · reference %1$d × %2$d</string>
+    <string name="cl_node_graphic_inside">Inside reference</string>
+    <string name="cl_node_graphic_partial">Partly outside reference</string>
+    <string name="cl_node_graphic_outside">Outside reference</string>
+    <string name="cl_node_graphic_anchor_inside">Text anchor inside reference</string>
+    <string name="cl_node_graphic_anchor_outside">Text anchor outside reference</string>
     <string name="cl_node_graphic_position">Position</string>
     <string name="cl_node_graphic_dimensions">Dimensions</string>
     <string name="cl_node_graphic_start">Start</string>
