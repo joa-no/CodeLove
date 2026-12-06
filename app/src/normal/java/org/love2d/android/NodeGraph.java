@@ -164,13 +164,28 @@ final class NodeGraph {
         boolean isValue() { return dataOutputType != null; }
         boolean hasExecutionOutput() { return isEvent() || input; }
         boolean isFlow() { return category == Category.FLOW; }
+
+        // Grouped editor tools retain the concrete kind on disk and in generated Lua.
+        Kind toolKind() {
+            switch (category) {
+                case MATH: return ADD;
+                case COMPARISON: return LESS;
+                case LOGIC: return AND;
+                case FLOW: return this == IF_ELSE ? IF : this;
+                default: return this;
+            }
+        }
+        boolean isOperatorTool() {
+            return category == Category.MATH || category == Category.COMPARISON
+                    || category == Category.LOGIC || this == IF || this == IF_ELSE;
+        }
         int executionOutputCount() {
             return this == IF_ELSE ? 3 : isFlow() ? 2 : hasExecutionOutput() ? 1 : 0;
         }
     }
     static final int MAX_NODES = 200;
     static final class Node {
-        final Kind kind;
+        Kind kind;
         float x, y;
         Node next;
         private Node branch, otherwise;
@@ -185,8 +200,8 @@ final class NodeGraph {
             else otherwise = target;
         }
 
-        private final Node[] sources;
-        private final String[] fallbacks;
+        private Node[] sources;
+        private String[] fallbacks;
         private String text;
         Node dataSource() { return sources.length == 0 ? null : sources[0]; }
         Node dataSource(int port) { return sources[port]; }
@@ -396,6 +411,116 @@ final class NodeGraph {
     private final ArrayList<Node> nodes = new ArrayList<>();
     private final List<Node> readOnly = Collections.unmodifiableList(nodes);
     List<Node> nodes() { return readOnly; }
+    static final int MAX_ANNOTATIONS = 100;
+    static final class Annotation {
+        final boolean group;
+        float x, y, width, height;
+        String text;
+        private Annotation(boolean group, float x, float y, float width, float height, String text) {
+            this.group = group; this.x = x; this.y = y; this.width = width; this.height = height;
+            this.text = text;
+        }
+    }
+    private final ArrayList<Annotation> annotations = new ArrayList<>();
+    private final List<Annotation> readOnlyAnnotations = Collections.unmodifiableList(annotations);
+    List<Annotation> annotations() { return readOnlyAnnotations; }
+
+    static boolean validAnnotationSize(float size) {
+        return size >= 100f && size <= 10000f;
+    }
+
+    Annotation addAnnotation(boolean group, float x, float y, float width, float height, String text) {
+        if (annotations.size() >= MAX_ANNOTATIONS || !validPosition(x) || !validPosition(y)
+                || !validAnnotationSize(width) || !validAnnotationSize(height)
+                || validatedText(ValueType.TEXT, text) == null || text.trim().isEmpty()) return null;
+        Annotation result = new Annotation(group, x, y, width, height, text);
+        annotations.add(result);
+        dirty = true;
+        return result;
+    }
+
+    boolean updateAnnotation(Annotation annotation, float width, float height, String text) {
+        if (!annotations.contains(annotation) || !validAnnotationSize(width) || !validAnnotationSize(height)
+                || validatedText(ValueType.TEXT, text) == null || text.trim().isEmpty()) return false;
+        if (annotation.width != width || annotation.height != height || !annotation.text.equals(text)) {
+            annotation.width = width;
+            annotation.height = height;
+            annotation.text = text;
+            dirty = true;
+        }
+        return true;
+    }
+
+    void removeAnnotation(Annotation annotation) {
+        if (annotations.remove(annotation)) dirty = true;
+    }
+
+    /** Membership is spatial, using the node's upper-left corner below the group header. */
+    List<Node> members(Annotation annotation) {
+        List<Node> result = new ArrayList<>();
+        if (!annotations.contains(annotation) || !annotation.group) return result;
+        for (Node node : nodes)
+            if (node.x >= annotation.x && node.x < annotation.x + annotation.width
+                    && node.y >= annotation.y + 30f && node.y < annotation.y + annotation.height)
+                result.add(node);
+        return result;
+    }
+
+    boolean moveAnnotation(Annotation annotation, float x, float y, List<Node> members) {
+        if (!annotations.contains(annotation) || !validPosition(x) || !validPosition(y)) return false;
+        float dx = x - annotation.x, dy = y - annotation.y;
+        if (dx == 0 && dy == 0) return true;
+        if (annotation.group) {
+            for (Node node : members)
+                if (!nodes.contains(node) || !validPosition(node.x + dx) || !validPosition(node.y + dy))
+                    return false;
+            for (Node node : members) move(node, node.x + dx, node.y + dy);
+        }
+        annotation.x = x;
+        annotation.y = y;
+        dirty = true;
+        return true;
+    }
+
+    /** Layer ungrouped nodes left-to-right by dependency. Hand-arranged groups and notes stay put. */
+    void arrange(float nodeWidth, java.util.function.ToDoubleFunction<Node> height) {
+        int size = nodes.size();
+        int[] ranks = new int[size];
+        for (int pass = 0; pass < size; pass++) {
+            boolean changed = false;
+            for (int i = 0; i < size; i++) {
+                Node node = nodes.get(i);
+                for (Node source : node.sources) if (source != null) {
+                    int rank = ranks[nodes.indexOf(source)] + 1;
+                    if (ranks[i] < rank) { ranks[i] = rank; changed = true; }
+                }
+                for (int port = 0; port < node.kind.executionOutputCount(); port++) {
+                    Node target = node.executionTarget(port);
+                    if (target == null) continue;
+                    int j = nodes.indexOf(target);
+                    if (ranks[j] <= ranks[i]) { ranks[j] = ranks[i] + 1; changed = true; }
+                }
+            }
+            if (!changed) break;
+        }
+        java.util.HashSet<Node> grouped = new java.util.HashSet<>();
+        float startX = 40f;
+        for (Annotation annotation : annotations) {
+            grouped.addAll(members(annotation));
+            startX = Math.max(startX, annotation.x + annotation.width + 48f);
+        }
+        float[] nextY = new float[Math.max(1, size)];
+        java.util.Arrays.fill(nextY, 90f);
+        for (int i = 0; i < size; i++) {
+            Node node = nodes.get(i);
+            if (grouped.contains(node)) continue;
+            int rank = Math.min(size - 1, ranks[i]);
+            float x = startX + rank * (nodeWidth + 70f);
+            float y = nextY[rank];
+            if (move(node, x, y)) nextY[rank] += (float) height.applyAsDouble(node) + 35f;
+        }
+    }
+
     private boolean dirty;
     boolean isDirty() { return dirty; }
     void markSaved() { dirty = false; }
@@ -437,6 +562,43 @@ final class NodeGraph {
         nodes.add(node);
         dirty = true;
         return node;
+    }
+
+    /** Duplicate only parameters, not data links, execution edges or unique events. */
+    Node duplicate(Node original, float x, float y) {
+        if (!nodes.contains(original) || original.kind.isEvent()) return null;
+        Node copy = add(original.kind, x, y);
+        if (copy == null) return null;
+        copy.text = original.text;
+        copy.fallbacks = original.fallbacks.clone();
+        return copy;
+    }
+
+    /** Switch a grouped operation atomically, preserving compatible ports and literals.
+     * A connected port or existing branch may never silently disappear. */
+    boolean changeOperation(Node node, Kind kind) {
+        if (!nodes.contains(node) || kind == null || !node.kind.isOperatorTool()
+                || node.kind.toolKind() != kind.toolKind()) return false;
+        if (node.kind == kind) return true;
+        for (int i = 0; i < node.sources.length; i++) {
+            Node source = node.sources[i];
+            if (source != null && (i >= kind.inputCount()
+                    || !kind.inputAt(i).type.accepts(source.kind.dataOutputType))) return false;
+        }
+        for (int i = kind.executionOutputCount(); i < node.kind.executionOutputCount(); i++)
+            if (node.executionTarget(i) != null) return false;
+        Node[] sources = new Node[kind.inputCount()];
+        String[] fallbacks = new String[kind.inputCount()];
+        for (int i = 0; i < fallbacks.length; i++) {
+            if (i < node.sources.length) sources[i] = node.sources[i];
+            String previous = i < node.fallbacks.length ? validatedParameter(kind, i, node.fallbacks[i]) : null;
+            fallbacks[i] = previous == null ? kind.inputAt(i).fallback : previous;
+        }
+        node.kind = kind;
+        node.sources = sources;
+        node.fallbacks = fallbacks;
+        dirty = true;
+        return true;
     }
 
     boolean connect(Node from, Node to) { return connect(from, to, 0); }

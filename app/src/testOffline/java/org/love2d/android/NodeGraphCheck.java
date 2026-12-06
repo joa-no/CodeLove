@@ -313,7 +313,70 @@ public final class NodeGraphCheck {
         require(!nested.connectData(add, check, 0) && !nested.isDirty(), "Condition requires boolean");
     }
 
+    private static void checkOperatorToolsAndDuplication() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node add = g.add(NodeGraph.Kind.ADD, 10, 20);
+        NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(g.setInputText(add, 0, "25") && g.setInputText(add, 1, "10")
+                && g.connectData(number, add, 0), "Duplicate fixture");
+        NodeGraph.Node copy = g.duplicate(add, 160, 30);
+        require(copy != null && copy.kind == add.kind && copy.dataSource(0) == null
+                && copy.inputText(0).equals("25") && copy.inputText(1).equals("10"),
+                "Duplicate copies fallbacks, not links");
+        require(g.setInputText(copy, 1, "12") && add.inputText(1).equals("10"), "Independent copies");
+        require(g.changeOperation(add, NodeGraph.Kind.MULTIPLY)
+                && add.dataSource(0) == number && add.inputText(1).equals("10"), "Switch math operation");
+        NodeGraph.Node event = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        require(g.duplicate(event, 200, 0) == null, "Unique event not duplicated");
+        NodeGraph.Node logic = g.add(NodeGraph.Kind.AND, 0, 0);
+        NodeGraph.Node flag = g.add(NodeGraph.Kind.BOOLEAN, 0, 0);
+        require(g.connectData(flag, logic, 1), "Connected second operand");
+        g.markSaved();
+        require(!g.changeOperation(logic, NodeGraph.Kind.NOT) && !g.isDirty(), "Never drop linked operand");
+        require(g.changeOperation(logic, NodeGraph.Kind.OR), "Same logical arity");
+        NodeGraph.Node branch = g.add(NodeGraph.Kind.IF_ELSE, 0, 0);
+        NodeGraph.Node output = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(branch, output, 2) && !g.changeOperation(branch, NodeGraph.Kind.IF),
+                "Never drop false branch");
+        g.disconnect(branch, 2);
+        require(g.changeOperation(branch, NodeGraph.Kind.IF) && g.changeOperation(branch, NodeGraph.Kind.IF_ELSE),
+                "Toggle optional else branch");
+        require(!g.changeOperation(add, NodeGraph.Kind.AND), "Reject unrelated operation");
+        NodeGraph.Node eq = g.add(NodeGraph.Kind.EQUAL, 0, 0);
+        NodeGraph.Node text = g.add(NodeGraph.Kind.TEXT, 0, 0);
+        require(g.connectData(text, eq, 0) && !g.changeOperation(eq, NodeGraph.Kind.LESS),
+                "Reject incompatible comparison input");
+    }
+
+    private static void checkOrganization() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node event = g.add(NodeGraph.Kind.LOAD, 30, 60);
+        NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 180, 70);
+        NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 40, 240);
+        require(g.connect(event, print) && g.connectData(number, print), "Layout fixture");
+        String lua = g.preview().code;
+        NodeGraph.Annotation group = g.addAnnotation(true, 10, 20, 360, 160, "Init");
+        NodeGraph.Annotation note = g.addAnnotation(false, 20, 500, 240, 140, "Notes");
+        require(group != null && note != null && g.members(group).size() == 2, "Spatial membership");
+        require(g.moveAnnotation(group, 110, 120, g.members(group))
+                && event.x == 130 && event.y == 160 && print.x == 280 && number.x == 40,
+                "Move group members only");
+        require(g.updateAnnotation(group, 420, 180, "Initialization")
+                && !g.updateAnnotation(group, -1, 180, "invalid"), "Annotation dimensions");
+        g.arrange(132, n -> 80);
+        require(event.x == 130 && print.x == 280 && number.x > group.x + group.width,
+                "Auto arrangement respects manual groups");
+        g.removeAnnotation(group);
+        g.removeAnnotation(note);
+        g.arrange(132, n -> 80);
+        require(event.x == number.x && print.x > event.x && number.y != event.y,
+                "Dependency columns avoid overlap");
+        require(g.preview().code.equals(lua) && g.preview().isRunnable(), "Organization never changes Lua");
+    }
+
     public static void main(String[] args) {
+        checkOrganization();
+        checkOperatorToolsAndDuplication();
         checkStructuredFlow();
         checkBooleanOperators();
         checkConnectionSelection();

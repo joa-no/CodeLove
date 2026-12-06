@@ -463,7 +463,7 @@
     <string name="cl_node_help_start">Getting started</string>
     <string name="cl_node_help_start_body">Create a Lua file in Node mode. Tap +, add love.load and print, then connect them. Select print and edit its value to display a message in the console.</string>
     <string name="cl_node_help_connections">Connections</string>
-    <string name="cl_node_help_connections_body">Gray ports and lines control execution order. Colored ports and lines follow the app accent and pass compatible values. Tap an output and then an input, or drag between them. Start actions from an event.</string>
+    <string name="cl_node_help_connections_body">Triangular ports and gray lines control execution order. Round ports and accent-colored lines carry compatible data. Tap an output and then an input, or drag between them. Start actions from an event.</string>
     <string name="cl_node_help_edit">Editing</string>
     <string name="cl_node_help_edit_body">Drag nodes to move them, drag the background to pan and pinch to zoom. Select a node to edit its parameters. Unconnected inputs use their configured values. Use the RGBA sliders or enter precise numbers in color nodes, then tap Apply. Connected channels are read-only. A question mark means the color depends on runtime values.</string>
     <string name="cl_node_help_run">Save and run</string>
@@ -508,4 +508,37 @@
     <string name="cl_node_project_unavailable">Project unavailable</string>
     <string name="cl_node_project_unavailable_detail">The previous project folder cannot be accessed. Unsaved diagram changes cannot be saved there right now. Discard these changes and open the selected project?</string>
     <string name="cl_node_project_discard_continue">Discard and continue</string>
+    <string name="cl_node_duplicate">Duplicate node</string>
+    <string name="cl_node_context_help">Node help</string>
+    <string name="cl_node_tool_calculate">Calculate</string>
+    <string name="cl_node_tool_compare">Compare</string>
+    <string name="cl_node_tool_logic">Logic</string>
+    <string name="cl_node_tool_condition">Condition</string>
+    <string name="cl_node_operation_connected">Disconnect incompatible or removed ports before changing this operation.</string>
+    <string name="cl_node_help_events">Starts actions when this LÖVE event occurs. For example, touchpressed runs on a new touch.</string>
+    <string name="cl_node_help_values">Supplies a fixed number, text or boolean to another node.</string>
+    <string name="cl_node_help_variables">Read or write a named value, for example the score.</string>
+    <string name="cl_node_help_math">Calculates a number from inputs A and B. For example, score + 1 increases a score.</string>
+    <string name="cl_node_help_comparison">Compares two values and outputs true or false. For example, score &gt;= 10 checks victory.</string>
+    <string name="cl_node_help_logic">Combines or inverts boolean values. AND requires both, OR at least one, NOT reverses one.</string>
+    <string name="cl_node_help_for">Runs the Repeat branch a given number of times, then runs After once.</string>
+    <string name="cl_node_help_condition">Runs True when its condition is true, optionally False otherwise. After runs in both cases.</string>
+    <string name="cl_node_context_external">Accesses a Lua module, function or external variable. The reference must exist in the game.</string>
+    <string name="cl_node_help_graphics">Draws, sets a color or reads a display dimension. Drawing actions normally run in love.draw.</string>
+    <string name="cl_node_help_debug">Prints a value to the console for debugging.</string>
+    <string name="cl_node_help_operator">Lua operator: %1$s</string>
+    <string name="cl_node_help_execution_in">Triangle on the left: execution input.</string>
+    <string name="cl_node_help_execution_out">Triangle on the right: execution output.</string>
+    <string name="cl_node_help_data_ports">Round ports carry data, not actions.</string>
+    <string name="cl_node_organize">Organization</string>
+    <string name="cl_node_add_comment">Add comment</string>
+    <string name="cl_node_add_group">Add group</string>
+    <string name="cl_node_auto_arrange">Arrange automatically</string>
+    <string name="cl_node_auto_arrange_detail">Arrange ungrouped nodes by dependencies? Existing groups and comments stay in place. Connections do not change.</string>
+    <string name="cl_node_group_name">Group name</string>
+    <string name="cl_node_comment_text">Comment</string>
+    <string name="cl_node_group_hint">Drag the group header to move nodes inside it. Move nodes in or out to change membership.</string>
+    <string name="cl_node_annotation_invalid">Enter text and sizes from 100 to 10000. Up to 100 annotations per diagram.</string>
+    <string name="cl_node_context_output">Output</string>
+    <string name="cl_node_context_any">Any supported type</string>
 </resources>

@@ -195,6 +195,10 @@ final class CodeLoveModal {
     }
 
     private static void helpLink(Activity activity, LinearLayout row, int color) {
+        helpLink(activity, row, color, false);
+    }
+
+    private static void helpLink(Activity activity, LinearLayout row, int color, boolean execution) {
         View link = new View(activity) {
             private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(android.graphics.Canvas c) {
@@ -205,8 +209,19 @@ final class CodeLoveModal {
                 paint.setStrokeWidth(dp(activity, 1.5f));
                 c.drawLine(radius, y, getWidth() - radius, y, paint);
                 paint.setStyle(android.graphics.Paint.Style.FILL);
-                c.drawCircle(radius, y, radius, paint);
-                c.drawCircle(getWidth() - radius, y, radius, paint);
+                if (execution) {
+                    for (float x : new float[]{radius, getWidth() - radius}) {
+                        android.graphics.Path triangle = new android.graphics.Path();
+                        triangle.moveTo(x - radius, y - radius);
+                        triangle.lineTo(x + radius, y);
+                        triangle.lineTo(x - radius, y + radius);
+                        triangle.close();
+                        c.drawPath(triangle, paint);
+                    }
+                } else {
+                    c.drawCircle(radius, y, radius, paint);
+                    c.drawCircle(getWidth() - radius, y, radius, paint);
+                }
             }
         };
         row.addView(link, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 24)));
@@ -231,7 +246,7 @@ final class CodeLoveModal {
                 break;
             case 2:
                 helpTile(activity, row, WorkspaceIconView.NODE, "love.load", activity.getString(R.string.cl_node_event), neutral);
-                helpLink(activity, row, neutral);
+                helpLink(activity, row, neutral, true);
                 helpTile(activity, row, WorkspaceIconView.CONSOLE, "print", activity.getString(R.string.cl_node_help_execution), neutral);
                 row = helpRow(activity, panel);
                 helpTile(activity, row, WorkspaceIconView.NODE, activity.getString(R.string.cl_node_value_number), "10", accent);

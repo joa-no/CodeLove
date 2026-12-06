@@ -14,6 +14,7 @@ final class NodeGraphStore {
     private static final String DATA_HEADER = "CLNODE2\n";
     private static final String PORT_HEADER = "CLNODE3\n";
     private static final String FLOW_HEADER = "CLNODE4\n";
+    private static final String ANNOTATION_HEADER = "CLNODE5\n";
     private static final int MAX_BYTES = 512 * 1024;
 
     private NodeGraphStore() {}
@@ -34,7 +35,8 @@ final class NodeGraphStore {
                 version = 3;
             else if (version < 2 && (node.kind.isValue() || node.dataSource() != null)) version = 2;
         }
-        StringBuilder out = new StringBuilder(version == 4 ? FLOW_HEADER
+        if (!graph.annotations().isEmpty()) version = 5;
+        StringBuilder out = new StringBuilder(version == 5 ? ANNOTATION_HEADER : version == 4 ? FLOW_HEADER
                 : version == 3 ? PORT_HEADER : version == 2 ? DATA_HEADER : HEADER);
         out.append(nodes.size()).append('\n');
         for (NodeGraph.Node node : nodes) {
@@ -42,7 +44,7 @@ final class NodeGraphStore {
                     .append(node.y).append(' ').append(index(nodes, node.next)).append(' ');
             if (version == 2) out.append(index(nodes, node.dataSource())).append(' ');
             if (version >= 3) {
-                if (version == 4) {
+                if (version >= 4) {
                     int outputs = node.kind.executionOutputCount();
                     out.append(outputs > 1 ? index(nodes, node.executionTarget(1)) : -1).append(' ')
                             .append(outputs > 2 ? index(nodes, node.executionTarget(2)) : -1).append(' ');
@@ -54,6 +56,15 @@ final class NodeGraphStore {
                     writeValue(out, node.inputText(i));
                 }
             } else writeValue(out, node.text());
+        }
+        if (version == 5) {
+            out.append(graph.annotations().size()).append('\n');
+            for (NodeGraph.Annotation annotation : graph.annotations()) {
+                out.append(annotation.group ? "GROUP" : "NOTE").append(' ')
+                        .append(annotation.x).append(' ').append(annotation.y).append(' ')
+                        .append(annotation.width).append(' ').append(annotation.height).append(' ');
+                writeValue(out, annotation.text);
+            }
         }
         String text = out.toString();
         if (text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)
@@ -115,7 +126,7 @@ final class NodeGraphStore {
         if (text == null || text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)
             throw new IOException("Unknown or oversized diagram");
         int version = text.startsWith(HEADER) ? 1 : text.startsWith(DATA_HEADER) ? 2
-                : text.startsWith(PORT_HEADER) ? 3 : text.startsWith(FLOW_HEADER) ? 4 : 0;
+                : text.startsWith(PORT_HEADER) ? 3 : text.startsWith(FLOW_HEADER) ? 4 : text.startsWith(ANNOTATION_HEADER) ? 5 : 0;
         if (version == 0) throw new IOException("Unknown diagram version");
         NodeGraph graph = new NodeGraph();
         Reader reader = new Reader(text, HEADER.length());
@@ -126,7 +137,7 @@ final class NodeGraphStore {
             int[][] sources = new int[count][];
             for (int i = 0; i < count; i++) {
                 String[] parts = reader.line().split(" ", -1);
-                if (parts.length != (version == 1 ? 5 : version == 4 ? 8 : 6)) throw new IOException("Invalid node header");
+                if (parts.length != (version == 1 ? 5 : version >= 4 ? 8 : 6)) throw new IOException("Invalid node header");
                 NodeGraph.Kind kind = NodeGraph.Kind.valueOf(parts[0]);
                 if ((version < 4 && kind.isFlow()) || (version == 1 && kind.isValue()) || (version < 3 && (kind.inputCount() > 1 || kind.hasNamedParameter() || kind.operator != null)))
                     throw new IOException("Node incompatible with diagram version");
@@ -134,7 +145,7 @@ final class NodeGraphStore {
                 if (node == null) throw new IOException("Invalid node");
                 java.util.Arrays.fill(edges[i], -1);
                 edges[i][0] = edge(parts[3], count);
-                if (version == 4) {
+                if (version >= 4) {
                     edges[i][1] = edge(parts[4], count);
                     edges[i][2] = edge(parts[5], count);
                     for (int port = 0; port < 3; port++)
@@ -143,9 +154,9 @@ final class NodeGraphStore {
                 }
                 sources[i] = new int[kind.inputCount()];
                 java.util.Arrays.fill(sources[i], -1);
-                String value = reader.value(Integer.parseInt(parts[version == 1 ? 4 : version == 4 ? 7 : 5]));
+                String value = reader.value(Integer.parseInt(parts[version == 1 ? 4 : version >= 4 ? 7 : 5]));
                 if (version >= 3) {
-                    if (Integer.parseInt(parts[version == 4 ? 6 : 4]) != kind.inputCount())
+                    if (Integer.parseInt(parts[version >= 4 ? 6 : 4]) != kind.inputCount())
                         throw new IOException("Invalid port count");
                     if (kind.inputCount() > 0 && !kind.hasNamedParameter()) {
                         if (!value.isEmpty()) throw new IOException("Unexpected literal");
@@ -166,6 +177,21 @@ final class NodeGraphStore {
                         if (kind.inputCount() == 0 && source != -1) throw new IOException("Unexpected data input");
                         if (kind.inputCount() == 1) sources[i][0] = source;
                     }
+                }
+            }
+            if (version == 5) {
+                int annotations = Integer.parseInt(reader.line());
+                if (annotations < 1 || annotations > NodeGraph.MAX_ANNOTATIONS)
+                    throw new IOException("Invalid annotation count");
+                for (int i = 0; i < annotations; i++) {
+                    String[] parts = reader.line().split(" ", -1);
+                    if (parts.length != 6 || (!"GROUP".equals(parts[0]) && !"NOTE".equals(parts[0])))
+                        throw new IOException("Invalid annotation");
+                    NodeGraph.Annotation annotation = graph.addAnnotation("GROUP".equals(parts[0]),
+                            Float.parseFloat(parts[1]), Float.parseFloat(parts[2]),
+                            Float.parseFloat(parts[3]), Float.parseFloat(parts[4]),
+                            reader.value(Integer.parseInt(parts[5])));
+                    if (annotation == null) throw new IOException("Invalid annotation parameters");
                 }
             }
             if (reader.pos != text.length()) throw new IOException("Trailing diagram data");

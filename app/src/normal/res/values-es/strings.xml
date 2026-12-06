@@ -463,7 +463,7 @@
     <string name="cl_node_help_start">Primeros pasos</string>
     <string name="cl_node_help_start_body">Crea un archivo Lua en el modo Node. Toca +, añade love.load y print y conéctalos. Selecciona print y edita su valor para mostrar un mensaje en la consola.</string>
     <string name="cl_node_help_connections">Conexiones</string>
-    <string name="cl_node_help_connections_body">Los puertos y líneas grises controlan el orden de ejecución. Los de color siguen el color de acento de la aplicación y transmiten valores compatibles. Toca una salida y después una entrada, o arrastra entre ellas. Inicia las acciones desde un evento.</string>
+    <string name="cl_node_help_connections_body">Los puertos triangulares y las líneas grises controlan el orden de ejecución. Los puertos redondos y las líneas de acento transmiten datos compatibles. Toca una salida y después una entrada, o arrastra entre ellas. Inicia las acciones desde un evento.</string>
     <string name="cl_node_help_edit">Edición</string>
     <string name="cl_node_help_edit_body">Arrastra los nodos para moverlos, arrastra el fondo para desplazarte y usa dos dedos para ajustar el zoom. Selecciona un nodo para editar sus parámetros. Las entradas sin conexión usan los valores configurados. En los nodos de color, usa las barras RGBA o introduce números precisos y pulsa Aplicar. Los canales conectados son de solo lectura. Un signo de interrogación indica que el color depende de valores en ejecución.</string>
     <string name="cl_node_help_run">Guardar y ejecutar</string>
@@ -508,4 +508,37 @@
     <string name="cl_node_project_unavailable">Proyecto inaccesible</string>
     <string name="cl_node_project_unavailable_detail">No se puede acceder a la carpeta del proyecto anterior. Los cambios de diagramas sin guardar no se pueden guardar allí en este momento. ¿Descartar esos cambios y abrir el proyecto seleccionado?</string>
     <string name="cl_node_project_discard_continue">Descartar y continuar</string>
+    <string name="cl_node_duplicate">Duplicar nodo</string>
+    <string name="cl_node_context_help">Ayuda del nodo</string>
+    <string name="cl_node_tool_calculate">Calcular</string>
+    <string name="cl_node_tool_compare">Comparar</string>
+    <string name="cl_node_tool_logic">Lógica</string>
+    <string name="cl_node_tool_condition">Condición</string>
+    <string name="cl_node_operation_connected">Desconecta los puertos incompatibles o que se eliminarían antes de cambiar la operación.</string>
+    <string name="cl_node_help_events">Inicia acciones cuando ocurre este evento de LÖVE, por ejemplo touchpressed al tocar la pantalla.</string>
+    <string name="cl_node_help_values">Proporciona un número, texto o booleano fijo a otro nodo.</string>
+    <string name="cl_node_help_variables">Lee o define un valor con nombre, como la puntuación.</string>
+    <string name="cl_node_help_math">Calcula un número con A y B. Por ejemplo, puntos + 1 aumenta la puntuación.</string>
+    <string name="cl_node_help_comparison">Compara dos valores y devuelve verdadero o falso. Por ejemplo, puntos &gt;= 10 comprueba la victoria.</string>
+    <string name="cl_node_help_logic">Combina o invierte booleanos. Y exige ambos, O al menos uno, NO invierte un valor.</string>
+    <string name="cl_node_help_for">Ejecuta Repetir una cantidad de veces; Después se ejecuta una sola vez.</string>
+    <string name="cl_node_help_condition">Ejecuta Verdadero si la condición es verdadera y, si existe, Falso en caso contrario. Después se ejecuta en ambos casos.</string>
+    <string name="cl_node_context_external">Accede a un módulo, función o variable externa de Lua. La referencia debe existir en el juego.</string>
+    <string name="cl_node_help_graphics">Dibuja, define un color o lee las dimensiones de pantalla. Las acciones de dibujo suelen estar en love.draw.</string>
+    <string name="cl_node_help_debug">Muestra un valor en la consola para depuración.</string>
+    <string name="cl_node_help_operator">Operador Lua: %1$s</string>
+    <string name="cl_node_help_execution_in">Triángulo a la izquierda: entrada de ejecución.</string>
+    <string name="cl_node_help_execution_out">Triángulo a la derecha: salida de ejecución.</string>
+    <string name="cl_node_help_data_ports">Los puertos redondos transportan datos, no acciones.</string>
+    <string name="cl_node_organize">Organización</string>
+    <string name="cl_node_add_comment">Añadir comentario</string>
+    <string name="cl_node_add_group">Añadir grupo</string>
+    <string name="cl_node_auto_arrange">Organizar automáticamente</string>
+    <string name="cl_node_auto_arrange_detail">¿Organizar los nodos sin grupo por dependencias? Los grupos y comentarios existentes permanecen en su sitio. Las conexiones no cambian.</string>
+    <string name="cl_node_group_name">Nombre del grupo</string>
+    <string name="cl_node_comment_text">Comentario</string>
+    <string name="cl_node_group_hint">Arrastra el encabezado del grupo para mover los nodos que contiene. Mueve los nodos dentro o fuera para cambiar su grupo.</string>
+    <string name="cl_node_annotation_invalid">Introduce texto y tamaños de 100 a 10000. Hasta 100 anotaciones por diagrama.</string>
+    <string name="cl_node_context_output">Salida</string>
+    <string name="cl_node_context_any">Cualquier tipo compatible</string>
 </resources>

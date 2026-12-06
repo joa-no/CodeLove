@@ -282,6 +282,22 @@ public final class NodeGraphStoreCheck {
         reject("CLNODE4\n1\nIF 0.0 0.0 -1 -1 0 1 0\n\n-1 5\nfalse\n");
         reject("CLNODE4\n1\nIF 0.0 0.0 -1 0 -1 1 0\n\n-1 5\nfalse\n");
         reject("CLNODE4\n2\nIF_ELSE 0.0 0.0 -1 1 1 1 0\n\n-1 5\nfalse\nPRINT 0.0 0.0 -1 -1 -1 1 0\n\n-1 0\n\n");
+        String beforeAnnotations = NodeGraphStore.encode(flow);
+        String beforeAnnotationLua = flow.preview().code;
+        NodeGraph.Annotation group = flow.addAnnotation(true, 10, 20, 400, 300, "Initial");
+        NodeGraph.Annotation note = flow.addAnnotation(false, 420, 20, 260, 140, "Nota: ação\n\\path");
+        require(group != null && note != null, "Annotation fixture");
+        String annotated = NodeGraphStore.encode(flow);
+        NodeGraph restoredAnnotated = NodeGraphStore.decode(annotated);
+        require(annotated.startsWith("CLNODE5\n") && annotated.equals(NodeGraphStore.encode(restoredAnnotated))
+                && restoredAnnotated.annotations().size() == 2
+                && restoredAnnotated.annotations().get(1).text.equals(note.text)
+                && restoredAnnotated.preview().code.equals(beforeAnnotationLua), "Annotation round trip");
+        flow.removeAnnotation(group);
+        flow.removeAnnotation(note);
+        require(beforeAnnotations.equals(NodeGraphStore.encode(flow)), "Older format restored without annotations");
+        reject("CLNODE5\n0\n1\nNOTE 0.0 0.0 -1.0 100.0 1\nx\n");
+        reject("CLNODE5\n0\n101\n");
         System.out.println("Portable Node graph codec checks passed");
     }
 }

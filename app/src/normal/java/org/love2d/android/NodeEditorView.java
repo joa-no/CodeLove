@@ -46,19 +46,21 @@ final class NodeEditorView extends FrameLayout {
     private boolean sourceConflict, metadataConflict;
     private String observedSource;
     private DirectSafStorage graphStorage;
-    private final FrameLayout add, delete, unlink, parameters, preview, save;
-    private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, previewIcon, saveIcon;
+    private final FrameLayout add, delete, unlink, parameters, duplicate, help, organize, preview, save;
+    private final WorkspaceIconView addIcon, deleteIcon, unlinkIcon, parametersIcon, duplicateIcon, helpIcon, organizeIcon, previewIcon, saveIcon;
     private final TextView saveStatus;
     private boolean lastDirty;
     private boolean loadFailed;
     private Dialog catalogDialog;
     private final LinearLayout toolbar;
+    private final android.widget.HorizontalScrollView toolbarScroll;
     private final GridCanvas grid;
     private final LinkedHashMap<String, NodeGraph> graphs = new LinkedHashMap<>();
     private File file;
     private String graphKey;
     private NodeGraph graph;
     private NodeGraph.Node selected, pending;
+    private NodeGraph.Annotation selectedAnnotation;
     private boolean landscapeAvailable = true;
 
     NodeEditorView(Activity activity, Runnable dirtyChanged, SaveGraph saveAction) {
@@ -85,22 +87,36 @@ final class NodeEditorView extends FrameLayout {
         parametersIcon = new WorkspaceIconView(activity, WorkspaceIconView.SETTINGS, Workspace.COLOR_TEXT);
         previewIcon = new WorkspaceIconView(activity, WorkspaceIconView.CODE, Workspace.COLOR_TEXT);
         parameters = iconControl(parametersIcon);
+        duplicateIcon = new WorkspaceIconView(activity, WorkspaceIconView.COPY, Workspace.COLOR_TEXT);
+        helpIcon = new WorkspaceIconView(activity, WorkspaceIconView.INFO, Workspace.COLOR_TEXT);
+        duplicate = iconControl(duplicateIcon);
+        help = iconControl(helpIcon);
+        organizeIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE, Workspace.COLOR_TEXT);
+        organize = iconControl(organizeIcon);
         preview = iconControl(previewIcon);
         saveIcon = new WorkspaceIconView(activity, WorkspaceIconView.SAVE, Workspace.COLOR_TEXT);
         save = iconControl(saveIcon);
-        for (FrameLayout control : new FrameLayout[]{add, delete, unlink, parameters, preview, save}) {
+        for (FrameLayout control : new FrameLayout[]{add, delete, unlink, parameters, duplicate, help, organize, preview, save}) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(40));
             p.rightMargin = dp(4);
             toolbar.addView(control, p);
         }
         LayoutParams tools = new LayoutParams(-2, dp(40), Gravity.TOP | Gravity.START);
         tools.setMargins(dp(5), dp(5), dp(5), 0);
-        addView(toolbar, tools);
+        toolbarScroll = new android.widget.HorizontalScrollView(activity);
+        toolbarScroll.setHorizontalScrollBarEnabled(false);
+        toolbarScroll.addView(toolbar, new FrameLayout.LayoutParams(-2, -1));
+        addView(toolbarScroll, tools);
         add.setOnClickListener(v -> showCatalog());
         delete.setOnClickListener(v -> {
-            if (graph != null && selected != null) {
+            if (graph != null && selectedAnnotation != null) {
+                graph.removeAnnotation(selectedAnnotation);
+                selectedAnnotation = null;
+                refreshContent();
+            } else if (graph != null && selected != null) {
                 graph.remove(selected);
                 selected = pending = null;
+                selectedAnnotation = null;
                 refreshContent();
             }
         });
@@ -108,6 +124,9 @@ final class NodeEditorView extends FrameLayout {
         unlink.setOnClickListener(v -> showDisconnectOptions());
 
         parameters.setOnClickListener(v -> showParameters());
+        duplicate.setOnClickListener(v -> duplicateSelected());
+        organize.setOnClickListener(v -> showOrganization());
+        help.setOnClickListener(v -> { if (selected != null) showNodeHelp(selected); });
         preview.setOnClickListener(v -> showPreview());
         save.setOnClickListener(v -> saveGraph());
 
@@ -169,6 +188,7 @@ final class NodeEditorView extends FrameLayout {
         graphKey = nextKey;
         graphStorage = storage;
         selected = pending = null;
+        selectedAnnotation = null;
         graph = null;
         loadFailed = false;
         sourceConflict = metadataConflict = false;
@@ -208,6 +228,7 @@ final class NodeEditorView extends FrameLayout {
             bindings.put(graphKey, new NodeGraph.SourceBinding(graph.preview().code, raw));
         }
         selected = pending = null;
+        selectedAnnotation = null;
         loadFailed = false;
         metadataConflict = false;
         grid.reset();
@@ -226,7 +247,8 @@ final class NodeEditorView extends FrameLayout {
                 graphs.remove(graphKey);
                 bindings.remove(graphKey);
                 graph = null;
-                selected = pending = null;
+                    selected = pending = null;
+                selectedAnnotation = null;
                 loadFailed = true;
                 metadataConflict = true;
                 CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
@@ -340,6 +362,7 @@ final class NodeEditorView extends FrameLayout {
         graphKey = null;
         graph = null;
         selected = pending = null;
+        selectedAnnotation = null;
         loadFailed = false;
         sourceConflict = metadataConflict = false;
         observedSource = null;
@@ -397,6 +420,9 @@ final class NodeEditorView extends FrameLayout {
         labelControl(delete, R.string.cl_node_delete);
         labelControl(unlink, R.string.cl_node_disconnect);
         labelControl(parameters, R.string.cl_node_parameters);
+        labelControl(duplicate, R.string.cl_node_duplicate);
+        labelControl(help, R.string.cl_node_context_help);
+        labelControl(organize, R.string.cl_node_organize);
         labelControl(preview, R.string.cl_node_preview);
         labelControl(save, R.string.cl_node_save);
         zoomReset.setContentDescription(activity.getString(R.string.cl_node_reset_zoom));
@@ -407,19 +433,27 @@ final class NodeEditorView extends FrameLayout {
     private void refreshContent() {
         boolean active = landscapeAvailable && graph != null;
         grid.setVisibility(active ? VISIBLE : GONE);
-        toolbar.setVisibility(active ? VISIBLE : GONE);
+        toolbarScroll.setVisibility(active ? VISIBLE : GONE);
         zoomReset.setVisibility(active ? VISIBLE : GONE);
-        hint.setVisibility(!active || graph.nodes().isEmpty() ? VISIBLE : GONE);
+        hint.setVisibility(!active || (graph.nodes().isEmpty() && graph.annotations().isEmpty()) ? VISIBLE : GONE);
         hint.setText(!landscapeAvailable ? R.string.cl_node_landscape_required
                 : loadFailed ? R.string.cl_node_load_failed
                 : graph == null ? R.string.cl_node_choose_lua : R.string.cl_node_empty);
-        delete.setEnabled(active && selected != null);
+        if (active && selectedAnnotation != null && !graph.annotations().contains(selectedAnnotation))
+            selectedAnnotation = null;
+        delete.setEnabled(active && (selected != null || selectedAnnotation != null));
         unlink.setEnabled(active && selected != null && graph.hasConnections(selected));
         delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
         unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
-        parameters.setEnabled(active && selected != null
-                && (selected.kind.parameterType != null || selected.kind.inputCount() > 0));
+        parameters.setEnabled(active && (selectedAnnotation != null || (selected != null
+                && (selected.kind.parameterType != null || selected.kind.inputCount() > 0))));
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
+        duplicate.setEnabled(active && selected != null && !selected.kind.isEvent()
+                && graph.nodes().size() < NodeGraph.MAX_NODES);
+        help.setEnabled(active && selected != null);
+        organize.setEnabled(active);
+        duplicate.setAlpha(duplicate.isEnabled() ? 1f : 0.45f);
+        help.setAlpha(help.isEnabled() ? 1f : 0.45f);
         preview.setEnabled(active);
         updateSaveState();
         grid.invalidate();
@@ -451,6 +485,16 @@ final class NodeEditorView extends FrameLayout {
             return Workspace.isLightTheme() ? 0xFF9A446B : 0xFFEAA5C5;
         return category == NodeGraph.Category.VALUES ? dataColor()
                 : categoryColor(category != NodeGraph.Category.EVENTS);
+    }
+
+    private String toolTitle(NodeGraph.Kind kind) {
+        switch (kind.toolKind()) {
+            case ADD: return activity.getString(R.string.cl_node_tool_calculate);
+            case LESS: return activity.getString(R.string.cl_node_tool_compare);
+            case AND: return activity.getString(R.string.cl_node_tool_logic);
+            case IF: return activity.getString(R.string.cl_node_tool_condition);
+            default: return nodeTitle(kind);
+        }
     }
 
     private String nodeTitle(NodeGraph.Kind kind) {
@@ -579,7 +623,9 @@ final class NodeEditorView extends FrameLayout {
                 for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
                     if (kind.category == group && (kind.title.toLowerCase(Locale.ROOT).contains(query)
                             || nodeTitle(kind).toLowerCase(Locale.ROOT).contains(query)
-                            || category.toLowerCase(Locale.ROOT).contains(query))) matches.add(kind);
+                            || toolTitle(kind).toLowerCase(Locale.ROOT).contains(query)
+                            || category.toLowerCase(Locale.ROOT).contains(query))
+                            && !matches.contains(kind.toolKind())) matches.add(kind.toolKind());
                 }
                 if (matches.isEmpty()) continue;
                 any = true;
@@ -634,12 +680,17 @@ final class NodeEditorView extends FrameLayout {
                     LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
                     iconParams.rightMargin = dp(9);
                     row.addView(icon, iconParams);
-                    TextView name = catalogText(nodeTitle(kind), 13, Workspace.COLOR_TEXT);
+                    TextView name = catalogText(toolTitle(kind), 13, Workspace.COLOR_TEXT);
                     row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                     row.setFocusable(true);
                     row.setOnClickListener(view -> {
                         dialog.dismiss();
-                        if (graph == current && landscapeAvailable && isShown()) addNode(kind);
+                        // Dismiss clears catalogDialog before opening a new chooser.
+                        post(() -> {
+                            if (graph != current || !landscapeAvailable || !isShown()) return;
+                            if (kind.isOperatorTool()) showOperationChooser(current, null, kind);
+                            else addNode(kind);
+                        });
                     });
                     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(40));
                     p.bottomMargin = dp(4);
@@ -839,11 +890,114 @@ final class NodeEditorView extends FrameLayout {
         openNodeDialog(dialog, panel, 460, WindowManager.LayoutParams.WRAP_CONTENT, null);
     }
 
+    private void showOperationChooser(NodeGraph current, NodeGraph.Node node, NodeGraph.Kind tool) {
+        if (!canOpenNodeDialog() || graph != current) return;
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, toolTitle(tool),
+                android.R.string.cancel, -1, 0, false);
+        heading.close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(heading);
+        if (node != null) {
+            TextView edit = control();
+            edit.setText(R.string.cl_node_parameters);
+            edit.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            panel.addView(edit, new LinearLayout.LayoutParams(-1, dp(44)));
+            edit.setOnClickListener(v -> {
+                dialog.dismiss();
+                post(() -> { if (graph == current && selected == node && canOpenNodeDialog())
+                    showGenericParameters(current, node); });
+            });
+        }
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (NodeGraph.Kind option : NodeGraph.Kind.values()) {
+            if (option.toolKind() != tool || !option.isOperatorTool()) continue;
+            TextView choice = control();
+            choice.setText(nodeTitle(option) + (option.operator == null ? "" : "  (" + option.operator + ")"));
+            boolean active = node != null && node.kind == option;
+            choice.setTextColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+            choice.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(42));
+            params.topMargin = dp(4);
+            list.addView(choice, params);
+            choice.setOnClickListener(v -> {
+                if (graph != current || (node != null && selected != node)) { dialog.dismiss(); return; }
+                if (node != null && !current.changeOperation(node, option)) {
+                    CodeLoveNotice.show(activity, R.string.cl_node_operation_connected);
+                    return;
+                }
+                dialog.dismiss();
+                if (node == null) {
+                    int previousCount = current.nodes().size();
+                    addNode(option);
+                    if (current.nodes().size() == previousCount) return;
+                } else { pending = null; refreshContent(); }
+                NodeGraph.Node chosen = selected;
+                post(() -> { if (graph == current && selected == chosen && chosen != null
+                        && canOpenNodeDialog()) showGenericParameters(current, chosen); });
+            });
+        }
+        scroll.addView(list);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        openNodeDialog(dialog, panel, 380, 320, null);
+    }
+
+    private void showNodeHelp(NodeGraph.Node node) {
+        NodeGraph.Kind kind = node.kind;
+        int detail;
+        switch (kind.category) {
+            case EVENTS: detail = R.string.cl_node_help_events; break;
+            case VALUES: detail = R.string.cl_node_help_values; break;
+            case VARIABLES: detail = R.string.cl_node_help_variables; break;
+            case MATH: detail = R.string.cl_node_help_math; break;
+            case COMPARISON: detail = R.string.cl_node_help_comparison; break;
+            case LOGIC: detail = R.string.cl_node_help_logic; break;
+            case FLOW: detail = kind == NodeGraph.Kind.FOR ? R.string.cl_node_help_for : R.string.cl_node_help_condition; break;
+            case EXTERNAL: detail = R.string.cl_node_context_external; break;
+            case GRAPHICS: detail = R.string.cl_node_help_graphics; break;
+            default: detail = R.string.cl_node_help_debug;
+        }
+        StringBuilder message = new StringBuilder(activity.getString(detail));
+        if (kind.operator != null) message.append("\n\n").append(activity.getString(R.string.cl_node_help_operator, kind.operator));
+        if (kind.input) message.append("\n\n").append(activity.getString(R.string.cl_node_help_execution_in));
+        if (kind.hasExecutionOutput()) message.append("\n").append(activity.getString(R.string.cl_node_help_execution_out));
+        if (kind.inputCount() > 0 || kind.isValue())
+            message.append("\n").append(activity.getString(R.string.cl_node_help_data_ports));
+        for (int port = 0; port < kind.inputCount(); port++)
+            message.append("\n").append(inputLabel(node, port)).append(": ")
+                    .append(valueTypeLabel(kind.inputAt(port).type));
+        if (kind.isValue()) message.append("\n").append(activity.getString(R.string.cl_node_context_output))
+                .append(": ").append(valueTypeLabel(kind.dataOutputType));
+        if (kind.isFlow()) {
+            for (int port = 1; port < kind.executionOutputCount(); port++)
+                message.append("\n").append(executionLabel(kind, port));
+            message.append("\n").append(executionLabel(kind, 0));
+        }
+        CodeLoveModal.message(activity, nodeTitle(kind), message.toString(), activity.getString(android.R.string.ok));
+    }
+
+    private String valueTypeLabel(NodeGraph.ValueType type) {
+        switch (type) {
+            case NUMBER: return activity.getString(R.string.cl_node_value_number);
+            case TEXT: return activity.getString(R.string.cl_node_value_text);
+            case BOOLEAN: return activity.getString(R.string.cl_node_value_boolean);
+            default: return activity.getString(R.string.cl_node_context_any);
+        }
+    }
+
     private void showParameters() {
-        if (!canOpenNodeDialog() || selected == null) return;
+        if (!canOpenNodeDialog()) return;
+        if (selectedAnnotation != null) {
+            showAnnotationEditor(selectedAnnotation.group, selectedAnnotation);
+            return;
+        }
+        if (selected == null) return;
         NodeGraph current = graph;
         NodeGraph.Node node = selected;
-        if (node.kind.isColor()) showColorParameters(current, node);
+        if (node.kind.isOperatorTool()) showOperationChooser(current, node, node.kind.toolKind());
+        else if (node.kind.isColor()) showColorParameters(current, node);
         else showGenericParameters(current, node);
     }
 
@@ -1893,6 +2047,162 @@ final class NodeEditorView extends FrameLayout {
         });
     }
 
+    private void showOrganization() {
+        if (!canOpenNodeDialog()) return;
+        NodeGraph current = graph;
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
+                activity.getString(R.string.cl_node_organize), android.R.string.cancel, -1, 0, false);
+        heading.close.setOnClickListener(view -> dialog.dismiss());
+        panel.addView(heading);
+        int[] labels = {R.string.cl_node_add_comment, R.string.cl_node_add_group, R.string.cl_node_auto_arrange};
+        for (int i = 0; i < labels.length; i++) {
+            final int action = i;
+            TextView item = control();
+            item.setText(labels[i]);
+            item.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(44));
+            p.topMargin = dp(4);
+            panel.addView(item, p);
+            item.setOnClickListener(view -> {
+                dialog.dismiss();
+                post(() -> {
+                    if (graph != current || !canOpenNodeDialog()) return;
+                    if (action < 2) showAnnotationEditor(action == 1, null);
+                    else CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_auto_arrange),
+                            activity.getString(R.string.cl_node_auto_arrange_detail),
+                            activity.getString(R.string.cl_node_auto_arrange), () -> {
+                                if (graph != current) return;
+                                current.arrange(GridCanvas.W, grid::height);
+                                pending = null;
+                                if (selected != null) grid.center(selected);
+                                else if (!current.nodes().isEmpty()) grid.center(current.nodes().get(0));
+                                refreshContent();
+                            }, () -> {});
+                });
+            });
+        }
+        openNodeDialog(dialog, panel, 360, WindowManager.LayoutParams.WRAP_CONTENT, null);
+    }
+
+    private void showAnnotationEditor(boolean group, NodeGraph.Annotation original) {
+        if (!canOpenNodeDialog()) return;
+        NodeGraph current = graph;
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        int title = group ? R.string.cl_node_add_group : R.string.cl_node_add_comment;
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, activity.getString(title),
+                android.R.string.cancel, WorkspaceIconView.CHECK, R.string.cl_node_apply_parameter, false);
+        heading.close.setOnClickListener(view -> dialog.dismiss());
+        panel.addView(heading);
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        EditText text = new EditText(activity);
+        text.setTextSize(14);
+        text.setTextColor(Workspace.COLOR_TEXT);
+        text.setHintTextColor(Workspace.COLOR_MUTED);
+        text.setHint(group ? R.string.cl_node_group_name : R.string.cl_node_comment_text);
+        text.setSingleLine(group);
+        text.setGravity(Gravity.TOP | Gravity.START);
+        text.setPadding(dp(8), dp(8), dp(8), dp(8));
+        text.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(NodeGraph.MAX_TEXT_LENGTH)});
+        if (original != null) text.setText(original.text);
+        body.addView(text, new LinearLayout.LayoutParams(-1, dp(group ? 48 : 94)));
+        LinearLayout dimensions = new LinearLayout(activity);
+        dimensions.setPadding(0, dp(6), 0, dp(4));
+        EditText[] sizes = new EditText[2];
+        for (int i = 0; i < 2; i++) {
+            LinearLayout cell = new LinearLayout(activity);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setPadding(dp(3), 0, dp(3), 0);
+            int label = i == 0 ? R.string.cl_node_graphics_width_input : R.string.cl_node_graphics_height_input;
+            cell.addView(catalogText(activity.getString(label), 12, Workspace.COLOR_MUTED));
+            EditText field = new EditText(activity);
+            sizes[i] = field;
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            field.setSingleLine(true);
+            field.setTextSize(14);
+            field.setTextColor(Workspace.COLOR_TEXT);
+            field.setGravity(Gravity.CENTER);
+            field.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            float initial = original != null ? (i == 0 ? original.width : original.height)
+                    : i == 0 ? (group ? 420 : 260) : (group ? 320 : 140);
+            field.setText(Integer.toString(Math.round(initial)));
+            field.setContentDescription(activity.getString(label));
+            cell.addView(field, new LinearLayout.LayoutParams(-1, dp(44)));
+            dimensions.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        body.addView(dimensions);
+        if (group) body.addView(catalogText(activity.getString(R.string.cl_node_group_hint), 12, Workspace.COLOR_MUTED));
+        TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
+        body.addView(error);
+        scroll.addView(body);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        heading.primary.setOnClickListener(view -> {
+            if (graph != current || (original != null && !current.annotations().contains(original))) {
+                dialog.dismiss(); return;
+            }
+            float width, height;
+            try {
+                width = Integer.parseInt(sizes[0].getText().toString());
+                height = Integer.parseInt(sizes[1].getText().toString());
+            } catch (NumberFormatException invalid) {
+                error.setText(R.string.cl_node_annotation_invalid);
+                return;
+            }
+            String value = text.getText().toString();
+            if (original == null) {
+                float x = group && selected != null ? selected.x - 20
+                        : grid.worldX(grid.getWidth() / 2f) - width / 2f;
+                float y = group && selected != null ? selected.y - 48
+                        : grid.worldY(grid.getHeight() / 2f) - height / 2f;
+                selectedAnnotation = current.addAnnotation(group, x, y, width, height, value);
+                if (selectedAnnotation == null) {
+                    error.setText(R.string.cl_node_annotation_invalid);
+                    return;
+                }
+            } else if (!current.updateAnnotation(original, width, height, value)) {
+                error.setText(R.string.cl_node_annotation_invalid);
+                return;
+            }
+            selected = pending = null;
+            dialog.dismiss();
+            refreshContent();
+        });
+        openNodeDialog(dialog, panel, 420, 330, null);
+    }
+
+    private void duplicateSelected() {
+        if (graph == null || selected == null || selected.kind.isEvent()) return;
+        NodeGraph.Node original = selected;
+        float x = original.x + GridCanvas.W + 24f;
+        float y = original.y + 24f;
+        // Use the first nearby free slot, with a bounded search.
+        for (int pass = 0; pass <= graph.nodes().size(); pass++) {
+            boolean overlap = false;
+            for (NodeGraph.Node node : graph.nodes()) {
+                if (x < node.x + GridCanvas.W && x + GridCanvas.W > node.x
+                        && y < node.y + grid.height(node) && y + grid.height(original) > node.y) {
+                    overlap = true; break;
+                }
+            }
+            if (!overlap) break;
+            y += grid.height(original) + 24f;
+        }
+        NodeGraph.Node copy = graph.duplicate(original, x, y);
+        if (copy == null) CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);
+        else {
+            selected = copy;
+            selectedAnnotation = null;
+            pending = null;
+            grid.center(copy);
+        }
+        refreshContent();
+    }
+
     private void addNode(NodeGraph.Kind kind) {
         float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
         float nodeHeight = grid.height(kind);
@@ -1912,6 +2222,7 @@ final class NodeEditorView extends FrameLayout {
         if (n == null) CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);
         else {
             selected = n;
+            selectedAnnotation = null;
             pending = null;
             grid.center(n);
         }
@@ -1929,10 +2240,13 @@ final class NodeEditorView extends FrameLayout {
         deleteIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         unlinkIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         parametersIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        duplicateIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        helpIcon.setAppearanceColor(Workspace.COLOR_TEXT);
+        organizeIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         previewIcon.setAppearanceColor(Workspace.COLOR_TEXT);
         saveStatus.setBackground(surface(Workspace.COLOR_FIELD, 8));
         updateSaveState();
-        for (View control : new View[]{add, delete, unlink, parameters, preview, save, zoomReset})
+        for (View control : new View[]{add, delete, unlink, parameters, duplicate, help, organize, preview, save, zoomReset})
             control.setBackground(surface(Workspace.COLOR_FIELD, 9));
         zoomReset.setTextColor(Workspace.COLOR_TEXT);
         grid.setBackground(surface(Workspace.COLOR_OUTER, 8));
@@ -2022,6 +2336,8 @@ final class NodeEditorView extends FrameLayout {
         private float zoom = 1f, offsetX, offsetY, lastX, lastY, startX, startY;
         private boolean panning, connecting, moved, multiTouch;
         private NodeGraph.Node drag;
+        private NodeGraph.Annotation dragAnnotation;
+        private List<NodeGraph.Node> dragMembers = java.util.Collections.emptyList();
 
         GridCanvas() {
             super(activity);
@@ -2055,6 +2371,8 @@ final class NodeEditorView extends FrameLayout {
             zoom = 1f;
             offsetX = offsetY = 0f;
             drag = null;
+            dragAnnotation = null;
+            dragMembers = java.util.Collections.emptyList();
             panning = connecting = moved = multiTouch = false;
             updateZoom();
             invalidate();
@@ -2074,6 +2392,8 @@ final class NodeEditorView extends FrameLayout {
             c.save();
             c.translate(offsetX, offsetY);
             c.scale(scale(), scale());
+            for (NodeGraph.Annotation annotation : graph.annotations())
+                if (annotation.group) drawAnnotation(c, annotation);
             for (NodeGraph.Node n : graph.nodes())
                 for (int port = 0; port < n.kind.executionOutputCount(); port++) {
                     NodeGraph.Node target = n.executionTarget(port);
@@ -2088,7 +2408,62 @@ final class NodeEditorView extends FrameLayout {
                 edge(c, pending.x + W, pending.y + outputY(pending.kind, pendingOutput), worldX(lastX), worldY(lastY),
                         pending.kind.isValue() ? dataColor() : Workspace.COLOR_FOLDER);
             for (NodeGraph.Node n : graph.nodes()) drawNode(c, n);
+            for (NodeGraph.Annotation annotation : graph.annotations())
+                if (!annotation.group) drawAnnotation(c, annotation);
             c.restore();
+        }
+
+        private void drawAnnotation(Canvas c, NodeGraph.Annotation annotation) {
+            float x = annotation.x, y = annotation.y;
+            rect.set(x, y, x + annotation.width, y + annotation.height);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(annotation.group ? (Workspace.COLOR_FOLDER & 0x00ffffff) | 0x12000000
+                    : Workspace.COLOR_PANEL);
+            c.drawRoundRect(rect, 9, 9, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(annotation == selectedAnnotation ? 2f : 1f);
+            paint.setColor(annotation == selectedAnnotation ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
+            c.drawRoundRect(rect, 9, 9, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTypeface(annotation.group ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            paint.setTextSize(13);
+            paint.setColor(annotation.group ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+            c.save();
+            c.clipRect(x + 8, y + 4, x + annotation.width - 8,
+                    y + (annotation.group ? 29 : annotation.height - 5));
+            float baseline = y + 20;
+            for (String paragraph : annotation.text.split("\\n", -1)) {
+                if (annotation.group) {
+                    c.drawText(paragraph, x + 10, baseline, paint);
+                    break;
+                }
+                int start = 0;
+                do {
+                    int length = paragraph.isEmpty() ? 0 : Math.max(1,
+                            paint.breakText(paragraph, start, paragraph.length(), true, annotation.width - 20, null));
+                    // Never split a UTF-16 surrogate pair at a wrap boundary.
+                    if (start + length < paragraph.length() && length > 0
+                            && Character.isHighSurrogate(paragraph.charAt(start + length - 1))) length++;
+                    if (length > 0) c.drawText(paragraph, start, start + length, x + 10, baseline, paint);
+                    start += length;
+                    baseline += 17;
+                } while (start < paragraph.length() && baseline < y + annotation.height);
+                if (baseline >= y + annotation.height) break;
+            }
+            c.restore();
+            paint.setTypeface(Typeface.DEFAULT);
+        }
+
+        private NodeGraph.Annotation hitAnnotation(float x, float y, boolean group) {
+            List<NodeGraph.Annotation> items = graph.annotations();
+            for (int i = items.size() - 1; i >= 0; i--) {
+                NodeGraph.Annotation annotation = items.get(i);
+                if (annotation.group == group && x >= annotation.x && x <= annotation.x + annotation.width
+                        && y >= annotation.y && y <= annotation.y + (group ? 30f : annotation.height))
+                    return annotation;
+            }
+            return null;
         }
 
         private void edge(Canvas c, float x1, float y1, float x2, float y2, int color) {
@@ -2166,7 +2541,7 @@ final class NodeEditorView extends FrameLayout {
                 port(c, x, y + rowY, source != null, false, dataColor());
             }
             if (n.kind.input)
-                port(c, x, y + PORT_Y, graph.hasExecutionInput(n), false, Workspace.COLOR_MUTED);
+                executionPort(c, x, y + PORT_Y, graph.hasExecutionInput(n), false);
             if (n.kind.isValue())
                 port(c, x + W, y + PORT_Y, graph.hasDataConsumers(n), n == pending, dataColor());
             else for (int output = 0; output < n.kind.executionOutputCount(); output++) {
@@ -2181,11 +2556,27 @@ final class NodeEditorView extends FrameLayout {
                     c.restore();
                     paint.setTextAlign(Paint.Align.LEFT);
                 }
-                port(c, x + W, y + rowY, n.executionTarget(output) != null,
-                        n == pending && pendingOutput == output, Workspace.COLOR_MUTED);
+                executionPort(c, x + W, y + rowY, n.executionTarget(output) != null,
+                        n == pending && pendingOutput == output);
             }
             if (n.kind.isColor()) drawColorSwatch(c, paint, x + W - 40, y + 34,
                     x + W - 12, y + 48, n.previewColor());
+        }
+
+        private void executionPort(Canvas c, float x, float y, boolean linked, boolean active) {
+            line.reset();
+            line.moveTo(x - 4.5f, y - 5f);
+            line.lineTo(x + 5.5f, y);
+            line.lineTo(x - 4.5f, y + 5f);
+            line.close();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(linked || active ? Workspace.COLOR_TEXT : Workspace.COLOR_OUTER);
+            c.drawPath(line, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.3f);
+            paint.setColor(active ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
+            c.drawPath(line, paint);
+            paint.setStyle(Paint.Style.FILL);
         }
 
         private void port(Canvas c, float x, float y, boolean linked, boolean active, int color) {
@@ -2266,8 +2657,13 @@ final class NodeEditorView extends FrameLayout {
                     startX = lastX = x; startY = lastY = y;
                     panning = connecting = moved = multiTouch = false;
                     drag = null;
-                    InputHit input = hitInput(worldX(x), worldY(y));
-                    InputHit output = hitOutput(worldX(x), worldY(y));
+                    dragAnnotation = null;
+                    dragMembers = java.util.Collections.emptyList();
+                    selectedAnnotation = null;
+                    float wx = worldX(x), wy = worldY(y);
+                    NodeGraph.Annotation note = hitAnnotation(wx, wy, false);
+                    InputHit input = note == null ? hitInput(wx, wy) : null;
+                    InputHit output = note == null ? hitOutput(wx, wy) : null;
                     if (pending != null && input != null) finishConnection(input);
                     else if (output != null) {
                         selected = pending = output.node;
@@ -2275,14 +2671,20 @@ final class NodeEditorView extends FrameLayout {
                         connecting = true;
                     } else {
                         pending = null;
-                        selected = drag = hitNode(worldX(x), worldY(y));
-                        panning = drag == null;
+                        selected = drag = note == null ? hitNode(wx, wy) : null;
+                        if (drag == null) {
+                            selectedAnnotation = dragAnnotation = note != null ? note : hitAnnotation(wx, wy, true);
+                            if (dragAnnotation != null) dragMembers = graph.members(dragAnnotation);
+                        }
+                        panning = drag == null && dragAnnotation == null;
                     }
                     refreshContent();
                     break;
                 case MotionEvent.ACTION_POINTER_DOWN:
                     multiTouch = true;
                     drag = pending = null;
+                    dragAnnotation = null;
+                    dragMembers = java.util.Collections.emptyList();
                     connecting = panning = false;
                     refreshContent();
                     break;
@@ -2292,6 +2694,11 @@ final class NodeEditorView extends FrameLayout {
                         if (Math.abs(x - startX) + Math.abs(y - startY) > dp(4)) moved = true;
                         if (!connecting && drag != null) {
                             graph.move(drag, drag.x + dx / scale(), drag.y + dy / scale());
+                            if (!lastDirty && graph.isDirty()) updateSaveState();
+                        }
+                        else if (!connecting && dragAnnotation != null) {
+                            graph.moveAnnotation(dragAnnotation, dragAnnotation.x + dx / scale(),
+                                    dragAnnotation.y + dy / scale(), dragMembers);
                             if (!lastDirty && graph.isDirty()) updateSaveState();
                         }
                         else if (panning) { offsetX += dx; offsetY += dy; }
@@ -2306,12 +2713,16 @@ final class NodeEditorView extends FrameLayout {
                         else if (moved) pending = null;
                     }
                     drag = null;
+                    dragAnnotation = null;
+                    dragMembers = java.util.Collections.emptyList();
                     panning = connecting = multiTouch = false;
                     getParent().requestDisallowInterceptTouchEvent(false);
                     refreshContent();
                     break;
                 case MotionEvent.ACTION_CANCEL:
                     drag = pending = null;
+                    dragAnnotation = null;
+                    dragMembers = java.util.Collections.emptyList();
                     panning = connecting = multiTouch = false;
                     getParent().requestDisallowInterceptTouchEvent(false);
                     refreshContent();
