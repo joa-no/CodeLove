@@ -873,6 +873,11 @@ final class NodeEditorView extends FrameLayout {
             previewBody.addView(graphic, new LinearLayout.LayoutParams(0, dp(124), 1.65f));
             previewDetails.setOrientation(LinearLayout.VERTICAL);
             previewDetails.setPadding(dp(6), 0, 0, 0);
+            // Long numeric literals must not make the preview taller than the form.
+            positionValue.setMaxLines(2);
+            positionValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            dimensionValue.setMaxLines(2);
+            dimensionValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
             previewDetails.addView(positionLabel);
             previewDetails.addView(positionValue);
             dimensionLabel.setPadding(0, dp(10), 0, 0);
@@ -1298,6 +1303,8 @@ final class NodeEditorView extends FrameLayout {
     private final class GraphicParameterPreview extends View {
         private final NodeGraph.Kind kind;
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.DashPathEffect guides =
+                new android.graphics.DashPathEffect(new float[]{dp(3), dp(3)}, 0);
         private String[] values;
         private NodeGraph.GraphicBounds bounds;
 
@@ -1343,7 +1350,7 @@ final class NodeEditorView extends FrameLayout {
             canvas.drawLine(left, oy, right, oy, brush);
             canvas.drawLine(ox, top, ox, bottom, brush);
             brush.setColor(Workspace.COLOR_FOLDER);
-            brush.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(3), dp(3)}, 0));
+            brush.setPathEffect(guides);
             canvas.drawLine(ox, y, x, y, brush);
             canvas.drawLine(x, oy, x, y, brush);
             brush.setPathEffect(null);

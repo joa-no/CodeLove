@@ -257,8 +257,11 @@ final class NodeGraph {
             minY = Math.min(0, Math.min(y - radius, endY));
             double maxX = Math.max(0, Math.max(x + radius, endX));
             double maxY = Math.max(0, Math.max(y + radius, endY));
-            spanX = Math.max(maxX - minX, 200.0 / unit);
-            spanY = Math.max(maxY - minY, 200.0 / unit);
+            double fitX = Math.max(maxX - minX, 200.0 / unit);
+            double fitY = Math.max(maxY - minY, 200.0 / unit);
+            // The sample font has screen-space dimensions, so reserve space after its anchor.
+            spanX = kind == Kind.GRAPHICS_PRINT ? fitX * 1.5 : fitX;
+            spanY = kind == Kind.GRAPHICS_PRINT ? fitY * 1.5 : fitY;
         }
     }
 

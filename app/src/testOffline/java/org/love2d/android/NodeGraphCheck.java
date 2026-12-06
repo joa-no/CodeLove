@@ -80,6 +80,10 @@ public final class NodeGraphCheck {
         NodeGraph.GraphicBounds textBounds = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_PRINT,
                 new String[]{"Hello", "40", "60"});
         require(textBounds.x == 0.2 && textBounds.y == 0.3, "Text anchor uses print coordinates");
+        NodeGraph.GraphicBounds distantText = new NodeGraph.GraphicBounds(NodeGraph.Kind.GRAPHICS_PRINT,
+                new String[]{"Hello", "1000", "1000"});
+        require(distantText.minX + distantText.spanX > distantText.x
+                && distantText.minY + distantText.spanY > distantText.y, "Text anchor has room for sample");
         NodeGraph.Node literal = g.add(NodeGraph.Kind.NUMBER, 0, 0);
         require(g.setText(literal, "42") && g.connectData(literal, rect, 2)
                 && rect.previewGraphics(draft)[2].equals("42"), "Connected literal preview");
