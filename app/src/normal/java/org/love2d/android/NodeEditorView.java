@@ -859,7 +859,12 @@ final class NodeEditorView extends FrameLayout {
             graphicPreview.setBackground(surface(Workspace.COLOR_FIELD, 8));
             previewStatus.setText(activity.getString(R.string.cl_node_graphic_preview,
                     reference.width(), reference.height()));
-            graphicPreview.addView(previewStatus, new LinearLayout.LayoutParams(-1, -2));
+            graphicPreview.addView(reference.choices, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+            statusParams.topMargin = dp(5);
+            graphicPreview.addView(previewStatus, statusParams);
+            previewStatus.setContentDescription(activity.getString(R.string.cl_node_reference_note)
+                    + " " + previewStatus.getText());
             LinearLayout previewBody = new LinearLayout(activity);
             previewBody.setGravity(Gravity.CENTER_VERTICAL);
             previewBody.addView(graphic, new LinearLayout.LayoutParams(0, dp(124), 1.65f));
@@ -910,8 +915,8 @@ final class NodeEditorView extends FrameLayout {
             }
             error.setText(problem);
             error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
-            heading.primary.setEnabled((editable || reference != null) && problem == null
-                    && (reference == null || reference.valid()));
+            heading.primary.setEnabled((editable || (reference != null && reference.isChanged()))
+                    && problem == null);
             if (resultValue != null) {
                 String result = node.previewMath(draft);
                 resultValue.setText(result == null
@@ -921,10 +926,12 @@ final class NodeEditorView extends FrameLayout {
                         + ": " + resultValue.getText());
             }
             if (graphic != null) {
-                String[] values = reference.valid() ? node.previewGraphics(draft) : null;
+                String[] values = node.previewGraphics(draft);
                 graphic.setReference(reference.width(), reference.height());
                 previewStatus.setText(activity.getString(R.string.cl_node_graphic_preview,
                         reference.width(), reference.height()));
+                previewStatus.setContentDescription(activity.getString(R.string.cl_node_reference_note)
+                        + " " + previewStatus.getText());
                 boolean known = values != null;
                 // Reserve the same area even for invalid drafts; the viewport must not zoom.
                 previewDetails.setVisibility(known ? View.VISIBLE : View.INVISIBLE);
@@ -1076,7 +1083,6 @@ final class NodeEditorView extends FrameLayout {
             }
             String[] inputs = new String[node.kind.inputCount()];
             System.arraycopy(draft, separate ? 1 : 0, inputs, 0, inputs.length);
-            if (reference != null && !reference.valid()) return;
             if (!current.setParameters(node, separate ? draft[0] : null, inputs)) {
                 validate.run();
                 return;
@@ -1086,7 +1092,7 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         validate.run();
-        openAdaptiveParameters(dialog, panel, heading, cells, fields, graphicPreview, reference);
+        openAdaptiveParameters(dialog, panel, heading, cells, fields, graphicPreview);
     }
 
     /** Preserve native RadioGroup semantics while drawing CodeLove's own compact indicator. */
@@ -1253,24 +1259,14 @@ final class NodeEditorView extends FrameLayout {
     /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
     /** Local display preferences scoped to the SAF project; never written to game files. */
     private final class PreviewReferenceDraft {
-        private static final int HORIZONTAL = 0, VERTICAL = 1, CUSTOM = 2;
+        private static final int HORIZONTAL = 0, VERTICAL = 1;
         private final android.content.SharedPreferences preferences = activity.getSharedPreferences(
                 "node_preview_reference", android.content.Context.MODE_PRIVATE);
         private final String key = graphStorage.recoveryProject() + ":";
-        private final int deviceShort, deviceLong;
+        private final int deviceShort, deviceLong, originalMode;
         private int mode;
-        private final LinearLayout panel = new LinearLayout(activity);
         private final LinearLayout choices = new LinearLayout(activity);
-        private final LinearLayout dimensions = new LinearLayout(activity);
-        private final TextView title = catalogText(activity.getString(R.string.cl_node_reference_title),
-                13, Workspace.COLOR_TEXT);
-        private final TextView note = catalogText(activity.getString(R.string.cl_node_reference_note),
-                11, Workspace.COLOR_MUTED);
-        private final TextView error = catalogText(activity.getString(R.string.cl_node_reference_invalid),
-                11, Workspace.COLOR_DANGER);
-        private final TextView[] options = new TextView[3];
-        private final EditText[] fields = new EditText[2];
-        private final LinearLayout[] cells = new LinearLayout[2];
+        private final TextView[] options = new TextView[2];
         private Runnable changed;
 
         PreviewReferenceDraft() {
@@ -1284,113 +1280,53 @@ final class NodeEditorView extends FrameLayout {
                     Math.round(metrics.heightPixels / density)));
             deviceShort = Math.min(w, h);
             deviceLong = Math.max(w, h);
-            mode = preferences.getInt(key + "mode", CUSTOM);
-            if (mode < HORIZONTAL || mode > CUSTOM) mode = CUSTOM;
-            panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(8), dp(6), dp(8), dp(6));
-            panel.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            title.setTypeface(Typeface.DEFAULT_BOLD);
-            panel.addView(title);
-            panel.addView(note);
+            // Previously saved custom mode is no longer offered.
+            mode = preferences.getInt(key + "mode", HORIZONTAL) == VERTICAL ? VERTICAL : HORIZONTAL;
+            originalMode = mode;
             choices.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams choiceRow = new LinearLayout.LayoutParams(-1, -2);
-            choiceRow.topMargin = dp(5);
-            panel.addView(choices, choiceRow);
-            int[] labels = {R.string.cl_node_reference_horizontal, R.string.cl_node_reference_vertical,
-                    R.string.cl_node_reference_custom};
+            choices.setPadding(dp(2), dp(2), dp(2), dp(2));
+            choices.setBackground(surface(Workspace.COLOR_PANEL, 8));
+            int[] labels = {R.string.cl_node_reference_horizontal, R.string.cl_node_reference_vertical};
             for (int i = 0; i < options.length; i++) {
                 final int option = i;
                 TextView item = control();
                 options[i] = item;
-                item.setText(activity.getString(labels[i]) + (i == CUSTOM ? "" :
-                        "\n" + (i == HORIZONTAL ? deviceLong + " × " + deviceShort
-                                : deviceShort + " × " + deviceLong)));
-                item.setTextSize(11);
-                item.setMinHeight(dp(44));
-                item.setPadding(dp(3), dp(3), dp(3), dp(3));
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
-                if (i != 0) p.leftMargin = dp(4);
+                item.setText(labels[i]);
+                item.setTextSize(12);
+                item.setSingleLine(true);
+                item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                item.setPadding(dp(4), 0, dp(4), 0);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(44), 1f);
+                if (i != 0) p.leftMargin = dp(2);
                 choices.addView(item, p);
                 item.setOnClickListener(view -> {
+                    if (mode == option) return;
                     mode = option;
                     update();
                 });
             }
-            dimensions.setOrientation(LinearLayout.HORIZONTAL);
-            panel.addView(dimensions, new LinearLayout.LayoutParams(-1, -2));
-            for (int i = 0; i < fields.length; i++) {
-                LinearLayout cell = new LinearLayout(activity);
-                cells[i] = cell;
-                cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setPadding(dp(3), dp(3), dp(3), 0);
-                dimensions.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
-                int label = i == 0 ? R.string.cl_node_graphics_width_input : R.string.cl_node_graphics_height_input;
-                cell.addView(catalogText(activity.getString(label), 11, Workspace.COLOR_MUTED));
-                EditText field = new EditText(activity);
-                fields[i] = field;
-                field.setSingleLine(true);
-                field.setTextSize(14);
-                field.setTextColor(Workspace.COLOR_TEXT);
-                field.setGravity(Gravity.CENTER);
-                field.setPadding(dp(8), dp(3), dp(8), dp(3));
-                field.setBackground(surface(Workspace.COLOR_PANEL, 8));
-                field.setMinHeight(dp(40));
-                field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-                field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});
-                field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                        | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-                field.setContentDescription(activity.getString(label));
-                applyParameterSelectionAppearance(field);
-                int fallback = i == 0 ? NodeGraph.GraphicViewport.WIDTH : NodeGraph.GraphicViewport.HEIGHT;
-                int saved = preferences.getInt(key + (i == 0 ? "width" : "height"), fallback);
-                field.setText(Integer.toString(NodeGraph.GraphicViewport.validDimension(saved) ? saved : fallback));
-                cell.addView(field, new LinearLayout.LayoutParams(-1, -2));
-                field.addTextChangedListener(new TextWatcher() {
-                    @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-                    @Override public void onTextChanged(CharSequence text, int start, int before, int count) { update(); }
-                    @Override public void afterTextChanged(Editable text) {}
-                });
-            }
-            panel.addView(error);
             update();
         }
 
-        private int custom(int i) {
-            try {
-                int value = Integer.parseInt(fields[i].getText().toString());
-                return NodeGraph.GraphicViewport.validDimension(value) ? value : 0;
-            } catch (NumberFormatException e) { return 0; }
-        }
-        boolean valid() { return mode != CUSTOM || (custom(0) > 0 && custom(1) > 0); }
-        int width() { return mode == HORIZONTAL ? deviceLong : mode == VERTICAL ? deviceShort
-                : custom(0) > 0 ? custom(0) : NodeGraph.GraphicViewport.WIDTH; }
-        int height() { return mode == HORIZONTAL ? deviceShort : mode == VERTICAL ? deviceLong
-                : custom(1) > 0 ? custom(1) : NodeGraph.GraphicViewport.HEIGHT; }
+        boolean isChanged() { return mode != originalMode; }
+        int width() { return mode == HORIZONTAL ? deviceLong : deviceShort; }
+        int height() { return mode == HORIZONTAL ? deviceShort : deviceLong; }
         private void update() {
             for (int i = 0; i < options.length; i++) {
-                options[i].setSelected(i == mode);
-                options[i].setTextColor(i == mode ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
-                GradientDrawable background = surface(Workspace.COLOR_PANEL, 8);
-                if (i == mode) background.setStroke(dp(1), Workspace.COLOR_FOLDER);
-                options[i].setBackground(background);
+                boolean selected = i == mode;
+                options[i].setSelected(selected);
+                options[i].setTextColor(selected ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+                if (selected) {
+                    GradientDrawable background = surface(Workspace.COLOR_FIELD, 7);
+                    background.setStroke(Math.max(1, dp(1)), Workspace.COLOR_FOLDER);
+                    options[i].setBackground(background);
+                } else options[i].setBackgroundColor(Color.TRANSPARENT);
             }
-            dimensions.setVisibility(mode == CUSTOM ? View.VISIBLE : View.GONE);
-            error.setVisibility(valid() ? View.GONE : View.VISIBLE);
             if (changed != null) changed.run();
         }
-        void compact(int field) {
-            boolean active = field >= 0;
-            title.setVisibility(active ? View.GONE : View.VISIBLE);
-            note.setVisibility(active ? View.GONE : View.VISIBLE);
-            choices.setVisibility(active ? View.GONE : View.VISIBLE);
-            for (int i = 0; i < cells.length; i++)
-                cells[i].setVisibility(!active || i == field ? View.VISIBLE : View.GONE);
-        }
         void save() {
-            android.content.SharedPreferences.Editor edit = preferences.edit().putInt(key + "mode", mode);
-            if (custom(0) > 0 && custom(1) > 0)
-                edit.putInt(key + "width", custom(0)).putInt(key + "height", custom(1));
-            edit.apply();
+            preferences.edit().putInt(key + "mode", mode)
+                    .remove(key + "width").remove(key + "height").apply();
         }
     }
 
@@ -1478,14 +1414,13 @@ final class NodeEditorView extends FrameLayout {
             canvas.drawRect(left, top, right, bottom, brush);
             brush.setStyle(Paint.Style.FILL);
             brush.setTextSize(dp(9));
+            // One label per corner row; narrow portrait references must not overlap axis labels.
             brush.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText("0,0", left, top - dp(3), brush);
-            brush.setTextAlign(Paint.Align.RIGHT);
-            canvas.drawText(Integer.toString(referenceWidth), right, top - dp(3), brush);
-            canvas.drawText(referenceWidth + "," + referenceHeight,
-                    right, bottom + dp(10), brush);
-            brush.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(Integer.toString(referenceHeight), left, bottom + dp(10), brush);
+            canvas.drawText("0,0", Math.min(left, getWidth() - margin - brush.measureText("0,0")),
+                    top - dp(3), brush);
+            String end = referenceWidth + "," + referenceHeight;
+            float endLeft = Math.max(margin, right - brush.measureText(end));
+            canvas.drawText(end, endLeft, bottom + dp(10), brush);
         }
 
         private void drawShape(Canvas canvas, float left, float top, float right, float scale) {
@@ -1691,11 +1626,11 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
         });
         updatePreview.run();
-        openAdaptiveParameters(dialog, panel, heading, rows, fields, null, null);
+        openAdaptiveParameters(dialog, panel, heading, rows, fields, null);
     }
 
     private void openAdaptiveParameters(Dialog dialog, LinearLayout panel, CodeLoveDialogHeader heading,
-                                        View[] rows, EditText[] fields, View graphicPreview, PreviewReferenceDraft reference) {
+                                        View[] rows, EditText[] fields, View graphicPreview) {
         LinearLayout shell = new LinearLayout(activity);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackground(surface(Workspace.COLOR_PANEL, 16));
@@ -1712,19 +1647,16 @@ final class NodeEditorView extends FrameLayout {
         body.setOrientation(LinearLayout.HORIZONTAL);
         ScrollView scroll = new ScrollView(activity);
         scroll.setFocusableInTouchMode(true);
-        if (reference == null) {
+        if (graphicPreview == null) {
             shell.addView(body, new LinearLayout.LayoutParams(-1, -2, 1f));
             scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
             body.addView(scroll, new LinearLayout.LayoutParams(0, -2, 1f));
         } else {
-            LinearLayout content = new LinearLayout(activity);
-            content.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams referenceParams = new LinearLayout.LayoutParams(-1, -2);
-            referenceParams.setMargins(dp(12), dp(2), dp(12), dp(4));
-            content.addView(reference.panel, referenceParams);
-            content.addView(body, new LinearLayout.LayoutParams(-1, -2));
+            // Scroll only when needed on unusually short displays. Both columns
+            // share the same compact layout, with the fixed header outside it.
+            body.setGravity(Gravity.CENTER_VERTICAL);
             body.addView(panel, new LinearLayout.LayoutParams(0, -2, 1f));
-            scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+            scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
             shell.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
         }
         if (graphicPreview != null) {
@@ -1786,21 +1718,11 @@ final class NodeEditorView extends FrameLayout {
                     }
                 }
             }
-            if (keyboard && reference != null) {
-                for (int i = 0; i < reference.fields.length; i++)
-                    if (reference.fields[i].hasFocus()) active = fields.length + i;
-            }
             if (compactPort[0] == active) return;
             compactPort[0] = active;
             boolean compact = active >= 0;
             // Reserve the reduced keyboard viewport for the focused field and fixed actions.
             if (graphicPreview != null) graphicPreview.setVisibility(compact ? View.GONE : View.VISIBLE);
-            if (reference != null) {
-                boolean referenceActive = active >= fields.length;
-                reference.panel.setVisibility(!compact || referenceActive ? View.VISIBLE : View.GONE);
-                reference.compact(referenceActive ? active - fields.length : -1);
-                body.setVisibility(referenceActive ? View.GONE : View.VISIBLE);
-            }
             for (EditText field : fields) {
                 if (field instanceof ScrubNumberField)
                     ((ScrubNumberField) field).setScrubEnabled(!compact);
@@ -1817,12 +1739,7 @@ final class NodeEditorView extends FrameLayout {
             v.post(() -> { if (sync[0] != null) sync[0].run(); });
             return insets;
         });
-        EditText[] allFields = fields;
-        if (reference != null) {
-            allFields = java.util.Arrays.copyOf(fields, fields.length + reference.fields.length);
-            System.arraycopy(reference.fields, 0, allFields, fields.length, reference.fields.length);
-        }
-        for (EditText field : allFields) {
+        for (EditText field : fields) {
             if (field == null) continue;
             field.setOnFocusChangeListener((v, focused) ->
                     v.post(() -> { if (sync[0] != null) sync[0].run(); }));

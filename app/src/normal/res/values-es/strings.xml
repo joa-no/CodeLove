@@ -480,10 +480,7 @@
     <string name="cl_node_color_dynamic">El color depende de la ejecución</string>
     <string name="cl_node_color_range">Introduce un número de 0 a 1.</string>
     <string name="cl_node_parameter_connected">Conectado: %1$s</string>
-    <string name="cl_node_reference_title">Referencia de la vista previa</string>
     <string name="cl_node_reference_note">Solo la vista previa. Los tamaños del dispositivo son estimaciones en unidades lógicas.</string>
-    <string name="cl_node_reference_horizontal">Dispositivo · Horizontal</string>
-    <string name="cl_node_reference_vertical">Dispositivo · Vertical</string>
-    <string name="cl_node_reference_custom">Personalizada</string>
-    <string name="cl_node_reference_invalid">Introduce dimensiones de 1 a 32768.</string>
+    <string name="cl_node_reference_horizontal">Horizontal</string>
+    <string name="cl_node_reference_vertical">Vertical</string>
 </resources>
