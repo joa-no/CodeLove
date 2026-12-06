@@ -242,11 +242,11 @@ public final class NodeGraphStoreCheck {
             if (!kind.hasBooleanPreview()) continue;
             NodeGraph sample = new NodeGraph();
             NodeGraph.Node op = sample.add(kind, 1, 2);
-            NodeGraph.Node event = sample.add(NodeGraph.Kind.LOAD, 0, 0);
+            NodeGraph.Node booleanEvent = sample.add(NodeGraph.Kind.LOAD, 0, 0);
             NodeGraph.Node output = sample.add(NodeGraph.Kind.PRINT, 4, 5);
             String fallback = kind.inputAt(0).type == NodeGraph.ValueType.BOOLEAN ? "true"
                     : kind.inputAt(0).type == NodeGraph.ValueType.NUMBER ? "42" : "key";
-            require(sample.setInputText(op, 0, fallback) && sample.connect(event, output)
+            require(sample.setInputText(op, 0, fallback) && sample.connect(booleanEvent, output)
                     && sample.connectData(op, output), "Boolean codec fixture");
             String rawBoolean = NodeGraphStore.encode(sample);
             NodeGraph roundTrip = NodeGraphStore.decode(rawBoolean);
