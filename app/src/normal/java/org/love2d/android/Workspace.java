@@ -3154,7 +3154,7 @@ public final class Workspace {
 
     private void rename(final File target) {
         final File parent = target.getParentFile();
-        ui.askText(activity.getString(R.string.cl_rename), target.getName(), activity.getString(R.string.cl_rename),
+        ui.askText(activity.getString(R.string.cl_rename), target.getName(), activity.getString(R.string.cl_rename), nodeMode,
             text -> text.equals(target.getName()) ? null
                 : ((activeSafStorage != null && activeSafStorage.contains(target))
                     ? (isSafeName(text) ? null : activity.getString(R.string.cl_invalid_name))

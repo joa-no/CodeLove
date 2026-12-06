@@ -929,16 +929,14 @@ final class NodeEditorView extends FrameLayout {
                 choices.setOrientation(LinearLayout.VERTICAL);
                 int trueId = View.generateViewId();
                 int falseId = View.generateViewId();
-                android.content.res.ColorStateList tint = new android.content.res.ColorStateList(
-                        new int[][]{{android.R.attr.state_checked}, {}},
-                        new int[]{Workspace.COLOR_FOLDER, Workspace.COLOR_MUTED});
                 for (boolean selected : new boolean[]{true, false}) {
                     android.widget.RadioButton option = new android.widget.RadioButton(activity);
                     option.setId(selected ? trueId : falseId);
                     option.setText(Boolean.toString(selected));
                     option.setTextSize(14);
                     option.setTextColor(Workspace.COLOR_TEXT);
-                    option.setButtonTintList(tint);
+                    option.setButtonTintList(null);
+                    option.setButtonDrawable(booleanRadioIndicator());
                     option.setBackgroundColor(Color.TRANSPARENT);
                     option.setGravity(Gravity.CENTER_VERTICAL);
                     option.setPadding(dp(4), 0, dp(4), 0);
@@ -1024,6 +1022,34 @@ final class NodeEditorView extends FrameLayout {
         });
         validate.run();
         openAdaptiveParameters(dialog, panel, heading, actions, cells, fields, graphicPreview);
+    }
+
+    /** Preserve native RadioGroup semantics while drawing CodeLove's own compact indicator. */
+    private android.graphics.drawable.Drawable booleanRadioIndicator() {
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_checked}, radioCircle(true));
+        states.addState(new int[0], radioCircle(false));
+        return states;
+    }
+
+    private android.graphics.drawable.Drawable radioCircle(boolean checked) {
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setSize(dp(20), dp(20));
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(Math.max(1, dp(1.5f)), checked ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
+        android.graphics.drawable.Drawable indicator = ring;
+        if (checked) {
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(Workspace.COLOR_FOLDER);
+            android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{ring, dot});
+            layers.setLayerInset(1, dp(5), dp(5), dp(5), dp(5));
+            indicator = layers;
+        }
+        // Extra trailing space separates the circle from the label without a surrounding box.
+        return new android.graphics.drawable.InsetDrawable(indicator, dp(3), dp(2), dp(9), dp(2));
     }
 
     /** Connected inputs are informational, not text fields. */
