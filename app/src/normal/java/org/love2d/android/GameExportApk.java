@@ -105,6 +105,14 @@ final class GameExportApk {
             if (!folder.isDirectory() && !folder.mkdirs()) {
                 throw new IOException("Cannot create temporary export folder");
             }
+            // Older versions placed unsigned APKs directly in the cache root.
+            // This worker owns the APK/AAB export lock; only its exact old
+            // temporary-file prefix is eligible for migration cleanup.
+            File[] legacy = activity.getCacheDir().listFiles();
+            if (legacy != null) for (File entry : legacy) {
+                if (entry.isFile() && entry.getName().startsWith("codelove-unsigned-")
+                        && entry.getName().endsWith(".apk")) entry.delete();
+            }
             // Clean abandoned exports from earlier interrupted app processes.
             File[] leftovers = folder.listFiles();
             if (leftovers != null) for (File entry : leftovers) {

@@ -41,8 +41,9 @@ final class OfflineApkExportPipeline {
         if (parent == null || !parent.isDirectory() || destination.exists()) {
             throw new IOException("Destination must be a new file in an existing directory");
         }
-        File unsigned = File.createTempFile("codelove-unsigned-", ".apk",
-                context.getCacheDir());
+        // Keep intermediates with the other private export files so the next
+        // export also reclaims leftovers from an interrupted app process.
+        File unsigned = File.createTempFile("codelove-unsigned-", ".apk", parent);
         try {
             if (onAssembly != null) onAssembly.run();
             // Direct assets are the preferred embedding format for LÖVE 11.4+.
