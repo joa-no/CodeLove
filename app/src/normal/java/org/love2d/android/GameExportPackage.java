@@ -34,7 +34,7 @@ final class GameExportPackage {
     private GameExportPackage() {}
 
     static void prepare(Activity activity, DirectSafStorage storage, String title,
-                        boolean includeAndroidArtifacts) {
+                        boolean includeExportArtifacts) {
         if (activity == null || storage == null || activity.isFinishing()) return;
         synchronized (LOCK) {
             if (busy) {
@@ -61,7 +61,7 @@ final class GameExportPackage {
                 }
                 temp = File.createTempFile("game-", ".love", directory);
                 try (FileOutputStream out = new FileOutputStream(temp)) {
-                    GameExportArchive.write(activity, storage, out, includeAndroidArtifacts);
+                    GameExportArchive.write(activity, storage, out, includeExportArtifacts);
                     out.getFD().sync();
                 }
                 final File ready = temp;

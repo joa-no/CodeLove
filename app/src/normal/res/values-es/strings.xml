@@ -291,8 +291,8 @@
     <string name="cl_settings_terms">Términos del servicio</string>
     <string name="cl_settings_licenses_credits">Licencias y créditos</string>
     <string name="cl_settings_link_failed">No se pudo abrir el enlace.</string>
-    <string name="cl_export_existing_packages_title">Paquetes Android encontrados</string>
-    <string name="cl_export_existing_packages_detail">Tu proyecto contiene archivos APK o AAB. Incluirlos puede aumentar el tamaño del juego exportado. Ignorarlos conserva los archivos originales.</string>
+    <string name="cl_export_existing_packages_title">Paquetes exportados encontrados</string>
+    <string name="cl_export_existing_packages_detail">Tu proyecto contiene archivos APK, AAB o .love. Incluirlos puede aumentar el tamaño del juego exportado. Ignorarlos mantiene intactos los archivos originales.</string>
     <string name="cl_export_signing_material">Exportación bloqueada: %1$s puede contener una clave privada de firma. Mueve el archivo fuera de la carpeta del juego y vuelve a intentarlo.</string>
     <string name="cl_export_ignore_existing_packages">Ignorar y exportar</string>
     <string name="cl_export_include_existing_packages">Incluir archivos</string>

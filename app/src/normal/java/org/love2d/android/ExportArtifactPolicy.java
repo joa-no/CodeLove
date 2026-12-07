@@ -22,9 +22,9 @@ final class ExportArtifactPolicy {
                 || lower.endsWith(".jks") || lower.endsWith(".keystore") || lower.endsWith(".bks");
     }
 
-    static boolean skip(String name, boolean directory, boolean includeAndroidArtifacts) {
-        if (directory || includeAndroidArtifacts) return false;
+    static boolean skip(String name, boolean directory, boolean includeExportArtifacts) {
+        if (directory || includeExportArtifacts) return false;
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".apk") || lower.endsWith(".aab");
+        return lower.endsWith(".apk") || lower.endsWith(".aab") || lower.endsWith(".love");
     }
 }

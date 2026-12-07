@@ -47,13 +47,13 @@ import java.util.regex.Pattern;
  */
 final class GameExportDialog {
     interface PrepareListener {
-        void onPrepare(String name, boolean includeAndroidArtifacts);
+        void onPrepare(String name, boolean includeExportArtifacts);
     }
 
     interface ExportAndroidListener {
         void onExport(String name, String packageName, String versionName,
                       int versionCode, Uri icon, String architecture, int orientation, int permissions, boolean bundle,
-                      boolean includeAndroidArtifacts);
+                      boolean includeExportArtifacts);
     }
 
     static final int REQUEST_ICON = 4103;
@@ -182,7 +182,7 @@ final class GameExportDialog {
     }
 
     private interface ArtifactDecision {
-        void proceed(boolean includeAndroidArtifacts);
+        void proceed(boolean includeExportArtifacts);
     }
 
     /** Check only after a format is selected; never show the choice for a clean project. */
@@ -194,7 +194,7 @@ final class GameExportDialog {
             boolean found = false;
             boolean failed = false;
             try {
-                found = GameExportArchive.hasAndroidArtifacts(storage);
+                found = GameExportArchive.hasExportArtifacts(storage);
             } catch (GameExportArchive.SigningMaterialException error) {
                 activity.runOnUiThread(() -> {
                     checking[0] = false;
@@ -204,7 +204,7 @@ final class GameExportDialog {
                 return;
             } catch (IOException | RuntimeException error) {
                 failed = true;
-                android.util.Log.w("CodeLove", "Cannot inspect project for existing Android packages", error);
+                android.util.Log.w("CodeLove", "Cannot inspect project for existing export archives", error);
             }
             final boolean hasArtifacts = found;
             final boolean unreadable = failed;
@@ -325,7 +325,7 @@ final class GameExportDialog {
     }
 
     private static void showAndroid(Activity activity, String projectId, String projectName,
-                                    DirectSafStorage storage, boolean bundle, boolean includeAndroidArtifacts,
+                                    DirectSafStorage storage, boolean bundle, boolean includeExportArtifacts,
                                     ExportAndroidListener onExport) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         final SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -588,7 +588,7 @@ final class GameExportDialog {
         refreshIcon.run();
         Thread estimateWorker = new Thread(() -> {
             try {
-                long projectBytes = GameExportArchive.estimateProjectBytes(storage, includeAndroidArtifacts);
+                long projectBytes = GameExportArchive.estimateProjectBytes(storage, includeExportArtifacts);
                 if (Thread.currentThread().isInterrupted()) return;
                 long[] sizes = bundle
                     ? new long[]{OfflineAabExportPipeline.estimateRuntimeBytes(activity.getApplicationContext())}
@@ -698,7 +698,7 @@ final class GameExportDialog {
                 identityValue(version),
                 Integer.parseInt(identityValue(versionCode)),
                 iconString.isEmpty() ? null : Uri.parse(iconString), architectures[selectedArchitecture[0]],
-                orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle, includeAndroidArtifacts);
+                orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle, includeExportArtifacts);
         });
     }
 

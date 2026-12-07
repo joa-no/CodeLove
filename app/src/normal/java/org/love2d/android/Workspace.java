@@ -2597,7 +2597,7 @@ public final class Workspace {
     private void openVerifiedExportDialog(File project, DirectSafStorage storage) {
             if (nodeMode) return;
             GameExportDialog.show(activity, project.getAbsolutePath(),
-                projectDisplayName(project), storage, (name, includeAndroidArtifacts) -> {
+                projectDisplayName(project), storage, (name, includeExportArtifacts) -> {
                     if (nodeMode || disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -2607,8 +2607,8 @@ public final class Workspace {
                         toast(activity.getString(R.string.cl_export_love_save_first));
                         return;
                     }
-                    GameExportPackage.prepare(activity, storage, name, includeAndroidArtifacts);
-                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle, includeAndroidArtifacts) -> {
+                    GameExportPackage.prepare(activity, storage, name, includeExportArtifacts);
+                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle, includeExportArtifacts) -> {
                     if (nodeMode || disposed || activeSafStorage != storage || activeProject == null
                             || !sameFile(activeProject, project)) {
                         toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -2627,7 +2627,7 @@ public final class Workspace {
                             int.class, int.class, boolean.class, boolean.class);
                         method.setAccessible(true);
                         method.invoke(null, activity, storage, name, packageName,
-                            version, code, iconUri, architecture, orientation, permissions, bundle, includeAndroidArtifacts);
+                            version, code, iconUri, architecture, orientation, permissions, bundle, includeExportArtifacts);
                     } catch (ReflectiveOperationException e) {
                         Log.e(TAG, "Offline Android export handler unavailable", e);
                         CodeLoveNotice.error(activity, R.string.cl_locale_export_13);

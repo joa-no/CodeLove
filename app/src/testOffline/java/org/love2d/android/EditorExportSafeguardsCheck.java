@@ -23,7 +23,10 @@ public final class EditorExportSafeguardsCheck {
                 || ExportArtifactPolicy.skip("game.apk", false, true)
                 || ExportArtifactPolicy.skip("game.apk", true, false)
                 || ExportArtifactPolicy.skip("game.apk.txt", false, false)
-                || ExportArtifactPolicy.skip("assets.love", false, false))
+                || !ExportArtifactPolicy.skip("assets.LoVe", false, false)
+                || ExportArtifactPolicy.skip("assets.love", false, true)
+                || ExportArtifactPolicy.skip("assets.love", true, false)
+                || ExportArtifactPolicy.skip("assets.love.txt", false, false))
             throw new AssertionError("Export artifact policy");
         if (!ExportArtifactPolicy.editorMetadata(".codelove", true, 0)
                 || ExportArtifactPolicy.editorMetadata(".codelove", false, 0)
