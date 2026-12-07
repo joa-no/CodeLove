@@ -13,6 +13,38 @@ public final class EditorRecoveryStoreCheck {
         if (!value) throw new AssertionError(message);
     }
 
+    private static void awaitDraftQueue(EditorRecoveryStore store) throws Exception {
+        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        EditorRecoveryStore.Target marker = new EditorRecoveryStore.Target("queue-test", "marker", "marker.lua");
+        // Invalid UTF-16 causes a deterministic failure on the same single worker,
+        // providing a barrier without sleeps or production test hooks.
+        store.queueDraft(marker, "original", String.valueOf((char) 0xD800), finished::countDown);
+        require(finished.await(10, java.util.concurrent.TimeUnit.SECONDS), "Draft worker did not finish");
+    }
+
+    private static void checkQueuedDrafts(EditorRecoveryStore store, EditorRecoveryStore.Target target) throws Exception {
+        Runnable unexpected = () -> { throw new AssertionError("Unexpected draft failure"); };
+        synchronized (EditorRecoveryStore.class) {
+            for (int i = 0; i < 100; i++) store.queueDraft(target, "base", "revision-" + i, unexpected);
+        }
+        awaitDraftQueue(store);
+        require(Arrays.equals(store.load(EditorRecoveryStore.DRAFT, target).after,
+                EditorTextCodec.encode("revision-99")), "Latest queued revision must win");
+        synchronized (EditorRecoveryStore.class) {
+            store.queueDraft(target, "base", "obsolete", unexpected);
+            store.checkpointDraft(target, "base", "checkpoint");
+        }
+        awaitDraftQueue(store);
+        require(Arrays.equals(store.load(EditorRecoveryStore.DRAFT, target).after,
+                EditorTextCodec.encode("checkpoint")), "Queued revision replaced checkpoint");
+        synchronized (EditorRecoveryStore.class) {
+            store.queueDraft(target, "base", "discarded", unexpected);
+            store.clearDraft(target);
+        }
+        awaitDraftQueue(store);
+        require(!store.hasRecord(EditorRecoveryStore.DRAFT, target), "Discarded draft reappeared");
+    }
+
     public static void main(String[] args) throws Exception {
         File directory = Files.createTempDirectory("codelove-recovery-test").toFile();
         try {
@@ -20,6 +52,7 @@ public final class EditorRecoveryStoreCheck {
             EditorRecoveryStore.Target target = new EditorRecoveryStore.Target("tree-A", "doc-1", "main.lua");
             EditorRecoveryStore.Target moved = new EditorRecoveryStore.Target("tree-A", "doc-1", "src/main.lua");
             EditorRecoveryStore.Target other = new EditorRecoveryStore.Target("tree-A", "doc-2", "main.lua");
+            checkQueuedDrafts(store, target);
             store.checkpointDraft(target, "original", "rascunho ç");
             EditorRecoveryStore restarted = new EditorRecoveryStore(directory);
             EditorRecoveryStore.Record draft = restarted.load(EditorRecoveryStore.DRAFT, moved);

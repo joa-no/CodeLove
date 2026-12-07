@@ -9,7 +9,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicLong;
 
 /** Private per-document recovery records, independent of the original files. */
 final class EditorRecoveryStore {
@@ -19,8 +18,24 @@ final class EditorRecoveryStore {
     static final int NODE_SAVE = 3;
     static final int MAX_BYTES = 512 * 1024;
     private static final int MAGIC = 0x434C5231; // CLR1
-    private static final AtomicLong SERIAL = new AtomicLong();
-    private static final ConcurrentHashMap<String, Long> PENDING = new ConcurrentHashMap<>();
+    // Queued work holds a key, not a copy of every obsolete text revision.
+    private static final ConcurrentHashMap<String, DraftTask> PENDING = new ConcurrentHashMap<>();
+
+    private static final class DraftTask {
+        final EditorRecoveryStore store;
+        final Target target;
+        final String original, text;
+        final Runnable onFailure;
+
+        DraftTask(EditorRecoveryStore store, Target target, String original,
+                  String text, Runnable onFailure) {
+            this.store = store;
+            this.target = target;
+            this.original = original;
+            this.text = text;
+            this.onFailure = onFailure;
+        }
+    }
     private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "CodeLove-DraftRecovery");
         thread.setDaemon(true);
@@ -231,35 +246,38 @@ final class EditorRecoveryStore {
 
     void queueDraft(Target target, String original, String text, Runnable onFailure) {
         String key = file(DRAFT, target).getAbsolutePath();
-        long serial = SERIAL.incrementAndGet();
-        PENDING.put(key, serial);
-        IO.execute(() -> {
-            boolean failed = false;
-            synchronized (EditorRecoveryStore.class) {
-                if (!Objects.equals(PENDING.get(key), serial)) return;
-                try {
-                    write(DRAFT, fromText(target, original, text));
-                } catch (IOException | RuntimeException error) {
-                    failed = true;
-                } finally {
-                    PENDING.remove(key, serial);
-                }
+        DraftTask next = new DraftTask(this, target, original, text, onFailure);
+        if (PENDING.put(key, next) == null) IO.execute(() -> drainDraft(key));
+    }
+
+    private static void drainDraft(String key) {
+        DraftTask task;
+        boolean failed = false;
+        synchronized (EditorRecoveryStore.class) {
+            task = PENDING.remove(key);
+            if (task == null) return;
+            try {
+                task.store.write(DRAFT, fromText(task.target, task.original, task.text));
+            } catch (IOException | RuntimeException error) {
+                failed = true;
             }
-            if (failed) onFailure.run();
-        });
+        }
+        if (failed) task.onFailure.run();
     }
 
     void checkpointDraft(Target target, String original, String text) throws IOException {
         String key = file(DRAFT, target).getAbsolutePath();
-        PENDING.remove(key);
         synchronized (EditorRecoveryStore.class) {
+            PENDING.remove(key);
             write(DRAFT, fromText(target, original, text));
         }
     }
 
     void clearDraft(Target target) throws IOException {
-        PENDING.remove(file(DRAFT, target).getAbsolutePath());
-        delete(DRAFT, target);
+        synchronized (EditorRecoveryStore.class) {
+            PENDING.remove(file(DRAFT, target).getAbsolutePath());
+            delete(DRAFT, target);
+        }
     }
 
     private static Record fromText(Target target, String original, String text) throws IOException {

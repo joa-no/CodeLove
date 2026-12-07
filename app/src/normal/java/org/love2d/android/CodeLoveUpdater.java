@@ -392,7 +392,8 @@ final class CodeLoveUpdater {
         cancelled = true;
         dismissDialog();
         worker.shutdownNow();
-        main.removeCallbacksAndMessages(null);
+        // Already posted callbacks check closed; the download completion also
+        // deletes its unclaimed verified APK. Removing it would skip cleanup.
     }
 
     static final class Release {

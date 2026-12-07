@@ -902,6 +902,7 @@ final class CodeEditor {
         soraInput.removeCallbacks(refreshHistory);
         soraInput.removeCallbacks(draftCheckpoint);
         luaDiagnostics.close();
+        soraInput.release();
     }
 
     void flushRecovery() {
