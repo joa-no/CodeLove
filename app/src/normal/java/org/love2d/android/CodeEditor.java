@@ -1543,8 +1543,10 @@ final class CodeEditor {
         }
 
         final String text = soraInput.getText().toString();
+        final TabState expectedTab = openTabs.get(file.getAbsolutePath());
         final String current;
         try {
+            requireTraditionalSaveTarget(expectedTab);
             current = storage != null ? storage.readText(file, MAX_BYTES) : readText(file);
         } catch (DirectSafStorage.InterruptedSaveException error) {
             offerInterruptedSave(file, (DirectSafStorage) storage, error, () -> {});
@@ -1571,8 +1573,10 @@ final class CodeEditor {
                 activity.getString(R.string.cl_cancel),
                 activity.getString(R.string.cl_overwrite), () -> {
                     if (!confirmedFile.equals(file) || storage != confirmedStorage
+                        || openTabs.get(confirmedFile.getAbsolutePath()) != expectedTab
                         || !text.equals(soraInput.getText().toString())) return;
                     try {
+                        requireTraditionalSaveTarget(expectedTab);
                         String latest = storage != null
                             ? storage.readText(file, MAX_BYTES) : readText(file);
                         if (latest == null) {
@@ -1580,7 +1584,7 @@ final class CodeEditor {
                         } else if (!current.equals(latest)) {
                             saveNow();
                         } else {
-                            writeTextNow(text);
+                            writeTextNow(text, latest);
                         }
                     } catch (IOException e) {
                         Log.w(TAG, "Falha ao verificar confirmacao de sobrescrita", e);
@@ -1590,7 +1594,15 @@ final class CodeEditor {
             return false;
         }
 
-        return writeTextNow(text);
+        return writeTextNow(text, current);
+    }
+
+    private void requireTraditionalSaveTarget(TabState tab) throws IOException {
+        if (!(storage instanceof DirectSafStorage)) return;
+        DirectSafStorage saf = (DirectSafStorage) storage;
+        if (tab == null || tab.storage != saf || tab.recoveryTarget == null
+                || !tab.file.equals(file) || !file.equals(saf.resolveRecoveryTarget(tab.recoveryTarget)))
+            throw new IOException("SAF save target changed or is unavailable");
     }
 
     /** Recheck ownership on every textual save, including delayed confirmations. */
@@ -1608,11 +1620,15 @@ final class CodeEditor {
         }
     }
 
-    private boolean writeTextNow(String text) {
-        return writeTextNow(text, false);
+    private boolean writeTextNow(String text, String expectedCurrent) {
+        return writeTextNow(text, false, expectedCurrent);
     }
 
     private boolean writeTextNow(String text, boolean fromNode) {
+        return writeTextNow(text, fromNode, null);
+    }
+
+    private boolean writeTextNow(String text, boolean fromNode, String expectedCurrent) {
         if (file == null || (fromNode && !nodeMode)) return false;
         if (!fromNode && (nodeMode || textReadOnly || !canWriteTraditionalSource())) {
             CodeLoveNotice.show(activity, R.string.cl_node_generated_readonly);
@@ -1644,7 +1660,23 @@ final class CodeEditor {
             }
         }
         if (storage != null) {
-            if (!storage.writeText(file, text)) {
+            try {
+                boolean saved;
+                if (!fromNode && storage instanceof DirectSafStorage) {
+                    DirectSafStorage saf = (DirectSafStorage) storage;
+                    if (savingTab == null || savingTab.recoveryTarget == null)
+                        throw new IOException("Missing SAF save identity");
+                    saved = saf.writeTextChecked(file, savingTab.recoveryTarget, expectedCurrent, text);
+                } else saved = storage.writeText(file, text);
+                if (!saved) {
+                    notifySaveFailure();
+                    return false;
+                }
+            } catch (DirectSafStorage.InterruptedSaveException error) {
+                offerInterruptedSave(file, (DirectSafStorage) storage, error, () -> {});
+                return false;
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Cannot confirm traditional save target", error);
                 notifySaveFailure();
                 return false;
             }

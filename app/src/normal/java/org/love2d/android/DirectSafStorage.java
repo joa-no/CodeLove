@@ -151,6 +151,15 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 file.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1));
     }
 
+    /** Traditional saves recheck the confirmed document and its bytes under the storage lock. */
+    synchronized boolean writeTextChecked(File file, EditorRecoveryStore.Target expected,
+            String current, String replacement) throws IOException {
+        if (expected == null || current == null || !file.equals(resolveRecoveryTarget(expected))
+                || !current.equals(readText(file, MAX_EDITOR_TEXT_BYTES)))
+            throw new IOException("SAF document changed before save");
+        return writeText(file, replacement);
+    }
+
     /** Resolve a recovery record by its recorded path AND SAF document identity. */
     synchronized File resolveRecoveryTarget(EditorRecoveryStore.Target target) throws IOException {
         if (!recoveryProject().equals(target.project)) throw new IOException("Recovery project mismatch");
