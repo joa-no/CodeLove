@@ -550,7 +550,7 @@
     <string name="cl_select_items">Seleccionar</string>
     <string name="cl_select_visible">Seleccionar elementos visibles</string>
     <string name="cl_selection_count">%1$d seleccionados</string>
-    <string name="cl_confirm_delete_selection">¿Eliminar %1$d elementos seleccionados? Esto no se puede deshacer.</string>
+    <string name="cl_confirm_delete_selection">¿Eliminar %1$d elementos seleccionados? Las carpetas seleccionadas incluyen todo su contenido. Esto no se puede deshacer.</string>
     <string name="cl_batch_working">Procesando los elementos seleccionados…</string>
     <string name="cl_batch_result_count">%1$d de %2$d elementos procesados.</string>
     <string name="cl_batch_not_started">No se cambió ningún elemento porque no se pudo verificar la selección o el destino.</string>

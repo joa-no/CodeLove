@@ -191,7 +191,7 @@ final class OverlayUi {
         LinearLayout items = new LinearLayout(activity);
         items.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(items);
-        card.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
         final int[] selected = {-1};
         LinearLayout controls = buttons(activity.getString(R.string.cl_cancel),
                 activity.getString(R.string.cl_move_action), Workspace.COLOR_FOLDER, () -> {
@@ -250,8 +250,10 @@ final class OverlayUi {
         int width = Math.max(1, Math.min(dp(360), root.getWidth()
                 - viewportLeft - viewportRight - dp(32)));
         int availableHeight = Math.max(1, root.getHeight() - viewportTop - viewportBottom - dp(24));
-        int height = Math.min(availableHeight, dp(140 + 52 * Math.min(labels.size(), 6)));
-        scrim.addView(card, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
+        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(availableHeight, View.MeasureSpec.AT_MOST));
+        scrim.addView(card, new FrameLayout.LayoutParams(width,
+                Math.min(availableHeight, card.getMeasuredHeight()), Gravity.CENTER));
     }
 
     // ------------------------------------------------------------------
@@ -561,6 +563,8 @@ final class OverlayUi {
 
     void confirm(String message, String confirmLabel, final Runnable onYes) {
         FrameLayout scrim = openScrim(0x99000000);
+        fitTextToViewport = true;
+        applyTextViewportInsets();
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -572,7 +576,9 @@ final class OverlayUi {
         text.setText(message);
         text.setTextColor(Workspace.COLOR_TEXT);
         text.setTextSize(15);
-        card.addView(text);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(text);
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
 
         card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_FOLDER, new Runnable() {
             @Override
@@ -582,9 +588,13 @@ final class OverlayUi {
             }
         }), buttonsParams());
 
-        int width = Math.min(dp(360), root.getWidth() - dp(32));
+        int width = Math.max(1, Math.min(dp(360), root.getWidth()
+                - viewportLeft - viewportRight - dp(32)));
+        int availableHeight = Math.max(1, root.getHeight() - viewportTop - viewportBottom - dp(24));
+        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(availableHeight, View.MeasureSpec.AT_MOST));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-            width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+                width, Math.min(availableHeight, card.getMeasuredHeight()), Gravity.CENTER);
         scrim.addView(card, lp);
     }
 

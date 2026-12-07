@@ -2352,7 +2352,7 @@ public final class Workspace {
                     renderTree();
                 });
             }
-            line.addView(arrow, new LinearLayout.LayoutParams(dp(fileSelectionMode ? 28 : 14), dp(ROW_HEIGHT_DP)));
+            line.addView(arrow, new LinearLayout.LayoutParams(dp(fileSelectionMode ? 28 : 14), dp(fileSelectionMode ? ROW_HEIGHT_DP : 14)));
         } else {
             line.addView(new View(activity), new LinearLayout.LayoutParams(dp(14), dp(14)));
         }
@@ -3029,7 +3029,13 @@ public final class Workspace {
 
     private void selectVisibleRows() {
         if (!fileSelectionMode || batchInProgress) return;
-        for (Row row : visibleTreeRows) addSelectedRow(row);
+        String query = search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        for (Row row : visibleTreeRows) {
+            // Search shows ancestor folders for context; bulk selection must not
+            // include their unrelated contents unless the folder itself matches.
+            if (query.isEmpty() || row.file.getName().toLowerCase(Locale.ROOT).contains(query))
+                addSelectedRow(row);
+        }
         updateSelectionFooter();
         refreshTreeAppearance();
     }
@@ -3063,8 +3069,14 @@ public final class Workspace {
         DirectSafStorage storage = activeSafStorage;
         if (!canStartBatch(storage) || selectedRows.isEmpty()) return;
         List<Row> rows = new ArrayList<>(selectedRows.values());
-        ui.confirm(activity.getString(R.string.cl_confirm_delete_selection, rows.size()),
-                activity.getString(R.string.cl_delete), () -> performFileBatch(storage, rows, null, null));
+        StringBuilder message = new StringBuilder(activity.getString(
+                R.string.cl_confirm_delete_selection, rows.size()));
+        for (Row row : rows) {
+            message.append('\n').append(relativePath(storage.getRoot(), row.file));
+            if (row.dir) message.append('/');
+        }
+        ui.confirm(message.toString(), activity.getString(R.string.cl_delete),
+                () -> performFileBatch(storage, rows, null, null));
     }
 
     private void moveSelectedRows() {
@@ -3083,6 +3095,10 @@ public final class Workspace {
                 try {
                     storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
                     storage.verifyExplorerDocument(destination, id, true);
+                    for (DirectSafStorage.Entry entry : storage.list(destination)) {
+                        if (entry.name.equals(row.file.getName()))
+                            throw new IOException("Destination already contains item");
+                    }
                 } catch (IOException | RuntimeException error) {
                     Log.w(TAG, "Move selection changed", error);
                     CodeLoveNotice.error(activity, R.string.cl_cannot_move);
@@ -3243,28 +3259,26 @@ public final class Workspace {
         out.add(directory);
 
         if (out.size() >= 200) return;
-        {
-            if (activeSafStorage != null && activeSafStorage.contains(directory)) {
-                List<DirectSafStorage.Entry> children = activeSafStorage.list(directory);
-                for (DirectSafStorage.Entry entry : children) {
-                    if (entry.directory) {
-                        collectMoveFolders(entry.file, targets, out);
-                        if (out.size() >= 200) return;
-                    }
+        if (activeSafStorage != null && activeSafStorage.contains(directory)) {
+            List<DirectSafStorage.Entry> children = activeSafStorage.list(directory);
+            for (DirectSafStorage.Entry entry : children) {
+                if (entry.directory) {
+                    collectMoveFolders(entry.file, targets, out);
+                    if (out.size() >= 200) return;
                 }
-            } else {
-                File[] children = directory.listFiles();
-                if (children == null) return;
-                Arrays.sort(children, new Comparator<File>() {
-                    @Override public int compare(File a, File b) {
-                        return a.getName().compareToIgnoreCase(b.getName());
-                    }
-                });
-                for (File child : children) {
-                    if (child.isDirectory()) {
-                        collectMoveFolders(child, targets, out);
-                        if (out.size() >= 200) return;
-                    }
+            }
+        } else {
+            File[] children = directory.listFiles();
+            if (children == null) return;
+            Arrays.sort(children, new Comparator<File>() {
+                @Override public int compare(File a, File b) {
+                    return a.getName().compareToIgnoreCase(b.getName());
+                }
+            });
+            for (File child : children) {
+                if (child.isDirectory()) {
+                    collectMoveFolders(child, targets, out);
+                    if (out.size() >= 200) return;
                 }
             }
         }
