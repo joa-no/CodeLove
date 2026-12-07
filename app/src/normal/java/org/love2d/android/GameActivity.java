@@ -137,6 +137,7 @@ public class GameActivity extends SDLActivity {
     }
 
     private NativeRuntimeConsole nativeConsole;
+    private RuntimeSnapshotFiles.Lease runtimeSnapshotLease;
 
     @Override
     protected String[] getArguments() {
@@ -192,6 +193,14 @@ public class GameActivity extends SDLActivity {
             } else {
                 if (project == null || !new java.io.File(project, "main.lua").isFile()) {
                     Log.e(TAG, "Missing runtime project");
+                    super.onCreate(savedInstanceState);
+                    finish();
+                    return;
+                }
+                try {
+                    runtimeSnapshotLease = RuntimeSnapshotFiles.acquire(getCacheDir(), new java.io.File(project));
+                } catch (IOException | RuntimeException error) {
+                    Log.e(TAG, "Cannot acquire runtime snapshot", error);
                     super.onCreate(savedInstanceState);
                     finish();
                     return;
@@ -296,6 +305,7 @@ public class GameActivity extends SDLActivity {
         String project = getIntent().getStringExtra(Workspace.EXTRA_RUNTIME_PROJECT);
         if ((archive == null) == (project == null)) return;
         restartingRuntime = true;
+        if (runtimeSnapshotLease != null) runtimeSnapshotLease.touch();
         Intent restart = new Intent(this, RuntimeRestartActivity.class);
         Bundle extras = new Bundle();
         extras.putBinder(RuntimeRestartActivity.EXTRA_TOKEN, restartToken);
@@ -732,6 +742,13 @@ public class GameActivity extends SDLActivity {
             super.onDestroy();
         } finally {
             if (nativeConsole != null) nativeConsole.close();
+            if (runtimeSnapshotLease != null) {
+                runtimeSnapshotLease.close();
+                if (!restartingRuntime && isFinishing() && !isChangingConfigurations())
+                    RuntimeSnapshotFiles.discard(getCacheDir(),
+                            new java.io.File(getIntent().getStringExtra(Workspace.EXTRA_RUNTIME_PROJECT)));
+                runtimeSnapshotLease = null;
+            }
             if (stagedLoveArchive != null && !restartingRuntime && isFinishing() && !isChangingConfigurations()) {
                 stagedLoveArchive.delete();
             }

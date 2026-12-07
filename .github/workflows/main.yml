@@ -67,6 +67,15 @@ jobs:
         java -cp "$RUNNER_TEMP/node-graph-check" org.love2d.android.NodeGraphCheck
         java -cp "$RUNNER_TEMP/node-graph-check" org.love2d.android.NodeGraphStoreCheck
 
+    - name: Check runtime snapshot isolation
+      run: |
+        mkdir -p "$RUNNER_TEMP/runtime-snapshot-check"
+        javac --release 17 -d "$RUNNER_TEMP/runtime-snapshot-check" \
+          app/src/normal/java/org/love2d/android/FileOps.java \
+          app/src/normal/java/org/love2d/android/RuntimeSnapshotFiles.java \
+          app/src/testOffline/java/org/love2d/android/RuntimeSnapshotFilesCheck.java
+        java -cp "$RUNNER_TEMP/runtime-snapshot-check" org.love2d.android.RuntimeSnapshotFilesCheck
+
     - name: Check Lua diagnostic range mapping
       run: |
         mkdir -p "$RUNNER_TEMP/lua-diagnostic-check"

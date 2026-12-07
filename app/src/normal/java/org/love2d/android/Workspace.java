@@ -3510,12 +3510,12 @@ public final class Workspace {
         preparingPlayback = false;
     }
 
-    private void openStandalonePlayback(File project) {
+    private boolean openStandalonePlayback(File project) {
         if (!hostResumed || disposed || activity.isFinishing() || activity.isDestroyed()
-                || project == null || !project.isDirectory()) return;
+                || project == null || !project.isDirectory()) return false;
         if (editor != null && editor.hasUnsavedTabs()) {
             toast(activity.getString(R.string.cl_save_before_play));
-            return;
+            return false;
         }
         Intent intent = new Intent(activity, GameActivity.class);
         intent.putExtra(EXTRA_RUNTIME_ONLY, true);
@@ -3524,12 +3524,19 @@ public final class Workspace {
         updatePlayButton();
         try {
             activity.startActivity(intent);
+            return true;
         } catch (RuntimeException error) {
             playing = false;
             updatePlayButton();
             Log.w(TAG, "Cannot start runtime", error);
             toast(activity.getString(R.string.cl_locale_export_15));
+            return false;
         }
+    }
+
+    private void discardUnlaunchedSnapshot(File project) {
+        if (project == null) return;
+        RUNTIME_QUEUE.execute(() -> RuntimeSnapshotFiles.discard(activity.getCacheDir(), project));
     }
 
     private void launchStandalonePlayback() {
@@ -3614,25 +3621,40 @@ public final class Workspace {
                 } finally {
                     final File ready = prepared;
                     activity.runOnUiThread(() -> {
-                        if (generation != runtimePreparationGeneration) return;
+                        if (generation != runtimePreparationGeneration) {
+                            discardUnlaunchedSnapshot(ready);
+                            return;
+                        }
                         preparingPlayback = false;
                         if (ready == null || disposed || !hostResumed || currentInstance != this
                             || storage != activeSafStorage || activeProject == null
                             || !sameFile(activeProject, selected)
-                            || nodeMode != requestedNodeMode || LoveArchivePlayback.isBusy()) return;
+                            || nodeMode != requestedNodeMode || LoveArchivePlayback.isBusy()) {
+                            discardUnlaunchedSnapshot(ready);
+                            return;
+                        }
                         if (requestedNodeMode && editor != null) {
-                            if (editor.hasOtherUnsavedNodeGraphs() || editor.nodeSourceConflict()) return;
+                            if (editor.hasOtherUnsavedNodeGraphs() || editor.nodeSourceConflict()) {
+                                discardUnlaunchedSnapshot(ready);
+                                return;
+                            }
                             if (previewTarget == null) {
-                                if (editor.hasUnsavedNodeGraphs()) return;
+                                if (editor.hasUnsavedNodeGraphs()) {
+                                    discardUnlaunchedSnapshot(ready);
+                                    return;
+                                }
                             } else {
                                 NodeGraph.Preview latest = editor.nodePlaybackPreview(previewTarget);
                                 NodeGraph.SourceBinding binding = editor.nodePlaybackBinding();
                                 if (latest == null || !latest.isRunnable() || !previewLua.equals(latest.code)
                                         || binding == null || !previewBinding.matchesSource(binding.source)
-                                        || !previewBinding.matchesMetadata(binding.metadata)) return;
+                                        || !previewBinding.matchesMetadata(binding.metadata)) {
+                                    discardUnlaunchedSnapshot(ready);
+                                    return;
+                                }
                             }
                         }
-                        openStandalonePlayback(ready);
+                        if (!openStandalonePlayback(ready)) discardUnlaunchedSnapshot(ready);
                     });
                 }
             });
@@ -3679,8 +3701,16 @@ public final class Workspace {
                 storage.deleteLocalSnapshot(runtimeProject);
             }
             runtimeProject = destination;
-            return destination;
-        } catch (IOException e) {
+            if (!announceFailure) return destination;
+            if (disposed || currentInstance != this || storage != activeSafStorage
+                    || generation != runtimePreparationGeneration) return null;
+            // The editor owns only the mutable preparation directory. A running
+            // game owns a separate, immutable-to-the-editor published snapshot.
+            RuntimeSnapshotFiles.prune(activity.getCacheDir());
+            File published = RuntimeSnapshotFiles.publish(activity.getCacheDir(), destination);
+            runtimeProject = null;
+            return published;
+        } catch (IOException | RuntimeException e) {
             Log.w(TAG, "Falha ao preparar o projeto para execucao", e);
             if (announceFailure) {
                 activity.runOnUiThread(() -> {
