@@ -271,10 +271,21 @@ final class DirectSafStorage implements CodeEditor.Storage {
             recovery.clearDraft(target);
     }
 
+    /** A retry can complete only the exact pair already confirmed by the user. */
+    synchronized boolean completePendingNodeSave(EditorRecoveryStore.Target target,
+            String source, String metadata) throws IOException {
+        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
+        if (pair == null) return false;
+        if (!pair.matchesIntendedPair(EditorTextCodec.encode(source), EditorTextCodec.encode(metadata)))
+            throw new IOException("Resolve the pending diagram save before changing its contents");
+        resolveNodeSave(target, true);
+        return true;
+    }
+
     /** Explicit recovery only; refuse any content outside the two recorded versions. */
     synchronized void resolveNodeSave(EditorRecoveryStore.Target target, boolean intended) throws IOException {
         EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
-        if (pair == null) return;
+        if (pair == null) throw new IOException("Missing Node save journal");
         File source = resolveRecoveryTarget(pair.target);
         File sidecar = resolveRecoveryTarget(pair.companion);
         if (!sidecar.equals(nodeMetadata(source, false, false)))

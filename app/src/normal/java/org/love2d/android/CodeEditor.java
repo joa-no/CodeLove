@@ -755,6 +755,10 @@ final class CodeEditor {
             }
             if (!expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget)))
                 throw new IOException("Node source identity changed");
+            if (saf.completePendingNodeSave(tab.recoveryTarget, preview.code, metadata)) {
+                finishNodeEditorSave(graph, tab, preview.code, metadata);
+                return;
+            }
             current = saf.readText(expectedFile, MAX_BYTES);
             if (current == null) throw new IOException("Unreadable Lua source");
             NodeGraph.SourceBinding binding = nodeEditor.playbackBinding();
@@ -793,37 +797,9 @@ final class CodeEditor {
                     if (sidecar == null) throw new IOException("Cannot locate project diagram");
                     saf.prepareNodeSave(expectedFile, tab.recoveryTarget, sidecar, current,
                             latest, preview.code, metadata);
-                    if (!metadata.equals(latest) && !saf.writeTextChecked(sidecar,
-                            saf.recoveryTarget(sidecar), latest, metadata))
-                        throw new IOException("Diagram save failed");
-                    // If Lua saving fails, the diagram stays dirty. The persisted
-                    // metadata is remembered so retry does not mistake it for an external edit.
-                    nodeEditor.metadataWritten(graph, metadata);
-                    if (!tab.hasNodeDiagram) {
-                        tab.hasNodeDiagram = true;
-                        renderTabStrip();
-                        listener.onNodeMetadataChanged();
-                    }
-                    if (!expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget))
-                            || !current.equals(saf.readText(expectedFile, MAX_BYTES))) {
-                        CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
-                        return;
-                    }
-                    if (!current.equals(preview.code) && !writeTextNow(preview.code, true, current)) {
-                        CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
-                        return;
-                    }
-                    saf.finishNodeSave(tab.recoveryTarget, true);
-                    loading = true;
-                    try { soraInput.setText(preview.code); }
-                    finally { loading = false; }
-                    originalText = preview.code;
-                    tab.text = preview.code;
-                    tab.original = preview.code;
-                    tab.dirty = false;
-                    dirty = false;
-                    nodeEditor.graphSaved(graph);
-                    renderTabStrip();
+                    // Both writes and the final verification use the same paired recovery path.
+                    saf.resolveNodeSave(tab.recoveryTarget, true);
+                    finishNodeEditorSave(graph, tab, preview.code, metadata);
                 }
             } catch (DirectSafStorage.InterruptedSaveException error) {
                 try {
@@ -850,6 +826,27 @@ final class CodeEditor {
 
     NodeGraph.Preview nodePlaybackPreview(EditorRecoveryStore.Target target) {
         return nodeMode ? nodeEditor.playbackPreview(target) : null;
+    }
+
+    /** Publish editor state and workspace notification only after both files are verified. */
+    private void finishNodeEditorSave(NodeGraph graph, TabState tab, String source, String metadata) {
+        loading = true;
+        try { soraInput.setText(source); }
+        finally { loading = false; }
+        originalText = source;
+        tab.text = source;
+        tab.original = source;
+        tab.dirty = false;
+        tab.lastCheckpoint = null;
+        tab.hasNodeDiagram = true;
+        tab.nodeMetadataUnavailable = false;
+        dirty = false;
+        saveFailureNotified = false;
+        nodeEditor.metadataWritten(graph, metadata);
+        nodeEditor.graphSaved(graph);
+        renderTabStrip();
+        listener.onNodeMetadataChanged();
+        listener.onSaved(tab.file);
     }
 
     boolean nodeSourceConflict() { return nodeMode && nodeEditor.hasSourceConflict(); }
@@ -1654,12 +1651,8 @@ final class CodeEditor {
     }
 
     private boolean writeTextNow(String text, String expectedCurrent) {
-        return writeTextNow(text, false, expectedCurrent);
-    }
-
-    private boolean writeTextNow(String text, boolean fromNode, String expectedCurrent) {
-        if (file == null || (fromNode && !nodeMode)) return false;
-        if (!fromNode && (nodeMode || textReadOnly || !canWriteTraditionalSource())) {
+        if (file == null) return false;
+        if (nodeMode || textReadOnly || !canWriteTraditionalSource()) {
             CodeLoveNotice.show(activity, R.string.cl_node_generated_readonly);
             return false;
         }
@@ -1746,7 +1739,7 @@ final class CodeEditor {
             tab.original = text;
             tab.dirty = false;
             tab.lastCheckpoint = null;
-            if (!fromNode && tab.recoveryTarget != null) {
+            if (tab.recoveryTarget != null) {
                 try {
                     recovery.clearDraft(tab.recoveryTarget);
                 } catch (IOException error) {
@@ -1755,8 +1748,7 @@ final class CodeEditor {
                 }
             }
         }
-        // Node Save writes two documents in order; do not reconcile between those writes.
-        if (!fromNode && tab != null && reconcileCleanNodeMetadata(tab, text))
+        if (tab != null && reconcileCleanNodeMetadata(tab, text))
             listener.onNodeMetadataChanged();
         renderTabStrip();
         listener.onSaved(file);

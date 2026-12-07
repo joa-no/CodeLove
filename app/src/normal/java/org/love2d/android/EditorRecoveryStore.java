@@ -57,6 +57,10 @@ final class EditorRecoveryStore {
             this.companionAfter = companionAfter;
         }
 
+        boolean matchesIntendedPair(byte[] source, byte[] metadata) {
+            return companion != null && Arrays.equals(after, source) && Arrays.equals(companionAfter, metadata);
+        }
+
         boolean matchesCompanionContents(byte[] observed) {
             return companion != null && (Arrays.equals(companionBefore, observed)
                     || Arrays.equals(companionAfter, observed));

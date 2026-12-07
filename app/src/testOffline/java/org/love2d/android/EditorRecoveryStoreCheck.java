@@ -66,6 +66,9 @@ public final class EditorRecoveryStoreCheck {
             require(pair.matchesSavedContents(before) && pair.matchesCompanionContents(newGraph),
                     "Mixed known versions must remain recoverable");
             require(!pair.matchesCompanionContents(new byte[0]), "Unknown companion accepted");
+            require(pair.matchesIntendedPair(after, newGraph)
+                    && !pair.matchesIntendedPair(before, newGraph)
+                    && !pair.matchesIntendedPair(after, oldGraph), "Retry requires the exact intended pair");
             require(restarted.pendingTargets("tree-A").size() == 1, "Pair not listed");
             require(restarted.load(EditorRecoveryStore.NODE_SAVE, other) == null, "Pair crossed document identity");
             restarted.delete(EditorRecoveryStore.NODE_SAVE, target);
