@@ -3677,12 +3677,8 @@ public final class Workspace {
         final long generation = ++runtimePreparationGeneration;
         RUNTIME_QUEUE.execute(() -> {
             if (generation == runtimePreparationGeneration)
-                prepareRuntimeSnapshot(storage, false);
+                prepareRuntimeSnapshot(storage, false, null, null, null, generation);
         });
-    }
-
-    private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure) {
-        return prepareRuntimeSnapshot(storage, announceFailure, null, null, null, runtimePreparationGeneration);
     }
 
     private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure,

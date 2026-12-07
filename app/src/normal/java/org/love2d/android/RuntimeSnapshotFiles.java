@@ -27,8 +27,15 @@ final class RuntimeSnapshotFiles {
         File session = new File(root, "run-" + UUID.randomUUID());
         if (!session.mkdir()) throw new IOException("Cannot create runtime session");
         File project = new File(session, "project");
+        try {
+            if (!new File(session, ".lease").createNewFile())
+                throw new IOException("Cannot reserve runtime lease");
+        } catch (IOException | RuntimeException error) {
+            FileOps.deleteRecursive(session);
+            throw error;
+        }
         if (!prepared.renameTo(project)) {
-            session.delete();
+            FileOps.deleteRecursive(session);
             throw new IOException("Cannot publish runtime snapshot");
         }
         session.setLastModified(System.currentTimeMillis());
@@ -107,15 +114,18 @@ final class RuntimeSnapshotFiles {
     }
 
     private static void discardSession(File session, boolean staleOnly) throws IOException {
-        long modified = session.lastModified();
-        if (staleOnly && System.currentTimeMillis() - modified < HANDOFF_GRACE_MS) return;
+        if (staleOnly && System.currentTimeMillis() - session.lastModified() < HANDOFF_GRACE_MS) return;
+        File retired = new File(session.getParentFile(), "retired-" + UUID.randomUUID());
         try (Lease lease = tryLease(session)) {
             if (lease == null) return;
-            // Opening a new lock file may update the directory timestamp. The
-            // age checked above belongs to the session before that operation.
-            if (staleOnly && System.currentTimeMillis() - modified < HANDOFF_GRACE_MS) return;
-            FileOps.deleteRecursive(session);
+            // A live runtime may have renewed its restart grace immediately
+            // before releasing the lock. Recheck age under exclusive ownership.
+            if (staleOnly && System.currentTimeMillis() - session.lastModified() < HANDOFF_GRACE_MS) return;
+            // Remove the published path atomically before unlinking its lock.
+            // A racing runtime cannot open a new lock in the retiring tree.
+            if (!session.renameTo(retired)) return;
         }
+        FileOps.deleteRecursive(retired);
     }
 
     /** Reclaim abandoned sessions only on later explicit Play, never a live lease. */
@@ -125,8 +135,13 @@ final class RuntimeSnapshotFiles {
             File[] sessions = root.listFiles();
             if (sessions == null) return;
             for (File session : sessions) {
-                if (!sessionName(session.getName()) || !session.isDirectory()
-                        || !session.equals(session.getCanonicalFile())) continue;
+                if (!session.isDirectory() || !session.equals(session.getCanonicalFile())) continue;
+                if (session.getName().matches("retired-[0-9a-f-]{36}")) {
+                    // A previous cleanup may have been interrupted after retirement.
+                    FileOps.deleteRecursive(session);
+                    continue;
+                }
+                if (!sessionName(session.getName())) continue;
                 try { discardSession(session, true); }
                 catch (IOException | RuntimeException ignored) {}
             }

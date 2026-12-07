@@ -38,6 +38,10 @@ public final class RuntimeSnapshotFilesCheck {
             require(session.setLastModified(System.currentTimeMillis() - 2 * RuntimeSnapshotFiles.HANDOFF_GRACE_MS), "Age abandoned session");
             RuntimeSnapshotFiles.prune(cache);
             require(!session.exists(), "Abandoned runtime retained");
+            File retired = new File(session.getParentFile(), "retired-00000000-0000-0000-0000-000000000000");
+            require(retired.mkdir() && FileOps.writeText(new File(retired, "main.lua"), "retired"), "Interrupted retirement fixture");
+            RuntimeSnapshotFiles.prune(cache);
+            require(!retired.exists(), "Interrupted retirement retained");
         } finally {
             FileOps.deleteRecursive(cache);
         }
