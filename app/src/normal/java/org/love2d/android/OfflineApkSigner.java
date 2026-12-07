@@ -90,6 +90,7 @@ final class OfflineApkSigner {
         }
         String actualAlias = alias;
         if (actualAlias == null || actualAlias.trim().isEmpty()) {
+            actualAlias = null;
             Enumeration<String> aliases = store.aliases();
             while (aliases.hasMoreElements()) {
                 String candidate = aliases.nextElement();

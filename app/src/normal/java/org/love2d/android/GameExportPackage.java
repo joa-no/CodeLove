@@ -156,7 +156,7 @@ final class GameExportPackage {
                 }
                 ExportDocumentVerification.verify(activity.getContentResolver(), destination, packageFile);
                 ok = true;
-            } catch (IOException | SecurityException e) {
+            } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "Failed to copy LOVE archive to selected document", e);
                 // This document was created by our own ACTION_CREATE_DOCUMENT request.
                 // Avoid leaving a truncated package that appears to be valid.

@@ -177,7 +177,7 @@ jobs:
             org.love2d.android.OfflineApkSignerTest --sign \
             "$RUNNER_TEMP/offline-java-unsigned.apk" \
             "$RUNNER_TEMP/offline-fixture-again.apk" \
-            "$RUNNER_TEMP/offline-test-only.p12" game-key
+            "$RUNNER_TEMP/offline-test-only.p12" ""
           GAME_TEST_KEY_PASSWORD="offline-test-only-pass" \
             java -cp "$RUNNER_TEMP/offline-jvm:$RUNNER_TEMP/apksig.jar" \
             org.love2d.android.OfflineApkSignerTest --sign \
