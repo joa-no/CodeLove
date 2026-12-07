@@ -2541,6 +2541,13 @@ public final class Workspace {
         actions.add(this::addExistingProject);
         labels.add(activity.getString(R.string.cl_love_import));
         actions.add(this::chooseLoveImport);
+        final DirectSafStorage storage = activeSafStorage;
+        if (editor.hasPendingNodeRecovery(storage)) {
+            labels.add(activity.getString(R.string.cl_recovery_title));
+            actions.add(() -> {
+                if (!disposed && activeSafStorage == storage) editor.showRecoveryNotice(storage);
+            });
+        }
         ui.showMenu(anchor, labels, actions);
     }
 

@@ -921,16 +921,32 @@ final class CodeEditor {
         }
     }
 
+    boolean hasPendingNodeRecovery(DirectSafStorage saf) {
+        if (saf == null) return false;
+        try {
+            return !recovery.pendingNodeTargets(saf.recoveryProject()).isEmpty();
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot inspect recovery records", error);
+            return false;
+        }
+    }
+
     void showRecoveryNotice(DirectSafStorage saf) {
         if (saf == null || activity.isFinishing() || activity.isDestroyed()) return;
         try {
             ArrayList<CodeLoveModal.RecoveryItem> items = new ArrayList<>();
+            boolean pairOpen = false;
             for (EditorRecoveryStore.Target target : recovery.pendingTargets(saf.recoveryProject())) {
-                if (hasRecoveryTab(target)) continue;
+                if (hasRecoveryTab(target)) {
+                    if (recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) pairOpen = true;
+                    continue;
+                }
                 CodeLoveModal.RecoveryItem item = recoveryItem(saf, target);
                 if (item != null) items.add(item);
             }
-            CodeLoveModal.recoveryList(activity, items);
+            if (items.isEmpty() && pairOpen)
+                CodeLoveNotice.show(activity, R.string.cl_recovery_close_pair_tab);
+            else CodeLoveModal.recoveryList(activity, items);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot list recovery records", error);
             notifyRecoveryFailure();
@@ -944,27 +960,20 @@ final class CodeEditor {
     }
 
     private CodeLoveModal.RecoveryItem recoveryItem(DirectSafStorage saf, EditorRecoveryStore.Target target) throws IOException {
+        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
+        if (pair != null) {
+            return new CodeLoveModal.RecoveryItem(pair.target.path,
+                    activity.getString(R.string.cl_recovery_node_pair),
+                    activity.getString(R.string.cl_recovery_review),
+                    () -> reviewNodePair(saf, pair.target),
+                    activity.getString(R.string.cl_recovery_discard_record),
+                    () -> confirmDiscardNodePair(saf, pair));
+        }
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)) {
             return new CodeLoveModal.RecoveryItem(target.path,
                     activity.getString(R.string.cl_recovery_pending_save),
                     activity.getString(R.string.cl_recovery_review),
                     () -> reviewPendingSave(saf, target), null, null);
-        }
-        if (recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) {
-            return new CodeLoveModal.RecoveryItem(target.path,
-                    activity.getString(R.string.cl_recovery_node_pair),
-                    activity.getString(R.string.cl_recovery_node_finish), () -> {
-                        if (hasRecoveryTab(target)) throw new IOException("Document already open");
-                        saf.resolveNodeSave(target, true);
-                        listener.onNodeMetadataChanged();
-                        return recoveryItem(saf, target);
-                    },
-                    activity.getString(R.string.cl_recovery_node_previous), () -> {
-                        if (hasRecoveryTab(target)) throw new IOException("Document already open");
-                        saf.resolveNodeSave(target, false);
-                        listener.onNodeMetadataChanged();
-                        return recoveryItem(saf, target);
-                    });
         }
         if (!recovery.hasRecord(EditorRecoveryStore.DRAFT, target)
                 || recovery.isPendingNodeCompanion(target)) return null;
@@ -983,9 +992,48 @@ final class CodeEditor {
                 });
     }
 
+    private CodeLoveModal.RecoveryItem reviewNodePair(DirectSafStorage saf,
+                                                     EditorRecoveryStore.Target target) throws IOException {
+        if (hasRecoveryTab(target)) throw new IOException("Document already open");
+        if (!recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) return recoveryItem(saf, target);
+        if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)) {
+            // Review an individual interrupted source write before completing the pair.
+            return reviewPendingSave(saf, target);
+        }
+        return new CodeLoveModal.RecoveryItem(target.path,
+                activity.getString(R.string.cl_recovery_node_pair),
+                activity.getString(R.string.cl_recovery_node_finish), () -> {
+                    if (hasRecoveryTab(target)) throw new IOException("Document already open");
+                    saf.resolveNodeSave(target, true);
+                    listener.onNodeMetadataChanged();
+                    return recoveryItem(saf, target);
+                },
+                activity.getString(R.string.cl_recovery_node_previous), () -> {
+                    if (hasRecoveryTab(target)) throw new IOException("Document already open");
+                    saf.resolveNodeSave(target, false);
+                    listener.onNodeMetadataChanged();
+                    return recoveryItem(saf, target);
+                });
+    }
+
+    private CodeLoveModal.RecoveryItem confirmDiscardNodePair(DirectSafStorage saf,
+                                                             EditorRecoveryStore.Record pair) {
+        return new CodeLoveModal.RecoveryItem(pair.target.path,
+                activity.getString(R.string.cl_recovery_discard_pair_warning),
+                activity.getString(R.string.cl_recovery_discard_record), () -> {
+                    if (storage != saf || hasRecoveryTab(pair.target) || hasRecoveryTab(pair.companion))
+                        throw new IOException("Close recovery documents before discarding");
+                    recovery.discardNodeSave(pair);
+                    listener.onNodeMetadataChanged();
+                    return recoveryItem(saf, pair.target);
+                },
+                activity.getString(R.string.cl_cancel), () -> recoveryItem(saf, pair.target));
+    }
+
     private CodeLoveModal.RecoveryItem reviewPendingSave(DirectSafStorage saf,
                                                         EditorRecoveryStore.Target target) throws IOException {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
+        if (!recovery.hasRecord(EditorRecoveryStore.SAVE, target)) return recoveryItem(saf, target);
         File resolved = saf.resolveRecoveryTarget(target);
         try {
             saf.inspectInterruptedWrite(resolved);

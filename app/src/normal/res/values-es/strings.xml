@@ -323,7 +323,10 @@
     <string name="cl_lua_unfinished_long_string">Cadena larga sin cerrar cerca de %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Comentario de bloque sin cerrar cerca de %1$s</string>
     <string name="cl_file_not_text_editable">Este formato de archivo no se puede editar como texto.</string>
-    <string name="cl_recovery_blocked_use">Se interrumpió el guardado de %1$s. Abre el archivo y revisa las opciones de recuperación antes de ejecutar o exportar el juego.</string>
+    <string name="cl_recovery_blocked_use">Se interrumpió el guardado de %1$s. Revisa la recuperación en el menú de adición del proyecto o vuelve a abrir el proyecto antes de ejecutar o exportar el juego.</string>
+    <string name="cl_recovery_discard_record">Descartar registro</string>
+    <string name="cl_recovery_discard_pair_warning">¿Descartar las versiones guardadas para recuperación? Esta acción es irreversible. Los archivos actuales del proyecto no se modifican con esta acción y aún pueden ser inconsistentes.</string>
+    <string name="cl_recovery_close_pair_tab">Cierra las pestañas implicadas antes de recuperar. Si es necesario, sal del modo Node y descarta solo los cambios del diagrama sin guardar en memoria.</string>
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_enter">Entrar en modo Node</string>
     <string name="cl_node_exit">Volver al código</string>

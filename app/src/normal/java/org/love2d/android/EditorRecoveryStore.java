@@ -181,6 +181,41 @@ final class EditorRecoveryStore {
         }
     }
 
+    /** Explicitly abandon only the reviewed pair and records for its exact transitions.
+     * This method works entirely in private recovery storage, not on SAF files.
+     */
+    void discardNodeSave(Record expected) throws IOException {
+        synchronized (EditorRecoveryStore.class) {
+            Record pair = load(NODE_SAVE, expected.target);
+            if (pair == null || expected.companion == null
+                    || !pair.target.path.equals(expected.target.path)
+                    || !pair.companion.sameDocument(expected.companion)
+                    || !pair.companion.path.equals(expected.companion.path)
+                    || !Arrays.equals(pair.before, expected.before)
+                    || !Arrays.equals(pair.after, expected.after)
+                    || !Arrays.equals(pair.companionBefore, expected.companionBefore)
+                    || !Arrays.equals(pair.companionAfter, expected.companionAfter))
+                throw new IOException("Paired recovery changed; review it again");
+
+            discardPairTransitions(pair.target, pair.before, pair.after);
+            discardPairTransitions(pair.companion, pair.companionBefore, pair.companionAfter);
+            // Keep the durable pair until all associated cleanup has succeeded.
+            delete(NODE_SAVE, pair.target);
+        }
+    }
+
+    private void discardPairTransitions(Target target, byte[] before, byte[] after) throws IOException {
+        for (int kind : new int[]{SAVE, DRAFT}) {
+            Record record = load(kind, target);
+            if (record == null || !record.target.path.equals(target.path)) continue;
+            if ((Arrays.equals(record.before, before) && Arrays.equals(record.after, after))
+                    || (Arrays.equals(record.before, after) && Arrays.equals(record.after, before))) {
+                if (kind == DRAFT) clearDraft(target);
+                else delete(kind, target);
+            }
+        }
+    }
+
     boolean hasRecord(int kind, Target target) {
         synchronized (EditorRecoveryStore.class) {
             return file(kind, target).isFile();

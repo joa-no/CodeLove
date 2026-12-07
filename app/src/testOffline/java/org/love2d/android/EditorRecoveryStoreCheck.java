@@ -110,9 +110,26 @@ public final class EditorRecoveryStoreCheck {
                     && !restarted.isPendingNodeCompanion(target), "Protect companion drafts");
             restarted.clearDraft(companion);
             require(restarted.load(EditorRecoveryStore.NODE_SAVE, other) == null, "Pair crossed document identity");
-            restarted.delete(EditorRecoveryStore.NODE_SAVE, target);
-            require(!restarted.isPendingNodeCompanion(companion)
-                    && restarted.pendingPaths("tree-A").isEmpty(), "Pair cleanup failed");
+            restarted.write(EditorRecoveryStore.SAVE, new EditorRecoveryStore.Record(companion, oldGraph, newGraph));
+            restarted.write(EditorRecoveryStore.DRAFT, new EditorRecoveryStore.Record(companion, newGraph, oldGraph));
+            restarted.checkpointDraft(target, "original", "independent draft");
+            EditorRecoveryStore.Record changed = new EditorRecoveryStore.Record(target, before,
+                    EditorTextCodec.encode("newer source"), companion, oldGraph, newGraph);
+            restarted.write(EditorRecoveryStore.NODE_SAVE, changed);
+            try {
+                restarted.discardNodeSave(pair);
+                throw new AssertionError("Stale discard confirmation accepted");
+            } catch (IOException expected) {}
+            require(restarted.hasRecord(EditorRecoveryStore.SAVE, companion)
+                    && restarted.hasRecord(EditorRecoveryStore.NODE_SAVE, target), "Stale decision removed records");
+            restarted.discardNodeSave(changed);
+            require(!restarted.hasRecord(EditorRecoveryStore.SAVE, companion)
+                    && !restarted.hasRecord(EditorRecoveryStore.DRAFT, companion)
+                    && !restarted.isPendingNodeCompanion(companion), "Pair transitions not cleared");
+            require(Arrays.equals(restarted.load(EditorRecoveryStore.DRAFT, target).after,
+                    EditorTextCodec.encode("independent draft")), "Independent draft removed");
+            restarted.clearDraft(target);
+            require(restarted.pendingPaths("tree-A").isEmpty(), "Pair cleanup failed");
         } finally {
             File[] entries = directory.listFiles();
             if (entries != null) for (File f : entries) f.delete();

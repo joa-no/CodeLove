@@ -323,7 +323,10 @@
     <string name="cl_lua_unfinished_long_string">Unclosed long string near %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Unclosed block comment near %1$s</string>
     <string name="cl_file_not_text_editable">This file format cannot be edited as text.</string>
-    <string name="cl_recovery_blocked_use">Saving %1$s was interrupted. Open the file and review the recovery options before running or exporting the game.</string>
+    <string name="cl_recovery_blocked_use">Saving %1$s was interrupted. Review recovery from the project add menu or reopen the project before running or exporting the game.</string>
+    <string name="cl_recovery_discard_record">Discard record</string>
+    <string name="cl_recovery_discard_pair_warning">Discard the stored recovery versions? This cannot be undone. Current project files are not changed by this action and may still be inconsistent.</string>
+    <string name="cl_recovery_close_pair_tab">Close the involved tabs before recovery. If necessary, exit Node mode and discard only unsaved in-memory diagram changes.</string>
     <string name="cl_node_title">Node Editor</string>
     <string name="cl_node_enter">Enter Node mode</string>
     <string name="cl_node_exit">Return to code</string>
