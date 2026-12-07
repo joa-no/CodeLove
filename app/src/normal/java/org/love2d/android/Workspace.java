@@ -531,8 +531,21 @@ public final class Workspace {
         View addFileButton = footerIconButton(WorkspaceIconView.PLUS, v -> showAddMenu(v));
         bindLanguage(() -> setButtonHint(addFileButton, activity.getString(R.string.cl_create)));
         footer.addView(addFileButton, footerButtonParams(true));
-        View selectFiles = footerIconButton(WorkspaceIconView.CHECK, v -> beginFileSelection());
-        bindLanguage(() -> setButtonHint(selectFiles, activity.getString(R.string.cl_select_items)));
+        LinearLayout selectFiles = footerIconButton(WorkspaceIconView.CHECK, v -> beginFileSelection());
+        TextView selectLabel = new TextView(activity);
+        selectLabel.setSingleLine(true);
+        selectLabel.setEllipsize(TextUtils.TruncateAt.END);
+        selectLabel.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
+        selectLabel.setGravity(Gravity.CENTER);
+        bindAppearance(() -> selectLabel.setTextColor(COLOR_TEXT));
+        bindLanguage(() -> {
+            selectLabel.setText(R.string.cl_select_items);
+            setButtonHint(selectFiles, activity.getString(R.string.cl_select_items));
+        });
+        LinearLayout.LayoutParams selectLabelParams = new LinearLayout.LayoutParams(-2, -1);
+        selectLabelParams.leftMargin = dp(4);
+        selectFiles.addView(selectLabel, selectLabelParams);
         footer.addView(selectFiles, footerButtonParams(false));
         movePanelButton = footerGlyphButton("\u21C4", v -> {
             onLeft = !onLeft;
@@ -3409,15 +3422,21 @@ public final class Workspace {
     private void newFile(final File folder) {
         final DirectSafStorage storage = activeSafStorage;
         if (storage == null || !storage.contains(folder)) {
-            newFileName(folder, false, storage);
+            newFileName(folder, false, storage, null);
             return;
         }
-        ui.chooseFileEditor(
-                () -> newFileName(folder, false, storage),
-                () -> newFileName(folder, true, storage));
+        try {
+            final String folderId = storage.explorerDocumentId(folder);
+            ui.chooseFileEditor(
+                    () -> newFileName(folder, false, storage, folderId),
+                    () -> newFileName(folder, true, storage, folderId));
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot identify file destination", error);
+            CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+        }
     }
 
-    private void newFileName(final File folder, boolean visual, DirectSafStorage storage) {
+    private void newFileName(final File folder, boolean visual, DirectSafStorage storage, String folderId) {
         ui.askText(activity.getString(R.string.cl_add_file_in, folder.getName()),
             "", activity.getString(R.string.cl_create), true,
             text -> {
@@ -3431,19 +3450,22 @@ public final class Workspace {
             },
             text -> {
                 String name = FileOps.withDefaultExtension(text);
-                Runnable create = () -> createEditorFile(folder, name, visual, storage);
+                Runnable create = () -> createEditorFile(folder, name, visual, storage, folderId);
                 // Reuse the normal mode-switch confirmations before creating anything.
                 setNodeMode(visual, false, create);
             });
     }
 
-    private void createEditorFile(File folder, String name, boolean visual, DirectSafStorage storage) {
+    private void createEditorFile(File folder, String name, boolean visual, DirectSafStorage storage, String folderId) {
         if (disposed || activeSafStorage != storage || nodeMode != visual) return;
         cancelPendingPlayback();
         File file;
         if (storage != null && storage.contains(folder)) {
             try {
-                file = (visual ? storage.createNodeFile(folder, name) : storage.createFile(folder, name)).file;
+                synchronized (storage) {
+                    storage.verifyExplorerDocument(folder, folderId, true);
+                    file = (visual ? storage.createNodeFile(folder, name) : storage.createFile(folder, name)).file;
+                }
             } catch (IOException | RuntimeException e) {
                 Log.w(TAG, "File operation failed", e);
                 CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);

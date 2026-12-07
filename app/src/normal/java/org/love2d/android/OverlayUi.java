@@ -158,7 +158,7 @@ final class OverlayUi {
             widest = Math.max(widest, (int) Math.ceil(paint.measureText(label)));
         }
         int cardWidth = Math.max(1, Math.min(Math.max(dp(200), widest + dp(icons == null ? 44 : 62)),
-                root.getWidth() - margin * 2));
+                root.getWidth() - viewportLeft - viewportRight - margin * 2));
         int availableHeight = Math.max(1, root.getHeight() - topInset - viewportBottom - margin * 2);
         int cardHeight = Math.min(availableHeight, labels.size() * dp(icons == null ? 44 : 52) + dp(12));
 
@@ -171,7 +171,8 @@ final class OverlayUi {
 
         // alinha pela borda direita do elemento e mantem dentro da tela
         int left = anchorLeft + anchor.getWidth() - cardWidth;
-        left = Math.max(margin, Math.min(left, root.getWidth() - cardWidth - margin));
+        left = Math.max(viewportLeft + margin,
+                Math.min(left, root.getWidth() - viewportRight - cardWidth - margin));
         int top = anchorTop + anchor.getHeight();
         if (top + cardHeight > root.getHeight() - viewportBottom - margin) {
             top = anchorTop - cardHeight;
