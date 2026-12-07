@@ -864,7 +864,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         for (Entry entry : children) {
             if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
-            names.add(entry.name);
+            if (!names.add(entry.name)) throw new IOException("Duplicate runtime path");
             if (++count[0] > MAX_ENTRIES) throw new IOException("Projeto grande demais.");
             File out = new File(destination, entry.name);
             boolean previewMain = previewTarget != null && depth == 0 && "main.lua".equals(entry.name);
@@ -894,7 +894,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
                     continue;
                 }
                 String version = entry.documentId + ":" + entry.size + ":" + entry.modified;
-                if (entry.modified > 0 && entry.size >= 0 && out.isFile()
+                // Some providers have coarse modification timestamps. Always read Lua
+                // source again, even when an external edit keeps its size and timestamp.
+                boolean lua = isLua(entry.file);
+                if (!lua && entry.modified > 0 && entry.size >= 0 && out.isFile()
                     && out.length() == entry.size && out.lastModified() > 0
                     && (version + ":" + out.lastModified()).equals(snapshotVersions.get(key))) continue;
                 snapshotVersions.remove(key);
@@ -910,7 +913,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
                         outStream.flush();
                     }
                 }
-                if (entry.modified > 0 && entry.size >= 0 && out.length() == entry.size
+                if (!lua && entry.modified > 0 && entry.size >= 0 && out.length() == entry.size
                     && out.lastModified() > 0) {
                     snapshotVersions.put(key, version + ":" + out.lastModified());
                 }

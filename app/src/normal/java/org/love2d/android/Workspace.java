@@ -182,6 +182,7 @@ public final class Workspace {
     private File runtimeProject = null; // snapshot temporario usado somente pelo LOVE
     private boolean playing = false;
     private boolean preparingPlayback = false;
+    private volatile long runtimePreparationGeneration;
     private boolean checkingExportProject;
 
     private OverlayUi ui;
@@ -3576,6 +3577,8 @@ public final class Workspace {
             final DirectSafStorage storage = activeSafStorage;
             final File selected = activeProject;
             preparingPlayback = true;
+            // A Play request supersedes queued background warmups.
+            runtimePreparationGeneration++;
             RUNTIME_QUEUE.execute(() -> {
                 File prepared = null;
                 try {
@@ -3607,8 +3610,12 @@ public final class Workspace {
 
     private void queueRuntimePreparation() {
         final DirectSafStorage storage = activeSafStorage;
-        if (storage == null || disposed || (nodeMode && (preparingPlayback || playing))) return;
-        RUNTIME_QUEUE.execute(() -> prepareRuntimeSnapshot(storage, false));
+        if (storage == null || disposed || preparingPlayback || playing) return;
+        final long generation = ++runtimePreparationGeneration;
+        RUNTIME_QUEUE.execute(() -> {
+            if (generation == runtimePreparationGeneration)
+                prepareRuntimeSnapshot(storage, false);
+        });
     }
 
     private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure) {
