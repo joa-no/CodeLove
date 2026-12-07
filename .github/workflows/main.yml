@@ -390,6 +390,15 @@ jobs:
         CODELOVE_RELEASE_KEY_ALIAS: ${{ secrets.CODELOVE_KEY_ALIAS }}
         CODELOVE_RELEASE_KEY_PASSWORD: ${{ secrets.CODELOVE_KEY_PASSWORD }}
       run: bash ./gradlew assembleNormalRecordRelease
+    - name: Verify editor SDK requirements
+      shell: bash
+      run: |
+        set -euo pipefail
+        AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+        test -x "$AAPT"
+        "$AAPT" dump badging app/build/outputs/apk/normalRecord/release/app-normal-record-release.apk > "$RUNNER_TEMP/editor-badging.txt"
+        grep -Fx "sdkVersion:'29'" "$RUNNER_TEMP/editor-badging.txt"
+        grep -Fx "targetSdkVersion:'35'" "$RUNNER_TEMP/editor-badging.txt"
     - name: Verify license assets in packaged CodeLove APK
       shell: bash
       run: |

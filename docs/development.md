@@ -23,7 +23,7 @@ The workflows use Ubuntu's packaged CMake and Ninja rather than executing a down
 
 ## Android target API (1.4.0 development)
 
-The standalone `embed` flavor targets Android 16 (API 36); the editor retains API 35 and both retain minSdk 23. The shared Gradle runtime builds supply both offline APK and AAB templates. Export manifest rewriting must preserve those SDK values. The manual workflows now check the actual exported APKs, decoded AAB manifests and an APK derived from a signed AAB for targetSdk 36 and minSdk 23.
+The standalone `embed` flavor targets Android 16 (API 36) and retains minSdk 23 (Android 6). Starting with CodeLove 1.4.0, the `normal` editor flavor requires Android 10 (minSdk 29) and retains targetSdk 35. The higher minimum applies only to the editor. The shared Gradle runtime builds supply both offline APK and AAB templates. Export manifest rewriting must preserve those SDK values. The manual workflows now check the actual exported APKs, decoded AAB manifests and an APK derived from a signed AAB for targetSdk 36 and minSdk 23.
 
 The automatic SDK and manifest checks passed in the maintainer-dispatched development build #631 (commit `9f01996`). Device compatibility still requires validation. Before release, test game orientation (including tablets), fullscreen/system bars, touch, audio, networking, export and installation on Android 16, and retain compatibility checks on older Android versions. Meeting the target API requirement alone does not establish Play Console acceptance.
 

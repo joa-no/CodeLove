@@ -9,7 +9,7 @@
 A native Lua and LÖVE development environment for Android.
 
 <p>
-  <img src="https://img.shields.io/badge/Android-6.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=242436" alt="Android 6.0+" />
+  <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=242436" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Lua-A78BFA?style=for-the-badge&logo=lua&logoColor=white" alt="Lua" />
   <img src="https://img.shields.io/badge/L%C3%96VE-242436?style=for-the-badge" alt="LÖVE" />
   <img src="https://img.shields.io/badge/source%20version-1.3.0-A78BFA?style=for-the-badge&labelColor=242436" alt="Source version 1.3.0" />
@@ -71,7 +71,8 @@ Join the [official CodeLove Discord](https://discord.gg/YGR2f76urQ) to ask quest
 
 Download and install the signed `app-release.apk` from [GitHub Releases](https://github.com/joa-no/CodeLove/releases/latest).
 
-- **Minimum Android version:** Android 6.0 (API 23).
+- **Minimum Android version (CodeLove editor):** Android 10 (API 29).
+- **Exported Android games:** Android 6.0 (API 23) minimum, subject to the game's own requirements.
 - **Architectures:** ARM64, ARMv7 and x86_64.
 
 Android may require permission to install APKs from your browser, file manager or CodeLove itself when installing a verified in-app update. Compatibility with every device has not been verified. Back up your projects and signing keys before uninstalling a previous build; debug and official release signatures differ.

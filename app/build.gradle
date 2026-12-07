@@ -136,6 +136,8 @@ android {
     productFlavors {
         normal {
             dimension 'mode'
+            // The editor uses modern Android APIs; exported games retain API 23.
+            minSdk = 29
             externalNativeBuild {
                 cmake {
                     arguments "-DCODELOVE_PREVIEW_METRICS=ON", "-DCODELOVE_EDITOR_DIAGNOSTICS=ON"
