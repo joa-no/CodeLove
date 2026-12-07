@@ -54,6 +54,22 @@ public final class EditorRecoveryStoreCheck {
             require(restarted.load(EditorRecoveryStore.DRAFT, target) != null, "Journal cleanup deleted draft");
             restarted.clearDraft(target);
             require(restarted.pendingPaths("tree-A").isEmpty(), "Recovery cleanup failed");
+            EditorRecoveryStore.Target companion = new EditorRecoveryStore.Target("tree-A", "doc-node", ".codelove/main.lua.node");
+            byte[] oldGraph = EditorTextCodec.encode("old graph"), newGraph = EditorTextCodec.encode("new graph");
+            restarted.write(EditorRecoveryStore.NODE_SAVE,
+                    new EditorRecoveryStore.Record(target, before, after, companion, oldGraph, newGraph));
+            EditorRecoveryStore.Record pair = new EditorRecoveryStore(directory).load(EditorRecoveryStore.NODE_SAVE, target);
+            require(pair.companion.sameDocument(companion), "Companion identity not persisted");
+            require(Arrays.equals(pair.before, before) && Arrays.equals(pair.after, after)
+                    && Arrays.equals(pair.companionBefore, oldGraph) && Arrays.equals(pair.companionAfter, newGraph),
+                    "Pair versions not persisted");
+            require(pair.matchesSavedContents(before) && pair.matchesCompanionContents(newGraph),
+                    "Mixed known versions must remain recoverable");
+            require(!pair.matchesCompanionContents(new byte[0]), "Unknown companion accepted");
+            require(restarted.pendingTargets("tree-A").size() == 1, "Pair not listed");
+            require(restarted.load(EditorRecoveryStore.NODE_SAVE, other) == null, "Pair crossed document identity");
+            restarted.delete(EditorRecoveryStore.NODE_SAVE, target);
+            require(restarted.pendingPaths("tree-A").isEmpty(), "Pair cleanup failed");
         } finally {
             File[] entries = directory.listFiles();
             if (entries != null) for (File f : entries) f.delete();

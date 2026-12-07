@@ -184,8 +184,117 @@ final class DirectSafStorage implements CodeEditor.Storage {
         throw new IOException("Invalid recovery path");
     }
 
-    synchronized void inspectInterruptedSave(File file) throws IOException {
+    synchronized void inspectInterruptedWrite(File file) throws IOException {
         checkInterruptedSave(file);
+    }
+
+    synchronized void inspectInterruptedSave(File file) throws IOException {
+        inspectInterruptedWrite(file);
+        if (!isLua(file)) return;
+        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, recoveryTarget(file));
+        if (pair != null) throw new InterruptedSaveException(pair, readDocumentBytes(requireUri(file)));
+        // Also protect a path whose original document was replaced by the provider.
+        if (hasPendingNodeSaveInside(file)) throw new IOException("Pending diagram save for replaced source");
+    }
+
+    synchronized boolean hasPendingNodeSave(File source) throws IOException {
+        return recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, recoveryTarget(source))
+                || hasPendingNodeSaveInside(source);
+    }
+
+    /** A recorded source or companion path remains protected even if its ID changed. */
+    private boolean hasPendingNodeSaveInside(File file) throws IOException {
+        if (!contains(file)) return false;
+        for (EditorRecoveryStore.Target target : recovery.pendingTargets(recoveryProject())) {
+            EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
+            if (pair == null) continue;
+            if (containsPath(file, new File(syntheticRoot, pair.target.path))
+                    || containsPath(file, new File(syntheticRoot, pair.companion.path))) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsPath(File ancestor, File child) {
+        return child.equals(ancestor)
+                || child.getAbsolutePath().startsWith(ancestor.getAbsolutePath() + File.separator);
+    }
+
+    /** Publish both document identities and both versions before either write. */
+    synchronized void prepareNodeSave(File source, EditorRecoveryStore.Target target, File sidecar,
+            String current, String previousMetadata, String nextSource, String nextMetadata) throws IOException {
+        EditorRecoveryStore.Target companion = recoveryTarget(sidecar);
+        if (!source.equals(resolveRecoveryTarget(target)) || !sidecar.equals(resolveRecoveryTarget(companion))
+                || !current.equals(readText(source, MAX_EDITOR_TEXT_BYTES))
+                || !previousMetadata.equals(readText(sidecar, MAX_EDITOR_TEXT_BYTES)))
+            throw new IOException("Node save pair changed");
+        byte[] before = EditorTextCodec.encode(current), after = EditorTextCodec.encode(nextSource);
+        byte[] oldGraph = EditorTextCodec.encode(previousMetadata), newGraph = EditorTextCodec.encode(nextMetadata);
+        EditorRecoveryStore.Record pending = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
+        if (pending != null) {
+            // A retry must complete the same transaction. Never replace its original recovery data.
+            if (!companion.sameDocument(pending.companion) || !pending.matchesSavedContents(before)
+                    || !pending.matchesCompanionContents(oldGraph) || !Arrays.equals(after, pending.after)
+                    || !Arrays.equals(newGraph, pending.companionAfter))
+                throw new IOException("Resolve the pending diagram save first");
+            return;
+        }
+        if (hasPendingNodeSaveInside(source) || hasPendingNodeSaveInside(sidecar)
+                || !NodeGraphStore.decode(previousMetadata).preview().code.equals(current)
+                || !NodeGraphStore.decode(nextMetadata).preview().code.equals(nextSource))
+            throw new IOException("Invalid Node save pair");
+        recovery.write(EditorRecoveryStore.NODE_SAVE, new EditorRecoveryStore.Record(target, before, after,
+                companion, oldGraph, newGraph));
+    }
+
+    /** Only remove the pair journal after both actual documents match the chosen state. */
+    synchronized void finishNodeSave(EditorRecoveryStore.Target target, boolean intended) throws IOException {
+        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
+        if (pair == null) throw new IOException("Missing Node save journal");
+        File source = resolveRecoveryTarget(pair.target);
+        File sidecar = resolveRecoveryTarget(pair.companion);
+        String current = readText(source, MAX_EDITOR_TEXT_BYTES);
+        String graph = readText(sidecar, MAX_EDITOR_TEXT_BYTES);
+        if (current == null || graph == null
+                || !Arrays.equals(EditorTextCodec.encode(current), intended ? pair.after : pair.before)
+                || !Arrays.equals(EditorTextCodec.encode(graph), intended ? pair.companionAfter : pair.companionBefore))
+            throw new IOException("Node save pair is not fully persisted");
+        clearPairDraft(pair.target, pair.before, pair.after);
+        clearPairDraft(pair.companion, pair.companionBefore, pair.companionAfter);
+        recovery.delete(EditorRecoveryStore.NODE_SAVE, target);
+    }
+
+    private void clearPairDraft(EditorRecoveryStore.Target target, byte[] before, byte[] after) throws IOException {
+        EditorRecoveryStore.Record draft = recovery.load(EditorRecoveryStore.DRAFT, target);
+        if (draft != null && ((Arrays.equals(draft.before, before) && Arrays.equals(draft.after, after))
+                || (Arrays.equals(draft.before, after) && Arrays.equals(draft.after, before))))
+            recovery.clearDraft(target);
+    }
+
+    /** Explicit recovery only; refuse any content outside the two recorded versions. */
+    synchronized void resolveNodeSave(EditorRecoveryStore.Target target, boolean intended) throws IOException {
+        EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
+        if (pair == null) return;
+        File source = resolveRecoveryTarget(pair.target);
+        File sidecar = resolveRecoveryTarget(pair.companion);
+        if (!sidecar.equals(nodeMetadata(source, false, false)))
+            throw new IOException("Diagram path changed");
+        String current = readText(source, MAX_EDITOR_TEXT_BYTES);
+        String graph = readText(sidecar, MAX_EDITOR_TEXT_BYTES);
+        if (current == null || graph == null || !pair.matchesSavedContents(EditorTextCodec.encode(current))
+                || !pair.matchesCompanionContents(EditorTextCodec.encode(graph)))
+            throw new IOException("Diagram recovery found unrelated contents");
+        String desiredSource = EditorTextCodec.decode(intended ? pair.after : pair.before,
+                (intended ? pair.after : pair.before).length);
+        String desiredGraph = EditorTextCodec.decode(intended ? pair.companionAfter : pair.companionBefore,
+                (intended ? pair.companionAfter : pair.companionBefore).length);
+        if (!graph.equals(desiredGraph) && !writeTextChecked(sidecar, pair.companion, graph, desiredGraph))
+            throw new IOException("Cannot recover diagram");
+        if (!source.equals(resolveRecoveryTarget(pair.target))
+                || !sidecar.equals(resolveRecoveryTarget(pair.companion))
+                || !desiredGraph.equals(readText(sidecar, MAX_EDITOR_TEXT_BYTES))
+                || (!current.equals(desiredSource) && !writeTextChecked(source, pair.target, current, desiredSource)))
+            throw new IOException("Cannot recover Lua source");
+        finishNodeSave(target, intended);
     }
 
     static final class InterruptedSaveException extends IOException {
@@ -534,13 +643,15 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     private void requireNoPendingRecovery(EditorRecoveryStore.Target target) throws IOException {
         if (target != null && (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
-                || recovery.hasRecord(EditorRecoveryStore.DRAFT, target)))
+                || recovery.hasRecord(EditorRecoveryStore.DRAFT, target)
+                || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)))
             throw new IOException("Pending editor recovery");
     }
 
     /** Delete the verified companion only; never delete the Lua. */
     private void deleteObsoleteMetadata(File metadata, String expected) throws IOException {
         EditorRecoveryStore.Target target = recoveryTarget(metadata);
+        if (hasPendingNodeSaveInside(metadata)) throw new IOException("Pending diagram recovery");
         requireNoPendingRecovery(target);
         if (!metadata.equals(resolveRecoveryTarget(target))
                 || !expected.equals(readText(metadata, MAX_EDITOR_TEXT_BYTES)))
@@ -565,6 +676,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
     synchronized String reconcileNodeMetadata(File source, EditorRecoveryStore.Target target,
             String current) throws IOException {
         if (!isLua(source) || current == null || target == null) return readNodeMetadata(source);
+        if (hasPendingNodeSave(source))
+            throw new IOException("Pending diagram save recovery");
         File metadata = nodeMetadata(source, false, false);
         if (metadata == null) return null;
         String raw = readText(metadata, MAX_EDITOR_TEXT_BYTES);
@@ -681,6 +794,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     synchronized boolean delete(File file, Runnable onMetadataCleanupFailed) {
         File metadata = null;
         try {
+            if (hasPendingNodeSaveInside(file)) throw new IOException("Pending diagram recovery");
             metadata = nodeMetadata(file, isDirectory(file), false);
         } catch (IOException | RuntimeException error) {
             android.util.Log.w("CodeLove", "Cannot inspect Node metadata before delete", error);
@@ -715,6 +829,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     synchronized File rename(File target, String newName) throws IOException {
         validateName(newName);
+        if (hasPendingNodeSaveInside(target)) throw new IOException("Pending diagram recovery");
         boolean directory = isDirectory(target);
         File metadata = nodeMetadata(target, directory, false);
         if (metadata == null) return renameDocument(target, newName);
@@ -769,6 +884,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized File move(File target, File destination) throws IOException {
+        if (hasPendingNodeSaveInside(target)) throw new IOException("Pending diagram recovery");
         boolean directory = isDirectory(target);
         File metadata = nodeMetadata(target, directory, false);
         if (metadata == null) return moveDocument(target, destination);
@@ -877,7 +993,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 copyTree(entry.file, out, depth + 1, count, previewTarget, generated, previewBinding);
             } else {
                 // Check even when the cached runtime copy would otherwise be reused.
-                checkInterruptedSave(entry.file);
+                inspectInterruptedSave(entry.file);
                 String key = out.getAbsolutePath() + "\n" + entry.file.getAbsolutePath();
                 if (previewMain) {
                     // Recheck actual SAF content after the UI check, before writing generated bytes.

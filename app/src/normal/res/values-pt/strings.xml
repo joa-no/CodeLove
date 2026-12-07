@@ -309,6 +309,9 @@
     <string name="cl_lua_syntax_line">Linha %1$d — %2$s</string>
     <string name="cl_lua_diagnostics_unavailable">Diagnóstico de sintaxe Lua indisponível</string>
     <string name="cl_recovery_pending_save">Salvamento interrompido</string>
+    <string name="cl_recovery_node_pair">Salvamento do diagrama interrompido. Recupere os dois arquivos juntos; alterações externas não reconhecidas não serão sobrescritas.</string>
+    <string name="cl_recovery_node_finish">Concluir salvamento</string>
+    <string name="cl_recovery_node_previous">Restaurar anterior</string>
     <string name="cl_recovery_review">Revisar</string>
     <string name="cl_lua_possible_line">Possível origem, linha %1$d — %2$s</string>
     <string name="cl_lua_detected_line">O Lua detectou o erro na linha %1$d.</string>

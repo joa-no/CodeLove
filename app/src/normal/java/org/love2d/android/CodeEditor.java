@@ -791,6 +791,8 @@ final class CodeEditor {
                     }
                     sidecar = saf.nodeMetadata(expectedFile, false, false);
                     if (sidecar == null) throw new IOException("Cannot locate project diagram");
+                    saf.prepareNodeSave(expectedFile, tab.recoveryTarget, sidecar, current,
+                            latest, preview.code, metadata);
                     if (!metadata.equals(latest) && !saf.writeText(sidecar, metadata))
                         throw new IOException("Diagram save failed");
                     // If Lua saving fails, the diagram stays dirty. The persisted
@@ -801,8 +803,6 @@ final class CodeEditor {
                         renderTabStrip();
                         listener.onNodeMetadataChanged();
                     }
-                    try { recovery.clearDraft(saf.recoveryTarget(sidecar)); }
-                    catch (IOException cleanup) { Log.w(TAG, "Cannot clear diagram recovery draft", cleanup); }
                     if (!expectedFile.equals(saf.resolveRecoveryTarget(tab.recoveryTarget))
                             || !current.equals(saf.readText(expectedFile, MAX_BYTES))) {
                         CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
@@ -812,6 +812,7 @@ final class CodeEditor {
                         CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
                         return;
                     }
+                    saf.finishNodeSave(tab.recoveryTarget, true);
                     loading = true;
                     try { soraInput.setText(preview.code); }
                     finally { loading = false; }
@@ -945,13 +946,30 @@ final class CodeEditor {
                     activity.getString(R.string.cl_recovery_review),
                     () -> reviewPendingSave(saf, target), null, null);
         }
+        if (recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) {
+            return new CodeLoveModal.RecoveryItem(target.path,
+                    activity.getString(R.string.cl_recovery_node_pair),
+                    activity.getString(R.string.cl_recovery_node_finish), () -> {
+                        if (hasRecoveryTab(target)) throw new IOException("Document already open");
+                        saf.resolveNodeSave(target, true);
+                        listener.onNodeMetadataChanged();
+                        return recoveryItem(saf, target);
+                    },
+                    activity.getString(R.string.cl_recovery_node_previous), () -> {
+                        if (hasRecoveryTab(target)) throw new IOException("Document already open");
+                        saf.resolveNodeSave(target, false);
+                        listener.onNodeMetadataChanged();
+                        return recoveryItem(saf, target);
+                    });
+        }
         if (!recovery.hasRecord(EditorRecoveryStore.DRAFT, target)) return null;
         return new CodeLoveModal.RecoveryItem(target.path, null,
                 activity.getString(R.string.cl_recovery_restore_draft),
                 () -> recoverListedDraft(saf, target),
                 activity.getString(R.string.cl_recovery_discard_draft), () -> {
                     // Never discard an unresolved save journal.
-                    if (recovery.hasRecord(EditorRecoveryStore.SAVE, target))
+                    if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
+                            || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target))
                         return recoveryItem(saf, target);
                     if (hasRecoveryTab(target)) throw new IOException("Document already open");
                     recovery.clearDraft(target);
@@ -964,7 +982,7 @@ final class CodeEditor {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
         File resolved = saf.resolveRecoveryTarget(target);
         try {
-            saf.inspectInterruptedSave(resolved);
+            saf.inspectInterruptedWrite(resolved);
             return recoveryItem(saf, target);
         } catch (DirectSafStorage.InterruptedSaveException error) {
             return new CodeLoveModal.RecoveryItem(target.path,
@@ -1232,6 +1250,19 @@ final class CodeEditor {
             }
             if (text == null) return false;
             next = new TabState(target, storage, text);
+            if (storage instanceof DirectSafStorage && next.recoveryTarget != null && target.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
+                try {
+                    DirectSafStorage saf = (DirectSafStorage) storage;
+                    if (saf.hasPendingNodeSave(target)) {
+                        showRecoveryNotice(saf);
+                        return true;
+                    }
+                } catch (IOException | RuntimeException error) {
+                    Log.w(TAG, "Cannot check pending diagram recovery", error);
+                    notifyRecoveryFailure();
+                    return true;
+                }
+            }
             if (offerDraft(next)) return true;
             reconcileCleanNodeMetadata(next, next.original);
         }
@@ -1610,6 +1641,7 @@ final class CodeEditor {
         if (!(storage instanceof DirectSafStorage) || file == null || !highlightLua) return true;
         try {
             DirectSafStorage saf = (DirectSafStorage) storage;
+            if (saf.hasPendingNodeSave(file)) return false;
             String raw = saf.readNodeMetadata(file);
             if (raw == null) return true;
             String current = saf.readText(file, MAX_BYTES);
@@ -1717,7 +1749,7 @@ final class CodeEditor {
             tab.original = text;
             tab.dirty = false;
             tab.lastCheckpoint = null;
-            if (tab.recoveryTarget != null) {
+            if (!fromNode && tab.recoveryTarget != null) {
                 try {
                     recovery.clearDraft(tab.recoveryTarget);
                 } catch (IOException error) {

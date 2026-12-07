@@ -16,6 +16,7 @@ final class EditorRecoveryStore {
     static final String DIRECTORY = "codelove-editor-recovery";
     static final int DRAFT = 1;
     static final int SAVE = 2;
+    static final int NODE_SAVE = 3;
     static final int MAX_BYTES = 512 * 1024;
     private static final int MAGIC = 0x434C5231; // CLR1
     private static final AtomicLong SERIAL = new AtomicLong();
@@ -41,10 +42,24 @@ final class EditorRecoveryStore {
     static final class Record {
         final Target target;
         final byte[] before, after;
+        final Target companion;
+        final byte[] companionBefore, companionAfter;
         Record(Target target, byte[] before, byte[] after) {
+            this(target, before, after, null, null, null);
+        }
+        Record(Target target, byte[] before, byte[] after, Target companion,
+               byte[] companionBefore, byte[] companionAfter) {
             this.target = target;
             this.before = before;
             this.after = after;
+            this.companion = companion;
+            this.companionBefore = companionBefore;
+            this.companionAfter = companionAfter;
+        }
+
+        boolean matchesCompanionContents(byte[] observed) {
+            return companion != null && (Arrays.equals(companionBefore, observed)
+                    || Arrays.equals(companionAfter, observed));
         }
 
         /** A completed or untouched save needs no manual repair. */
@@ -57,11 +72,11 @@ final class EditorRecoveryStore {
     EditorRecoveryStore(File directory) { this.directory = directory; }
 
     private File file(int kind, Target target) {
-        if (kind != DRAFT && kind != SAVE) throw new IllegalArgumentException("Unknown recovery type");
+        if (kind != DRAFT && kind != SAVE && kind != NODE_SAVE) throw new IllegalArgumentException("Unknown recovery type");
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(
                     (target.project + "\u0000" + target.document).getBytes(StandardCharsets.UTF_8));
-            StringBuilder name = new StringBuilder(kind == DRAFT ? "draft-" : "save-");
+            StringBuilder name = new StringBuilder(kind == DRAFT ? "draft-" : kind == SAVE ? "save-" : "node-save-");
             for (byte b : hash) {
                 name.append(Character.forDigit((b >>> 4) & 15, 16));
                 name.append(Character.forDigit(b & 15, 16));
@@ -80,8 +95,15 @@ final class EditorRecoveryStore {
                 Target stored = header(in, kind);
                 if (!target.sameDocument(stored)) throw new IOException("Recovery identity mismatch");
                 byte[] before = readBytes(in), after = readBytes(in);
+                Record record;
+                if (kind == NODE_SAVE) {
+                    Target companion = new Target(in.readUTF(), in.readUTF(), in.readUTF());
+                    if (!stored.project.equals(companion.project) || stored.sameDocument(companion))
+                        throw new IOException("Invalid companion identity");
+                    record = new Record(stored, before, after, companion, readBytes(in), readBytes(in));
+                } else record = new Record(stored, before, after);
                 if (in.read() != -1) throw new IOException("Trailing recovery data");
-                return new Record(stored, before, after);
+                return record;
             }
         }
     }
@@ -90,6 +112,13 @@ final class EditorRecoveryStore {
         synchronized (EditorRecoveryStore.class) {
             if (record.before.length > MAX_BYTES || record.after.length > MAX_BYTES)
                 throw new IOException("Recovery text exceeds editor limit");
+            if (kind == NODE_SAVE && (record.companion == null || record.companionBefore == null
+                    || record.companionAfter == null || !record.target.project.equals(record.companion.project)
+                    || record.target.sameDocument(record.companion)
+                    || record.companionBefore.length > MAX_BYTES || record.companionAfter.length > MAX_BYTES))
+                throw new IOException("Invalid paired recovery record");
+            if (kind != NODE_SAVE && record.companion != null)
+                throw new IOException("Unexpected paired recovery record");
             if (!directory.isDirectory() && !directory.mkdirs())
                 throw new IOException("Cannot create private recovery directory");
             File destination = file(kind, record.target);
@@ -106,6 +135,15 @@ final class EditorRecoveryStore {
                     out.write(record.before);
                     out.writeInt(record.after.length);
                     out.write(record.after);
+                    if (kind == NODE_SAVE) {
+                        out.writeUTF(record.companion.project);
+                        out.writeUTF(record.companion.document);
+                        out.writeUTF(record.companion.path);
+                        out.writeInt(record.companionBefore.length);
+                        out.write(record.companionBefore);
+                        out.writeInt(record.companionAfter.length);
+                        out.write(record.companionAfter);
+                    }
                     out.flush();
                     stream.getFD().sync();
                 }
@@ -144,7 +182,8 @@ final class EditorRecoveryStore {
                         source.delete();
                     continue;
                 }
-                int kind = name.startsWith("draft-") ? DRAFT : name.startsWith("save-") ? SAVE : 0;
+                int kind = name.startsWith("draft-") ? DRAFT : name.startsWith("save-") ? SAVE
+                        : name.startsWith("node-save-") ? NODE_SAVE : 0;
                 if (kind == 0 || !name.endsWith(".bin")) continue;
                 try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(source)))) {
                     Target target = header(in, kind);

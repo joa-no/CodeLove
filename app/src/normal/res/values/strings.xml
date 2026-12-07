@@ -309,6 +309,9 @@
     <string name="cl_lua_syntax_line">Line %1$d — %2$s</string>
     <string name="cl_lua_diagnostics_unavailable">Lua syntax diagnostics unavailable</string>
     <string name="cl_recovery_pending_save">Interrupted save</string>
+    <string name="cl_recovery_node_pair">Interrupted diagram save. Recover both files together; unrelated external changes will not be overwritten.</string>
+    <string name="cl_recovery_node_finish">Complete save</string>
+    <string name="cl_recovery_node_previous">Restore previous</string>
     <string name="cl_recovery_review">Review</string>
     <string name="cl_lua_possible_line">Possible cause, line %1$d — %2$s</string>
     <string name="cl_lua_detected_line">Parser detected the error on line %1$d.</string>
