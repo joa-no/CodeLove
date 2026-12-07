@@ -432,11 +432,19 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 throw new IOException("SAF contents changed before journaling");
             recovery.write(EditorRecoveryStore.SAVE,
                     new EditorRecoveryStore.Record(target, original, replacement));
-            if (expected != null && (!file.equals(resolveRecoveryTarget(expected))
-                    || !Arrays.equals(original, readDocumentBytes(uri)))) {
-                // No write was attempted. Do not roll back an external edit.
-                recovery.delete(EditorRecoveryStore.SAVE, target);
-                throw new IOException("SAF contents changed before truncation");
+            try {
+                if (!file.equals(resolveRecoveryTarget(target))
+                        || !Arrays.equals(original, readDocumentBytes(uri)))
+                    throw new IOException("SAF contents changed before truncation");
+            } catch (IOException | RuntimeException verificationError) {
+                // No write was attempted, even if the provider threw instead of
+                // returning different bytes. Remove only this unused journal.
+                try {
+                    recovery.delete(EditorRecoveryStore.SAVE, target);
+                } catch (IOException cleanupError) {
+                    verificationError.addSuppressed(cleanupError);
+                }
+                throw verificationError;
             }
         } catch (Exception e) {
             android.util.Log.w("CodeLove", "Falha ao proteger arquivo SAF antes do Save: "
@@ -459,27 +467,17 @@ final class DirectSafStorage implements CodeEditor.Storage {
         } catch (Exception writeError) {
             android.util.Log.w("CodeLove", "Falha ao salvar arquivo SAF: " + file,
                 writeError);
-            // O arquivo original pode ter sido truncado ou parcialmente escrito.
-            // Tenta restaurar os bytes anteriores apenas se houver diferenca.
+            // A partial write and a concurrent external edit cannot reliably
+            // be distinguished through SAF. Never overwrite unknown bytes here.
+            // Reuse the normal journal reconciliation for known contents only.
             try {
-                if (!Arrays.equals(original, readDocumentBytes(uri))) {
-                    writeDocumentBytes(uri, original);
-                    if (!Arrays.equals(original, readDocumentBytes(uri))) {
-                        throw new IOException("O provedor SAF nao confirmou a restauracao.");
-                    }
-                }
-                if (!Arrays.equals(original, replacement)
-                        && recovery.load(EditorRecoveryStore.DRAFT, target) == null) {
-                    recovery.write(EditorRecoveryStore.DRAFT,
-                            new EditorRecoveryStore.Record(target, original, replacement));
-                }
-                recovery.delete(EditorRecoveryStore.SAVE, target);
-            } catch (Exception recoveryError) {
-                android.util.Log.e("CodeLove",
-                    "ATENCAO: falha ao recuperar arquivo SAF apos erro de Save: " + file,
-                    recoveryError);
-                // O editor mantem as alteracoes pendentes porque o Save retorna false.
+                if (!file.equals(resolveRecoveryTarget(target)))
+                    throw new IOException("SAF document changed after write failure");
+                checkInterruptedSave(file);
+            } catch (IOException | RuntimeException recoveryError) {
+                android.util.Log.w("CodeLove", "Save recovery retained for explicit review", recoveryError);
             }
+            // Keep the editor dirty until the user retries a verified save.
             return false;
         }
     }
