@@ -793,7 +793,8 @@ final class CodeEditor {
                     if (sidecar == null) throw new IOException("Cannot locate project diagram");
                     saf.prepareNodeSave(expectedFile, tab.recoveryTarget, sidecar, current,
                             latest, preview.code, metadata);
-                    if (!metadata.equals(latest) && !saf.writeText(sidecar, metadata))
+                    if (!metadata.equals(latest) && !saf.writeTextChecked(sidecar,
+                            saf.recoveryTarget(sidecar), latest, metadata))
                         throw new IOException("Diagram save failed");
                     // If Lua saving fails, the diagram stays dirty. The persisted
                     // metadata is remembered so retry does not mistake it for an external edit.
@@ -808,7 +809,7 @@ final class CodeEditor {
                         CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
                         return;
                     }
-                    if (!current.equals(preview.code) && !writeTextNow(preview.code, true)) {
+                    if (!current.equals(preview.code) && !writeTextNow(preview.code, true, current)) {
                         CodeLoveNotice.error(activity, R.string.cl_node_partial_save);
                         return;
                     }
@@ -1656,10 +1657,6 @@ final class CodeEditor {
         return writeTextNow(text, false, expectedCurrent);
     }
 
-    private boolean writeTextNow(String text, boolean fromNode) {
-        return writeTextNow(text, fromNode, null);
-    }
-
     private boolean writeTextNow(String text, boolean fromNode, String expectedCurrent) {
         if (file == null || (fromNode && !nodeMode)) return false;
         if (!fromNode && (nodeMode || textReadOnly || !canWriteTraditionalSource())) {
@@ -1694,7 +1691,7 @@ final class CodeEditor {
         if (storage != null) {
             try {
                 boolean saved;
-                if (!fromNode && storage instanceof DirectSafStorage) {
+                if (storage instanceof DirectSafStorage) {
                     DirectSafStorage saf = (DirectSafStorage) storage;
                     if (savingTab == null || savingTab.recoveryTarget == null)
                         throw new IOException("Missing SAF save identity");
@@ -1708,7 +1705,7 @@ final class CodeEditor {
                 offerInterruptedSave(file, (DirectSafStorage) storage, error, () -> {});
                 return false;
             } catch (IOException | RuntimeException error) {
-                Log.w(TAG, "Cannot confirm traditional save target", error);
+                Log.w(TAG, "Cannot confirm save target", error);
                 notifySaveFailure();
                 return false;
             }

@@ -151,13 +151,12 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 file.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1));
     }
 
-    /** Traditional saves recheck the confirmed document and its bytes under the storage lock. */
+    /** Compare the confirmed bytes in the same write path that publishes the journal. */
     synchronized boolean writeTextChecked(File file, EditorRecoveryStore.Target expected,
             String current, String replacement) throws IOException {
-        if (expected == null || current == null || !file.equals(resolveRecoveryTarget(expected))
-                || !current.equals(readText(file, MAX_EDITOR_TEXT_BYTES)))
+        if (expected == null || current == null || !file.equals(resolveRecoveryTarget(expected)))
             throw new IOException("SAF document changed before save");
-        return writeText(file, replacement);
+        return writeText(file, replacement, expected, EditorTextCodec.encode(current));
     }
 
     /** Resolve a recovery record by its recorded path AND SAF document identity. */
@@ -169,7 +168,9 @@ final class DirectSafStorage implements CodeEditor.Storage {
             validateName(parts[i]);
             Entry found = null;
             for (Entry entry : list(folder)) {
-                if (parts[i].equals(entry.name)) { found = entry; break; }
+                if (!parts[i].equals(entry.name)) continue;
+                if (found != null) throw new IOException("Ambiguous recovery document path");
+                found = entry;
             }
             boolean last = i == parts.length - 1;
             if (found == null || found.directory == last)
@@ -384,6 +385,11 @@ final class DirectSafStorage implements CodeEditor.Storage {
      * explicita quando o resultado nao corresponde a nenhum dos dois.
      */
     public synchronized boolean writeText(File file, String text) {
+        return writeText(file, text, null, null);
+    }
+
+    private boolean writeText(File file, String text, EditorRecoveryStore.Target expected,
+                              byte[] confirmed) {
         if (file == null || text == null) return false;
         final byte[] replacement;
         try {
@@ -409,8 +415,16 @@ final class DirectSafStorage implements CodeEditor.Storage {
             target = recoveryTarget(file);
             // Never truncate unless the previous content is durably staged.
             original = readDocumentBytes(uri);
+            if (expected != null && (!expected.sameDocument(target) || !Arrays.equals(confirmed, original)))
+                throw new IOException("SAF contents changed before journaling");
             recovery.write(EditorRecoveryStore.SAVE,
                     new EditorRecoveryStore.Record(target, original, replacement));
+            if (expected != null && (!file.equals(resolveRecoveryTarget(expected))
+                    || !Arrays.equals(original, readDocumentBytes(uri)))) {
+                // No write was attempted. Do not roll back an external edit.
+                recovery.delete(EditorRecoveryStore.SAVE, target);
+                throw new IOException("SAF contents changed before truncation");
+            }
         } catch (Exception e) {
             android.util.Log.w("CodeLove", "Falha ao proteger arquivo SAF antes do Save: "
                 + file, e);
