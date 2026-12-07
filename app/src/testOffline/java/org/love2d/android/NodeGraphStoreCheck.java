@@ -72,8 +72,37 @@ public final class NodeGraphStoreCheck {
                 "Invalidate cached values without redeclaring evaluators");
     }
 
+    private static void checkGeneratedSourceLimit() throws Exception {
+        NodeGraph graph = new NodeGraph();
+        NodeGraph.Node previous = graph.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node literal = graph.add(NodeGraph.Kind.TEXT, 0, 0);
+        require(graph.setText(literal, "\u0001".repeat(NodeGraph.MAX_TEXT_LENGTH)), "Escaped text fixture");
+        while (graph.nodes().size() < NodeGraph.MAX_NODES) {
+            NodeGraph.Node print = graph.add(NodeGraph.Kind.PRINT, 0, 0);
+            require(graph.connect(previous, print) && graph.connectData(literal, print), "Shared literal fan-out");
+            previous = print;
+        }
+        require(graph.preview().tooLarge && !graph.preview().isRunnable(), "Early escaped source limit");
+        require(graph.setText(literal, "界".repeat(NodeGraph.MAX_TEXT_LENGTH)), "UTF-8 fixture");
+        NodeGraph.Preview oversized = graph.preview();
+        require(oversized.tooLarge && oversized.code.isEmpty() && !oversized.isRunnable(),
+                "Exact UTF-8 limit even below UTF-16 character limit");
+        String metadata = NodeGraphStore.encode(graph);
+        NodeGraph restored = NodeGraphStore.decode(metadata);
+        require(restored.preview().tooLarge && !restored.isDirty(), "Oversized graph remains readable");
+        try {
+            NodeGraphStore.obsoleteForSource(metadata, "");
+            throw new AssertionError("Oversized diagram classified as obsolete or empty");
+        } catch (IOException expected) {}
+        require(graph.setText(literal, "small") && graph.preview().isRunnable()
+                && !graph.preview().tooLarge, "Reduce source size without changing connections");
+        require(!NodeGraphStore.obsoleteForSource(NodeGraphStore.encode(graph), graph.preview().code),
+                "Normal graph ownership unchanged");
+    }
+
     public static void main(String[] args) throws Exception {
         checkLazyCompatibility();
+        checkGeneratedSourceLimit();
         NodeGraph graph = new NodeGraph();
         NodeGraph.Node load = graph.add(NodeGraph.Kind.LOAD, 12.5f, -8);
         NodeGraph.Node print = graph.add(NodeGraph.Kind.PRINT, 40, 50);

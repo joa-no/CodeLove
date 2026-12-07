@@ -170,6 +170,7 @@ final class NodeGraph {
         }
     }
     static final int MAX_NODES = 200;
+    static final int MAX_SOURCE_BYTES = 512 * 1024;
     static final class Node {
         final Kind kind;
         float x, y;
@@ -877,14 +878,24 @@ final class NodeGraph {
     static final class Preview {
         final String code;
         final int disconnectedActions;
-        Preview(String code, int disconnectedActions) {
+        final boolean tooLarge;
+        Preview(String code, int disconnectedActions, boolean tooLarge) {
             this.code = code;
             this.disconnectedActions = disconnectedActions;
+            this.tooLarge = tooLarge;
         }
 
         boolean isRunnable() {
-            return !code.isEmpty() && disconnectedActions == 0;
+            return !tooLarge && !code.isEmpty() && disconnectedActions == 0;
         }
+    }
+
+    private static final class SourceLimitExceeded extends RuntimeException {}
+
+    // Every valid UTF-16 code unit needs at least one UTF-8 byte. Stop building
+    // once even this lower bound exceeds the limit, then check the exact bytes.
+    private static void checkSourceLength(StringBuilder code) {
+        if (code.length() > MAX_SOURCE_BYTES) throw new SourceLimitExceeded();
     }
 
     /** Generate deterministic Lua source from event-rooted execution chains only. */
@@ -896,19 +907,27 @@ final class NodeGraph {
             if (node.kind.input) disconnected++;
             if (node.kind.isVariable()) variables = true;
         }
-        for (Kind kind : Kind.values()) {
-            if (!kind.isEvent()) continue;
-            for (Node node : nodes) {
-                if (node.kind != kind) continue;
-                if (code.length() == 0 && variables) code.append("local _cl_variables = {}\n");
-                if (code.length() > 0) code.append('\n');
-                code.append("function ").append(kind.title)
-                        .append('(').append(kind.callbackParameters).append(")\n");
-                disconnected -= emitChain(code, node.next, "    ");
-                code.append("end\n");
+        try {
+            for (Kind kind : Kind.values()) {
+                if (!kind.isEvent()) continue;
+                for (Node node : nodes) {
+                    if (node.kind != kind) continue;
+                    if (code.length() == 0 && variables) code.append("local _cl_variables = {}\n");
+                    if (code.length() > 0) code.append('\n');
+                    code.append("function ").append(kind.title)
+                            .append('(').append(kind.callbackParameters).append(")\n");
+                    disconnected -= emitChain(code, node.next, "    ");
+                    code.append("end\n");
+                    checkSourceLength(code);
+                }
             }
+            String source = code.toString();
+            if (source.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= MAX_SOURCE_BYTES)
+                return new Preview(source, disconnected, false);
+        } catch (SourceLimitExceeded oversized) {
+            // Do not expose a partial Lua program as a valid preview.
         }
-        return new Preview(code.toString(), disconnected);
+        return new Preview("", 0, true);
     }
 
 
@@ -970,6 +989,7 @@ final class NodeGraph {
                     code.append(indent).append("print(").append(value).append(")\n");
                 }
             }
+            checkSourceLength(code);
             emittedActions++;
         }
         return emittedActions;
@@ -1036,6 +1056,7 @@ final class NodeGraph {
                 else code.append("(").append(left).append(") ").append(node.kind.operator)
                         .append(" (").append(right).append(")");
                 code.append('\n');
+                checkSourceLength(code);
                 emitted[index] = true;
             }
             return name;
@@ -1063,6 +1084,7 @@ final class NodeGraph {
                         .append(indent).append("    end\n")
                         .append(indent).append("    return _cl_calc.values").append(key).append('\n')
                         .append(indent).append("end\n");
+                checkSourceLength(code);
                 emitted[index] = true;
             }
             return function + "()";

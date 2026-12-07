@@ -749,7 +749,7 @@ final class CodeEditor {
         final NodeGraph.Preview preview = graph.preview();
         try {
             metadata = NodeGraphStore.encode(graph);
-            if (EditorTextCodec.encode(preview.code).length > MAX_BYTES) {
+            if (preview.tooLarge || EditorTextCodec.encode(preview.code).length > MAX_BYTES) {
                 CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
                 return;
             }

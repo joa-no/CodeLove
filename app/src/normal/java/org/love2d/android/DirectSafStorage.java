@@ -240,8 +240,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
             return;
         }
         if (hasPendingNodeSaveInside(source) || hasPendingNodeSaveInside(sidecar)
-                || !NodeGraphStore.decode(previousMetadata).preview().code.equals(current)
-                || !NodeGraphStore.decode(nextMetadata).preview().code.equals(nextSource))
+                || NodeGraphStore.obsoleteForSource(previousMetadata, current)
+                || NodeGraphStore.obsoleteForSource(nextMetadata, nextSource))
             throw new IOException("Invalid Node save pair");
         recovery.write(EditorRecoveryStore.NODE_SAVE, new EditorRecoveryStore.Record(target, before, after,
                 companion, oldGraph, newGraph));

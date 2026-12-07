@@ -3554,6 +3554,10 @@ public final class Workspace {
                 CodeLoveNotice.show(activity, R.string.cl_node_run_main);
                 return;
             }
+            if (preview.tooLarge) {
+                CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
+                return;
+            }
             if (preview.code.isEmpty()) {
                 toast(activity.getString(R.string.cl_node_run_event));
                 return;

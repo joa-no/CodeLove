@@ -1909,6 +1909,10 @@ final class NodeEditorView extends FrameLayout {
     private void showPreview() {
         if (!canOpenNodeDialog()) return;
         NodeGraph.Preview result = graph.preview();
+        if (result.tooLarge) {
+            CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
+            return;
+        }
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
         CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,

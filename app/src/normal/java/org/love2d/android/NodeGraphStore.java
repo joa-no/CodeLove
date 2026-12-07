@@ -24,8 +24,10 @@ final class NodeGraphStore {
 
     /** Unreadable source or malformed metadata does not authorize deletion. */
     static boolean obsoleteForSource(String metadata, String current) throws IOException {
-        return metadata != null && current != null
-                && !decode(metadata).preview().code.equals(current);
+        if (metadata == null || current == null) return false;
+        NodeGraph.Preview preview = decode(metadata).preview();
+        if (preview.tooLarge) throw new IOException("Generated diagram source exceeds editor limit");
+        return !preview.code.equals(current);
     }
 
     static String encode(NodeGraph graph) throws IOException {
