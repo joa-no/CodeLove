@@ -49,6 +49,9 @@ final class NativeRuntimeConsole implements AutoCloseable {
             }
         } catch (Exception ignored) {
             // Do not write to stderr from the capture thread.
+        } finally {
+            // Android's FileInputStream(FileDescriptor) does not own the descriptor.
+            closeFd(readEnd);
         }
     }
 

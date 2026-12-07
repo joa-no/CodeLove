@@ -182,6 +182,7 @@ public final class Workspace {
     private File runtimeProject = null; // snapshot temporario usado somente pelo LOVE
     private boolean playing = false;
     private boolean preparingPlayback = false;
+    private boolean hostResumed;
     private volatile long runtimePreparationGeneration;
     private boolean checkingExportProject;
 
@@ -350,6 +351,7 @@ public final class Workspace {
     public static void onHostResume(Activity activity) {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity && !workspace.disposed) {
+            workspace.hostResumed = true;
             if (workspace.playing) {
                 workspace.playing = false;
                 workspace.updatePlayButton();
@@ -380,14 +382,18 @@ public final class Workspace {
 
     public static void onHostPause(Activity activity) {
         Workspace workspace = currentInstance;
-        if (workspace != null && workspace.activity == activity && !workspace.disposed)
+        if (workspace != null && workspace.activity == activity && !workspace.disposed) {
+            workspace.hostResumed = false;
+            workspace.cancelPendingPlayback();
             workspace.editor.flushRecovery();
+        }
     }
 
     public static void onHostDestroy(Activity activity) {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity) {
             workspace.disposed = true;
+            workspace.cancelPendingPlayback();
             workspace.editor.disposeEditorHelpers();
             if (workspace.root.getViewTreeObserver().isAlive()) {
                 workspace.root.getViewTreeObserver().removeOnGlobalLayoutListener(workspace.imeLayoutListener);
@@ -547,6 +553,7 @@ public final class Workspace {
         editor = new CodeEditor(activity, ui, new CodeEditor.Listener() {
             @Override
             public void onEdited() {
+                cancelPendingPlayback();
                 if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.SAVE);
             }
 
@@ -3425,6 +3432,7 @@ public final class Workspace {
 
     private void onFileSaved(File file) {
         if (activeProject != null && isInside(file, activeProject)) {
+            cancelPendingPlayback();
             playing = false;
             if (activeSafStorage != null) {
                 queueRuntimePreparation();
@@ -3467,6 +3475,7 @@ public final class Workspace {
         }
 
 
+        if (changingProject) cancelPendingPlayback();
         activeSafStorage = storage;
         activeProject = project;
         expanded.add(project.getAbsolutePath());
@@ -3495,8 +3504,15 @@ public final class Workspace {
         return true;
     }
 
+    private void cancelPendingPlayback() {
+        if (!preparingPlayback) return;
+        runtimePreparationGeneration++;
+        preparingPlayback = false;
+    }
+
     private void openStandalonePlayback(File project) {
-        if (project == null || !project.isDirectory()) return;
+        if (!hostResumed || disposed || activity.isFinishing() || activity.isDestroyed()
+                || project == null || !project.isDirectory()) return;
         if (editor != null && editor.hasUnsavedTabs()) {
             toast(activity.getString(R.string.cl_save_before_play));
             return;
@@ -3506,11 +3522,18 @@ public final class Workspace {
         intent.putExtra(EXTRA_RUNTIME_PROJECT, project.getAbsolutePath());
         playing = true;
         updatePlayButton();
-        activity.startActivity(intent);
+        try {
+            activity.startActivity(intent);
+        } catch (RuntimeException error) {
+            playing = false;
+            updatePlayButton();
+            Log.w(TAG, "Cannot start runtime", error);
+            toast(activity.getString(R.string.cl_locale_export_15));
+        }
     }
 
     private void launchStandalonePlayback() {
-        if (preparingPlayback || playing || disposed || LoveArchivePlayback.isBusy()) return;
+        if (!hostResumed || preparingPlayback || playing || disposed || LoveArchivePlayback.isBusy()) return;
         if (activeProject == null) {
             toast(activity.getString(R.string.cl_select_project_hint));
             return;
@@ -3582,19 +3605,33 @@ public final class Workspace {
             final File selected = activeProject;
             preparingPlayback = true;
             // A Play request supersedes queued background warmups.
-            runtimePreparationGeneration++;
+            final long generation = ++runtimePreparationGeneration;
             RUNTIME_QUEUE.execute(() -> {
                 File prepared = null;
                 try {
-                    prepared = prepareRuntimeSnapshot(storage, true, previewTarget, previewLua, previewBinding);
+                    if (generation == runtimePreparationGeneration)
+                        prepared = prepareRuntimeSnapshot(storage, true, previewTarget, previewLua, previewBinding, generation);
                 } finally {
                     final File ready = prepared;
                     activity.runOnUiThread(() -> {
+                        if (generation != runtimePreparationGeneration) return;
                         preparingPlayback = false;
-                        if (ready == null || disposed || currentInstance != this
+                        if (ready == null || disposed || !hostResumed || currentInstance != this
                             || storage != activeSafStorage || activeProject == null
                             || !sameFile(activeProject, selected)
-                            || nodeMode != requestedNodeMode) return;
+                            || nodeMode != requestedNodeMode || LoveArchivePlayback.isBusy()) return;
+                        if (requestedNodeMode && editor != null) {
+                            if (editor.hasOtherUnsavedNodeGraphs() || editor.nodeSourceConflict()) return;
+                            if (previewTarget == null) {
+                                if (editor.hasUnsavedNodeGraphs()) return;
+                            } else {
+                                NodeGraph.Preview latest = editor.nodePlaybackPreview(previewTarget);
+                                NodeGraph.SourceBinding binding = editor.nodePlaybackBinding();
+                                if (latest == null || !latest.isRunnable() || !previewLua.equals(latest.code)
+                                        || binding == null || !previewBinding.matchesSource(binding.source)
+                                        || !previewBinding.matchesMetadata(binding.metadata)) return;
+                            }
+                        }
                         openStandalonePlayback(ready);
                     });
                 }
@@ -3623,12 +3660,14 @@ public final class Workspace {
     }
 
     private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure) {
-        return prepareRuntimeSnapshot(storage, announceFailure, null, null, null);
+        return prepareRuntimeSnapshot(storage, announceFailure, null, null, null, runtimePreparationGeneration);
     }
 
     private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure,
-            EditorRecoveryStore.Target previewTarget, String previewLua, NodeGraph.SourceBinding previewBinding) {
-        if (disposed || currentInstance != this || storage != activeSafStorage) return null;
+            EditorRecoveryStore.Target previewTarget, String previewLua, NodeGraph.SourceBinding previewBinding,
+            long generation) {
+        if (disposed || currentInstance != this || storage != activeSafStorage
+                || generation != runtimePreparationGeneration) return null;
         File storageRoot = storage.getRoot();
         File storageKey = storageRoot == null ? null : storageRoot.getParentFile();
         String runtimeKey = storageKey == null ? "project" : storageKey.getName();
@@ -3645,7 +3684,8 @@ public final class Workspace {
             Log.w(TAG, "Falha ao preparar o projeto para execucao", e);
             if (announceFailure) {
                 activity.runOnUiThread(() -> {
-                    if (!disposed && currentInstance == this && storage == activeSafStorage) {
+                    if (!disposed && hostResumed && currentInstance == this && storage == activeSafStorage
+                            && generation == runtimePreparationGeneration) {
                         if (e instanceof DirectSafStorage.InterruptedSaveException) {
                             DirectSafStorage.InterruptedSaveException interrupted =
                                     (DirectSafStorage.InterruptedSaveException) e;
