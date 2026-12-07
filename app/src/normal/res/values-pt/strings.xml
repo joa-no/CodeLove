@@ -167,7 +167,7 @@
     <string name="cl_locale_sign_4">Salvar backup .p12</string>
     <string name="cl_locale_sign_5">Restaurar backup .p12</string>
     <string name="cl_locale_sign_6">Gerar uma nova identidade de assinatura</string>
-    <string name="cl_locale_sign_7">Guardar uma cópia de segurança da chave</string>
+    <string name="cl_locale_sign_7">Guardar o backup da chave fora da pasta do jogo</string>
     <string name="cl_locale_sign_8">Recuperar uma chave de um backup existente</string>
     <string name="cl_locale_sign_9">Criar chave de assinatura</string>
     <string name="cl_locale_sign_10">Salve uma cópia da chave fora do CodeLove. Você precisará deste arquivo e da senha para recuperar a identidade do jogo.</string>
@@ -216,8 +216,8 @@
     <string name="cl_locale_sign_53">A chave é associada ao identificador %1$s. Guarde o backup .p12 e sua senha: sem eles não será possível atualizar um jogo já publicado após perder os dados do CodeLove.</string>
     <string name="cl_locale_sign_54">Esta chave será a identidade digital de %1$s e será necessária para publicar atualizações do jogo.</string>
     <string name="cl_locale_sign_55">Depois que um jogo for distribuído, a chave utilizada para assiná-lo deverá ser preservada. Perder essa chave pode impedir a atualização do mesmo aplicativo.</string>
-    <string name="cl_locale_sign_56">ⓘ  Após criar a chave, salve uma cópia de segurança .p12 fora do CodeLove e guarde a senha separadamente. Desinstalar o aplicativo apaga a chave local.</string>
-    <string name="cl_locale_sign_57">A chave foi criada. Faça agora o backup .p12 e guarde sua senha em local seguro. Sem ambos, futuras atualizações podem ficar impossíveis.</string>
+    <string name="cl_locale_sign_56">ⓘ  Salve o backup .p12 fora da pasta do jogo e do armazenamento privado do CodeLove. Guarde a senha separadamente. Arquivos da pasta do jogo podem ser exportados; desinstalar apaga a chave local.</string>
+    <string name="cl_locale_sign_57">Chave criada. Salve o backup .p12 fora da pasta do jogo e guarde a senha separadamente. Sem ambos, futuras atualizações podem ficar impossíveis.</string>
     <string name="cl_locale_sign_58">Senha incorreta ou chave inválida. Nenhum arquivo de backup foi criado.</string>
     <string name="cl_locale_sign_59">Informações do certificado (opcional)</string>
     <string name="cl_locale_sign_60">Não foi possível criar a chave.</string>

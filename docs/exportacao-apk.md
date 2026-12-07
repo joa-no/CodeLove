@@ -38,7 +38,7 @@ Internet and Vibration are enabled by default; Bluetooth and Microphone are opt-
 
 - Keys are associated with the Android application ID, not the project folder.
 - New keys require a password of at least 12 characters. CodeLove does not store the password.
-- Local keys are kept in the app's private no-backup directory. Keep a separate `.p12` backup and its password before uninstalling CodeLove or clearing its data.
+- Local keys are kept in the app's private no-backup directory. Keep a separate `.p12` backup outside the game project and CodeLove private storage, with the password stored separately. Files inside a game project may be packaged into exports. Back up before uninstalling CodeLove or clearing its data.
 - Existing keys are not automatically overwritten. Restore a key when the application ID has no local signing identity.
 - For game updates, retain the application ID and signing identity and increase the version code.
 

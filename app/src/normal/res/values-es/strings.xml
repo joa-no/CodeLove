@@ -167,7 +167,7 @@
     <string name="cl_locale_sign_4">Guardar copia .p12</string>
     <string name="cl_locale_sign_5">Restaurar copia .p12</string>
     <string name="cl_locale_sign_6">Generar una nueva identidad de firma</string>
-    <string name="cl_locale_sign_7">Guardar una copia de seguridad de la clave</string>
+    <string name="cl_locale_sign_7">Guardar la copia de la clave fuera de la carpeta del juego</string>
     <string name="cl_locale_sign_8">Recuperar una clave de una copia existente</string>
     <string name="cl_locale_sign_9">Crear clave de firma</string>
     <string name="cl_locale_sign_10">Guarda una copia de la clave fuera de CodeLove. Necesitarás el archivo y la contraseña para recuperar la identidad del juego.</string>
@@ -216,8 +216,8 @@
     <string name="cl_locale_sign_53">La clave está asociada a %1$s. Guarda la copia .p12 y la contraseña: sin ellas no podrás actualizar un juego publicado tras perder los datos de CodeLove.</string>
     <string name="cl_locale_sign_54">Esta clave será la identidad digital de %1$s y será necesaria para publicar actualizaciones.</string>
     <string name="cl_locale_sign_55">Tras distribuir un juego, conserva su clave de firma. Perderla puede impedir actualizar la misma aplicación.</string>
-    <string name="cl_locale_sign_56">ⓘ  Tras crear la clave, guarda una copia .p12 fuera de CodeLove y la contraseña por separado. Desinstalar la aplicación elimina la clave local.</string>
-    <string name="cl_locale_sign_57">La clave se ha creado. Guarda ahora la copia .p12 y la contraseña en un lugar seguro. Sin ambas, las actualizaciones podrían ser imposibles.</string>
+    <string name="cl_locale_sign_56">ⓘ  Guarda la copia .p12 fuera de la carpeta del juego y del almacenamiento privado de CodeLove. Guarda la contraseña por separado. Los archivos del juego pueden exportarse; desinstalar elimina la clave local.</string>
+    <string name="cl_locale_sign_57">Clave creada. Guarda la copia .p12 fuera de la carpeta del juego y la contraseña por separado. Sin ambas, las actualizaciones podrían ser imposibles.</string>
     <string name="cl_locale_sign_58">Contraseña incorrecta o clave no válida. No se creó ninguna copia.</string>
     <string name="cl_locale_sign_59">Información del certificado (opcional)</string>
     <string name="cl_locale_sign_60">No se pudo crear la clave.</string>
