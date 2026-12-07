@@ -3034,6 +3034,7 @@ public final class Workspace {
         final boolean editedInsideTarget = editedFile != null && isInside(editedFile, target);
         if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
 
+        cancelPendingPlayback();
         playing = false;
 
         final String oldPath = target.getAbsolutePath();
@@ -3082,7 +3083,7 @@ public final class Workspace {
             }
             saveState();
             toast(activity.getString(R.string.cl_locale_export_14));
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Log.w(TAG, "File operation failed", e);
             CodeLoveNotice.error(activity, R.string.cl_cannot_move);
             renderTree();
@@ -3119,15 +3120,16 @@ public final class Workspace {
             },
             text -> {
                 String name = FileOps.withDefaultExtension(text);
+                cancelPendingPlayback();
                 File file;
                 if (activeSafStorage != null && activeSafStorage.contains(folder)) {
                     try {
                         file = (nodeMode && name.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")
                                 ? activeSafStorage.createNodeFile(folder, name)
                                 : activeSafStorage.createFile(folder, name)).file;
-                    } catch (IOException e) {
+                    } catch (IOException | RuntimeException e) {
                         Log.w(TAG, "File operation failed", e);
-            CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
                         return;
                     }
                 } else {
@@ -3158,13 +3160,14 @@ public final class Workspace {
                 return translatedNameError(FileOps.checkName(parent, text));
             },
             text -> {
+                cancelPendingPlayback();
                 File folder;
                 if (activeSafStorage != null && activeSafStorage.contains(parent)) {
                     try {
                         folder = activeSafStorage.createDirectory(parent, text).file;
-                    } catch (IOException e) {
+                    } catch (IOException | RuntimeException e) {
                         Log.w(TAG, "File operation failed", e);
-            CodeLoveNotice.error(activity, R.string.cl_cannot_create_folder);
+                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_folder);
                         return;
                     }
                 } else {
@@ -3230,6 +3233,7 @@ public final class Workspace {
         File editedFile = editor.isOpen() ? editor.getFile() : null;
         if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
 
+        cancelPendingPlayback();
         try {
             File dest = activeSafStorage.rename(target, newName).getAbsoluteFile();
             String oldPath = target.getAbsolutePath();
@@ -3252,7 +3256,7 @@ public final class Workspace {
             renderTree();
             if (editedFile != null && sameFile(editedFile, target)) openInEditor(dest);
             saveState();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Log.w(TAG, "File operation failed", e);
             CodeLoveNotice.error(activity, R.string.cl_cannot_rename);
         }
@@ -3263,6 +3267,7 @@ public final class Workspace {
         File editedFile = editor.isOpen() ? editor.getFile() : null;
         if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
 
+        cancelPendingPlayback();
         if (!target.renameTo(dest)) {
             CodeLoveNotice.error(activity, R.string.cl_cannot_rename);
             renderTree();
@@ -3312,6 +3317,7 @@ public final class Workspace {
         boolean isActiveProject = activeProject != null && sameFile(target, activeProject);
         if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
 
+        cancelPendingPlayback();
         boolean ok;
         if (activeSafStorage != null && activeSafStorage.contains(target)) {
             ok = activeSafStorage.delete(target,
