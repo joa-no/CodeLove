@@ -15,6 +15,8 @@ final class NodeGraphStore {
     private static final String PORT_HEADER = "CLNODE3\n";
     private static final String FLOW_HEADER = "CLNODE4\n";
     private static final String ANNOTATION_HEADER = "CLNODE5\n";
+    // Version 6 uses the annotation-capable layout with lazy operator evaluation.
+    private static final String LAZY_HEADER = "CLNODE6\n";
     private static final int MAX_BYTES = 512 * 1024;
 
     private NodeGraphStore() {}
@@ -36,7 +38,8 @@ final class NodeGraphStore {
             else if (version < 2 && (node.kind.isValue() || node.dataSource() != null)) version = 2;
         }
         if (!graph.annotations().isEmpty()) version = 5;
-        StringBuilder out = new StringBuilder(version == 5 ? ANNOTATION_HEADER : version == 4 ? FLOW_HEADER
+        if (graph.usesLazyExpressions()) version = 6;
+        StringBuilder out = new StringBuilder(version == 6 ? LAZY_HEADER : version == 5 ? ANNOTATION_HEADER : version == 4 ? FLOW_HEADER
                 : version == 3 ? PORT_HEADER : version == 2 ? DATA_HEADER : HEADER);
         out.append(nodes.size()).append('\n');
         for (NodeGraph.Node node : nodes) {
@@ -57,7 +60,7 @@ final class NodeGraphStore {
                 }
             } else writeValue(out, node.text());
         }
-        if (version == 5) {
+        if (version >= 5) {
             out.append(graph.annotations().size()).append('\n');
             for (NodeGraph.Annotation annotation : graph.annotations()) {
                 out.append(annotation.group ? "GROUP" : "NOTE").append(' ')
@@ -126,7 +129,7 @@ final class NodeGraphStore {
         if (text == null || text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)
             throw new IOException("Unknown or oversized diagram");
         int version = text.startsWith(HEADER) ? 1 : text.startsWith(DATA_HEADER) ? 2
-                : text.startsWith(PORT_HEADER) ? 3 : text.startsWith(FLOW_HEADER) ? 4 : text.startsWith(ANNOTATION_HEADER) ? 5 : 0;
+                : text.startsWith(PORT_HEADER) ? 3 : text.startsWith(FLOW_HEADER) ? 4 : text.startsWith(ANNOTATION_HEADER) ? 5 : text.startsWith(LAZY_HEADER) ? 6 : 0;
         if (version == 0) throw new IOException("Unknown diagram version");
         NodeGraph graph = new NodeGraph();
         Reader reader = new Reader(text, HEADER.length());
@@ -179,9 +182,9 @@ final class NodeGraphStore {
                     }
                 }
             }
-            if (version == 5) {
+            if (version >= 5) {
                 int annotations = Integer.parseInt(reader.line());
-                if (annotations < 1 || annotations > NodeGraph.MAX_ANNOTATIONS)
+                if (annotations < (version == 5 ? 1 : 0) || annotations > NodeGraph.MAX_ANNOTATIONS)
                     throw new IOException("Invalid annotation count");
                 for (int i = 0; i < annotations; i++) {
                     String[] parts = reader.line().split(" ", -1);
@@ -204,6 +207,8 @@ final class NodeGraphStore {
                     if (sources[i][port] >= 0 && !graph.connectData(nodes.get(sources[i][port]), nodes.get(i), port))
                         throw new IOException("Invalid data connection");
             }
+            if (version < 6) graph.retainLegacyEvaluation();
+            else if (!graph.usesLazyExpressions()) throw new IOException("Invalid lazy-evaluation diagram");
             graph.markSaved();
             return graph;
         } catch (IllegalArgumentException | IndexOutOfBoundsException error) {

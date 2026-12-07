@@ -15,7 +15,65 @@ public final class NodeGraphStoreCheck {
             throw new AssertionError("Invalid diagram accepted");
         } catch (IOException expected) {}
     }
+    private static void checkLazyCompatibility() throws Exception {
+        NodeGraph graph = new NodeGraph();
+        NodeGraph.Node root = graph.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node print = graph.add(NodeGraph.Kind.PRINT, 1, 0);
+        NodeGraph.Node and = graph.add(NodeGraph.Kind.AND, 2, 0);
+        NodeGraph.Node comparison = graph.add(NodeGraph.Kind.GREATER, 3, 0);
+        NodeGraph.Node external = graph.add(NodeGraph.Kind.EXTERNAL_GET_NUMBER, 4, 0);
+        require(graph.setText(external, "missing.value"), "External reference");
+        require(graph.connect(root, print) && graph.connectData(and, print)
+                && graph.connectData(comparison, and, 1) && graph.connectData(external, comparison, 0),
+                "Conditional right-side fixture");
+        String fixed = graph.preview().code;
+        require(fixed.contains("_cl_calc[4] = function()") && fixed.contains("(false) and (_cl_calc[4]())")
+                && fixed.contains("print(_cl_calc[3]())"), "Right calculation is invoked through Lua AND");
+        String modern = NodeGraphStore.encode(graph);
+        require(modern.startsWith("CLNODE6\n") && modern.equals(NodeGraphStore.encode(NodeGraphStore.decode(modern)))
+                && !NodeGraphStore.obsoleteForSource(modern, fixed), "Version 6 round trip");
+        NodeGraph annotatedModern = NodeGraphStore.decode(modern);
+        require(annotatedModern.addAnnotation(true, 10, 10, 300, 200, "Group") != null, "Modern annotation");
+        String modernGroup = NodeGraphStore.encode(annotatedModern);
+        require(modernGroup.startsWith("CLNODE6\n")
+                && NodeGraphStore.encode(NodeGraphStore.decode(modernGroup)).equals(modernGroup)
+                && NodeGraphStore.decode(modernGroup).preview().code.equals(fixed), "Modern layout round trip");
+        reject("CLNODE6\n0\n0\n");
+        graph.retainLegacyEvaluation();
+        graph.markSaved();
+        String legacy = graph.preview().code;
+        require(legacy.equals("function love.load()\n    local _cl_values = {}\n"
+                + "    _cl_values[4] = (_G[\"missing\"][\"value\"]) > (0)\n"
+                + "    _cl_values[3] = (false) and (_cl_values[4])\n    print(_cl_values[3])\nend\n"),
+                "Historical Lua fixture: " + legacy);
+        String old = NodeGraphStore.encode(graph);
+        NodeGraph reopened = NodeGraphStore.decode(old);
+        require(old.startsWith("CLNODE3\n") && reopened.preview().code.equals(legacy)
+                && !NodeGraphStore.obsoleteForSource(old, legacy), "Old Lua retains ownership");
+        require(reopened.move(reopened.nodes().get(2), 40, 50) && reopened.preview().code.equals(legacy)
+                && NodeGraphStore.encode(reopened).startsWith("CLNODE3\n"), "Layout-only changes never migrate Lua");
+        require(reopened.setInputText(reopened.nodes().get(2), 0, "true")
+                && NodeGraphStore.encode(reopened).startsWith("CLNODE6\n"), "Programming edit upgrades generation");
+        NodeGraph orGraph = new NodeGraph();
+        NodeGraph.Node orRoot = orGraph.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node output = orGraph.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node or = orGraph.add(NodeGraph.Kind.OR, 0, 0);
+        NodeGraph.Node not = orGraph.add(NodeGraph.Kind.NOT, 0, 0);
+        require(orGraph.setInputText(or, 0, "true") && orGraph.connect(orRoot, output)
+                && orGraph.connectData(or, output) && orGraph.connectData(not, or, 1), "OR fixture");
+        require(orGraph.preview().code.contains("(true) or (_cl_calc[4]())"), "OR also short-circuits");
+        NodeGraph.Node write = orGraph.add(NodeGraph.Kind.SET_BOOLEAN, 0, 0);
+        NodeGraph.Node again = orGraph.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(orGraph.connect(output, write) && orGraph.connect(write, again)
+                && orGraph.connectData(or, again), "Cache invalidation fixture");
+        String regenerated = orGraph.preview().code;
+        require(regenerated.contains("_cl_calc.values, _cl_calc.ready = {}, {}")
+                && regenerated.indexOf("_cl_calc[3] = function()") == regenerated.lastIndexOf("_cl_calc[3] = function()"),
+                "Invalidate cached values without redeclaring evaluators");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkLazyCompatibility();
         NodeGraph graph = new NodeGraph();
         NodeGraph.Node load = graph.add(NodeGraph.Kind.LOAD, 12.5f, -8);
         NodeGraph.Node print = graph.add(NodeGraph.Kind.PRINT, 40, 50);

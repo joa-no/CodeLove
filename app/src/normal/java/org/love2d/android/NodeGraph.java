@@ -537,8 +537,26 @@ final class NodeGraph {
     }
 
     private boolean dirty;
+    // CLNODE1–5 retain their original generated Lua until a programming edit.
+    private boolean legacyEvaluation;
     boolean isDirty() { return dirty; }
     void markSaved() { dirty = false; }
+    void retainLegacyEvaluation() { legacyEvaluation = true; }
+
+    private void codeChanged() {
+        legacyEvaluation = false;
+        dirty = true;
+    }
+
+    boolean usesLazyExpressions() {
+        if (legacyEvaluation) return false;
+        for (Node node : nodes) {
+            if (node.kind != Kind.AND && node.kind != Kind.OR) continue;
+            Node right = node.dataSource(1);
+            if (right != null && right.kind.operator != null) return true;
+        }
+        return false;
+    }
     /** The persisted association is independent of in-memory diagram edits. */
     static final class SourceBinding {
         final String source, metadata;
@@ -575,7 +593,7 @@ final class NodeGraph {
         if (kind.isEvent()) for (Node n : nodes) if (n.kind == kind) return null;
         Node node = new Node(kind, x, y);
         nodes.add(node);
-        dirty = true;
+        codeChanged();
         return node;
     }
 
@@ -599,7 +617,7 @@ final class NodeGraph {
         if (from.executionTarget(port) != null || hasExecutionInput(to)
                 || reachesExecution(to, from)) return false;
         from.setExecutionTarget(port, to);
-        dirty = true;
+        codeChanged();
         return true;
     }
 
@@ -631,7 +649,7 @@ final class NodeGraph {
         if (to.sources[port] == from) return true;
         if (to.sources[port] != null || dependsOn(from, to, new java.util.HashSet<>())) return false;
         to.sources[port] = from;
-        dirty = true;
+        codeChanged();
         return true;
     }
 
@@ -710,7 +728,7 @@ final class NodeGraph {
     void disconnectDataInput(Node node, int port) {
         if (nodes.contains(node) && port >= 0 && port < node.sources.length && node.sources[port] != null) {
             node.sources[port] = null;
-            dirty = true;
+            codeChanged();
         }
     }
 
@@ -769,7 +787,7 @@ final class NodeGraph {
         if (valid == null) return false;
         if (!node.text.equals(valid)) {
             node.text = valid;
-            dirty = true;
+            codeChanged();
         }
         return true;
     }
@@ -781,7 +799,7 @@ final class NodeGraph {
         if (valid == null) return false;
         if (!node.fallbacks[port].equals(valid)) {
             node.fallbacks[port] = valid;
-            dirty = true;
+            codeChanged();
         }
         return true;
     }
@@ -976,6 +994,7 @@ final class NodeGraph {
     // A single local table avoids exponential expression expansion and Lua's local limit.
     private final class DataExpressions {
         final StringBuilder code;
+        final boolean lazy = usesLazyExpressions();
         final boolean[] emitted = new boolean[nodes.size()];
         boolean tableCreated;
         final String indent;
@@ -987,7 +1006,12 @@ final class NodeGraph {
             return literalLua(node.kind.inputAt(port).type, node.inputText(port));
         }
 
-        void invalidate() { java.util.Arrays.fill(emitted, false); }
+        void invalidate() {
+            if (lazy) {
+                // Evaluator declarations survive a cache reset.
+                if (tableCreated) code.append(indent).append("_cl_calc.values, _cl_calc.ready = {}, {}\n");
+            } else java.util.Arrays.fill(emitted, false);
+        }
 
         String output(Node node) {
             if (node.kind.isVariable()) {
@@ -998,6 +1022,7 @@ final class NodeGraph {
             if (node.kind.category == Category.GRAPHICS) return node.kind.title + "()";
             if (node.kind.operator == null) return literalLua(node.kind.parameterType, node.text);
             int index = nodes.indexOf(node);
+            if (lazy) return lazyOutput(node, index);
             String name = "_cl_values[" + (index + 1) + "]";
             if (!emitted[index]) {
                 String left = input(node, 0);
@@ -1014,6 +1039,33 @@ final class NodeGraph {
                 emitted[index] = true;
             }
             return name;
+        }
+
+        /** Declare each operator once; Lua invokes its dependencies only when needed. */
+        private String lazyOutput(Node node, int index) {
+            String key = "[" + (index + 1) + "]";
+            String function = "_cl_calc" + key;
+            if (!emitted[index]) {
+                if (!tableCreated) {
+                    code.append(indent).append("local _cl_calc = { values = {}, ready = {} }\n");
+                    tableCreated = true;
+                }
+                // Recursive calls emit declarations, not evaluations.
+                String left = input(node, 0);
+                String right = node.kind.inputCount() == 2 ? input(node, 1) : null;
+                code.append(indent).append(function).append(" = function()\n")
+                        .append(indent).append("    if not _cl_calc.ready").append(key).append(" then\n")
+                        .append(indent).append("        _cl_calc.values").append(key).append(" = ");
+                if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
+                else code.append("(").append(left).append(") ").append(node.kind.operator)
+                        .append(" (").append(right).append(")");
+                code.append('\n').append(indent).append("        _cl_calc.ready").append(key).append(" = true\n")
+                        .append(indent).append("    end\n")
+                        .append(indent).append("    return _cl_calc.values").append(key).append('\n')
+                        .append(indent).append("end\n");
+                emitted[index] = true;
+            }
+            return function + "()";
         }
     }
 
@@ -1048,7 +1100,7 @@ final class NodeGraph {
         if (nodes.contains(from) && port >= 0 && port < from.kind.executionOutputCount()
                 && from.executionTarget(port) != null) {
             from.setExecutionTarget(port, null);
-            dirty = true;
+            codeChanged();
         }
     }
 
@@ -1062,6 +1114,6 @@ final class NodeGraph {
         for (int port = 0; port < node.kind.executionOutputCount(); port++)
             node.setExecutionTarget(port, null);
         java.util.Arrays.fill(node.sources, null);
-        dirty = true;
+        codeChanged();
     }
 }
