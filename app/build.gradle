@@ -227,8 +227,8 @@ dependencies {
     normalImplementation 'com.android.tools.build:apksig:8.13.2'
     // Per-game offline PKCS#12 identities and self-signed X.509 certificates.
     // Included only in the CodeLove editor flavor, never the exported runtime.
-    normalImplementation 'org.bouncycastle:bcprov-jdk18on:1.86'
-    normalImplementation 'org.bouncycastle:bcpkix-jdk18on:1.86'
+    normalImplementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+    normalImplementation 'org.bouncycastle:bcpkix-jdk18on:1.87'
     implementation 'com.google.oboe:oboe:1.9.3'
 }
 

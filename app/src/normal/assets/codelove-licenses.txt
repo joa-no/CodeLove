@@ -2320,7 +2320,7 @@ the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <http://www.gnu.org/philosophy/why-not-lgpl.html>.
 
-Bouncy Castle 1.86 (bcprov and bcpkix)
+Bouncy Castle 1.87 (bcprov and bcpkix)
 MIT License
 
 Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)

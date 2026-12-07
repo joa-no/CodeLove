@@ -271,8 +271,8 @@ jobs:
         WORK="$RUNNER_TEMP/aab-template-validation"
         BASE=app/src/normal/java/org/love2d/android
         for artifact in bcprov-jdk18on bcutil-jdk18on bcpkix-jdk18on; do
-          test -s "$WORK/bc/$artifact-1.86.jar"
-          unzip -tq "$WORK/bc/$artifact-1.86.jar" >/dev/null
+          test -s "$WORK/bc/$artifact-1.87.jar"
+          unzip -tq "$WORK/bc/$artifact-1.87.jar" >/dev/null
         done
         javac --release 17 -cp "$WORK/bc/*" -d "$WORK/classes" \
           "$BASE/OfflineAabSigner.java" "$BASE/GameSigningKeyStore.java" \

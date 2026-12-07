@@ -14,7 +14,7 @@ The following resolved dependency inventory was reviewed during the release audi
 | --- | --- | --- |
 | Sora Editor | 0.24.7 | absent |
 | apksig | 8.13.2 | absent |
-| Bouncy Castle bcprov/bcpkix/bcutil | 1.86 | absent |
+| Bouncy Castle bcprov/bcpkix/bcutil | 1.86 (published 1.3.0); 1.87 (1.4.0 candidate, verification pending) | absent |
 | JSpecify | 1.0.0 | absent |
 | Kotlin stdlib/common | 2.4.10 | 2.2.10 |
 | Kotlin coroutines | 1.6.4 | 1.6.4 |
@@ -27,6 +27,8 @@ The following resolved dependency inventory was reviewed during the release audi
 | Oboe | 1.9.3 | 1.9.3 |
 
 Other AndroidX groups in both graphs: annotation-experimental 1.4.1, arch.core 2.2.0, interpolator 1.0.0, lifecycle 2.6.2, profileinstaller 1.3.0, startup 1.1.1, tracing 1.2.0 and versionedparcelable 1.1.1.
+
+The 1.4.0 candidate pins Bouncy Castle 1.87 for the editor and stages the same version for host signing checks. The upstream 11 November 2026 release includes security fixes, including CVE-2026-103605 concerning raw JCA password-based encryption. CodeLove uses the platform-selected PKCS12 KeyStore and explicitly supplied Bouncy Castle providers for certificate/CMS generation; this update does not change provider selection, key format or stored keys. The exact release dependency graph, original JAR notices and compatibility with existing keys must be verified before publication. See https://www.bouncycastle.org/resources/new-release-bouncy-castle-java-1-87/.
 
 ## Native dependencies and notices
 

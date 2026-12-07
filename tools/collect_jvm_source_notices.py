@@ -21,7 +21,7 @@ coordinates = (
     ("org.jetbrains", "annotations", "13.0"),
 )
 signing_coordinates = tuple(
-    ("org.bouncycastle", artifact, "1.86")
+    ("org.bouncycastle", artifact, "1.87")
     for artifact in ("bcprov-jdk18on", "bcutil-jdk18on", "bcpkix-jdk18on")
 )
 bases = (
