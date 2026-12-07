@@ -528,7 +528,12 @@ public final class Workspace {
         LinearLayout footer = new LinearLayout(activity);
         normalFooter = footer;
         footer.setOrientation(LinearLayout.HORIZONTAL);
-        footer.addView(footerIconButton(WorkspaceIconView.PLUS, v -> showAddMenu(v)), footerButtonParams(true));
+        View addFileButton = footerIconButton(WorkspaceIconView.PLUS, v -> showAddMenu(v));
+        bindLanguage(() -> setButtonHint(addFileButton, activity.getString(R.string.cl_create)));
+        footer.addView(addFileButton, footerButtonParams(true));
+        View selectFiles = footerIconButton(WorkspaceIconView.CHECK, v -> beginFileSelection());
+        bindLanguage(() -> setButtonHint(selectFiles, activity.getString(R.string.cl_select_items)));
+        footer.addView(selectFiles, footerButtonParams(false));
         movePanelButton = footerGlyphButton("\u21C4", v -> {
             onLeft = !onLeft;
             applyLayout();
@@ -1931,9 +1936,17 @@ public final class Workspace {
     }
 
     private void setNodeMode(boolean enabled, boolean warningAccepted) {
-        if (disposed || nodeMode == enabled || editor == null
+        setNodeMode(enabled, warningAccepted, null);
+    }
+
+    private void setNodeMode(boolean enabled, boolean warningAccepted, Runnable afterSwitch) {
+        if (disposed || editor == null
                 || activity.isFinishing() || activity.isDestroyed()) return;
-        if ((enabled || nodeMode) && (playing || preparingPlayback || importingLove)) return;
+        if (batchInProgress || playing || preparingPlayback || importingLove) return;
+        if (nodeMode == enabled) {
+            if (afterSwitch != null) afterSwitch.run();
+            return;
+        }
         if (enabled && editor.hasUnsavedTabs()) {
             CodeLoveNotice.show(activity, R.string.cl_save_before_switch);
             return;
@@ -1943,7 +1956,7 @@ public final class Workspace {
                 if (disposed || nodeMode || playing || preparingPlayback || importingLove
                         || activity.isFinishing() || activity.isDestroyed()) return;
                 if (remember) prefs.edit().putBoolean("node_warning_ownership_dismissed", true).apply();
-                setNodeMode(true, true);
+                setNodeMode(true, true, afterSwitch);
             });
             return;
         }
@@ -1953,7 +1966,7 @@ public final class Workspace {
                     activity.getString(R.string.cl_node_discard_exit), () -> {
                         if (!nodeMode || playing || preparingPlayback || importingLove) return;
                         editor.discardNodeChanges();
-                        setNodeMode(false);
+                        setNodeMode(false, true, afterSwitch);
                     }, () -> {});
             return;
         }
@@ -1974,6 +1987,7 @@ public final class Workspace {
         updateNodeModeButton();
         updateProjectActionsForMode();
         applyLayout();
+        if (afterSwitch != null) afterSwitch.run();
     }
 
     private void updateProjectActionsForMode() {
@@ -2585,13 +2599,14 @@ public final class Workspace {
     }
 
     private void showAddMenu(View anchor) {
-        if (importingLove) return;
+        if (importingLove || batchInProgress) return;
         if (activeProject == null || activeSafStorage == null) {
             List<String> labels = Arrays.asList(
                 activity.getString(R.string.cl_select_main_folder),
                 activity.getString(R.string.cl_love_import));
             List<Runnable> actions = Arrays.asList(this::addExistingProject, this::chooseLoveImport);
-            ui.showMenu(anchor, labels, actions);
+            ui.showMenu(anchor, labels, actions, Arrays.asList(
+                    WorkspaceIconView.FOLDER, WorkspaceIconView.ANDROID));
             return;
         }
 
@@ -2600,22 +2615,28 @@ public final class Workspace {
 
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
+        List<Integer> icons = new ArrayList<>();
         labels.add(activity.getString(R.string.cl_add_file_in, folder.getName()));
+        icons.add(WorkspaceIconView.CODE);
         actions.add(() -> newFile(folder));
         labels.add(activity.getString(R.string.cl_add_folder_in, folder.getName()));
+        icons.add(WorkspaceIconView.FOLDER);
         actions.add(() -> newFolder(folder));
         labels.add(activity.getString(R.string.cl_change_main_folder));
+        icons.add(WorkspaceIconView.RELOAD);
         actions.add(this::addExistingProject);
         labels.add(activity.getString(R.string.cl_love_import));
+        icons.add(WorkspaceIconView.ANDROID);
         actions.add(this::chooseLoveImport);
         final DirectSafStorage storage = activeSafStorage;
         if (editor.hasPendingNodeRecovery(storage)) {
             labels.add(activity.getString(R.string.cl_recovery_title));
+            icons.add(WorkspaceIconView.UNDO);
             actions.add(() -> {
                 if (!disposed && activeSafStorage == storage) editor.showRecoveryNotice(storage);
             });
         }
-        ui.showMenu(anchor, labels, actions);
+        ui.showMenu(anchor, labels, actions, icons);
     }
 
     /** Opens export from the Android button beside Settings. */
@@ -2996,6 +3017,13 @@ public final class Workspace {
             }
         }
         ui.showMenu(anchor, labels, actions);
+    }
+
+    private void beginFileSelection() {
+        if (batchInProgress || activeSafStorage == null) return;
+        fileSelectionMode = true;
+        updateSelectionFooter();
+        refreshTreeAppearance();
     }
 
     private boolean selectableRow(Row row) {
@@ -3379,45 +3407,63 @@ public final class Workspace {
     }
 
     private void newFile(final File folder) {
+        final DirectSafStorage storage = activeSafStorage;
+        if (storage == null || !storage.contains(folder)) {
+            newFileName(folder, false, storage);
+            return;
+        }
+        ui.chooseFileEditor(
+                () -> newFileName(folder, false, storage),
+                () -> newFileName(folder, true, storage));
+    }
+
+    private void newFileName(final File folder, boolean visual, DirectSafStorage storage) {
         ui.askText(activity.getString(R.string.cl_add_file_in, folder.getName()),
-            "", activity.getString(R.string.cl_create), nodeMode,
+            "", activity.getString(R.string.cl_create), true,
             text -> {
                 String name = FileOps.withDefaultExtension(text);
-                if (activeSafStorage != null && activeSafStorage.contains(folder)) {
-                    return isSafeName(name) ? null : activity.getString(R.string.cl_invalid_file_name);
-                }
+                if (!isSafeName(text) || !isSafeName(name))
+                    return activity.getString(R.string.cl_invalid_file_name);
+                if (visual && !name.toLowerCase(Locale.ROOT).endsWith(".lua"))
+                    return activity.getString(R.string.cl_create_node_lua_only);
+                if (storage != null && storage.contains(folder)) return null;
                 return FileOps.checkName(folder, name);
             },
             text -> {
                 String name = FileOps.withDefaultExtension(text);
-                cancelPendingPlayback();
-                File file;
-                if (activeSafStorage != null && activeSafStorage.contains(folder)) {
-                    try {
-                        file = (nodeMode && name.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")
-                                ? activeSafStorage.createNodeFile(folder, name)
-                                : activeSafStorage.createFile(folder, name)).file;
-                    } catch (IOException | RuntimeException e) {
-                        Log.w(TAG, "File operation failed", e);
-                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-                        return;
-                    }
-                } else {
-                    if (nodeMode && name.toLowerCase(java.util.Locale.ROOT).endsWith(".lua")) {
-                        CodeLoveNotice.show(activity, R.string.cl_node_saf_required);
-                        return;
-                    }
-                    file = FileOps.createFile(folder, name);
-                }
-                if (file == null) {
-                    CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-                    return;
-                }
-                enterProjectOf(file);
-                expanded.add(folder.getAbsolutePath());
-                renderTree();
-                openInEditor(file);
+                Runnable create = () -> createEditorFile(folder, name, visual, storage);
+                // Reuse the normal mode-switch confirmations before creating anything.
+                setNodeMode(visual, false, create);
             });
+    }
+
+    private void createEditorFile(File folder, String name, boolean visual, DirectSafStorage storage) {
+        if (disposed || activeSafStorage != storage || nodeMode != visual) return;
+        cancelPendingPlayback();
+        File file;
+        if (storage != null && storage.contains(folder)) {
+            try {
+                file = (visual ? storage.createNodeFile(folder, name) : storage.createFile(folder, name)).file;
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "File operation failed", e);
+                CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+                return;
+            }
+        } else {
+            if (visual) {
+                CodeLoveNotice.show(activity, R.string.cl_node_saf_required);
+                return;
+            }
+            file = FileOps.createFile(folder, name);
+        }
+        if (file == null) {
+            CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+            return;
+        }
+        enterProjectOf(file);
+        expanded.add(folder.getAbsolutePath());
+        renderTree();
+        openInEditor(file);
     }
 
     private void newFolder(final File parent) {

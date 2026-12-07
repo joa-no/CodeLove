@@ -555,4 +555,10 @@
     <string name="cl_batch_result_count">%1$d of %2$d items processed.</string>
     <string name="cl_batch_not_started">No items were changed because the selection or destination could not be verified.</string>
     <string name="cl_batch_failed">Items that could not be processed:</string>
+    <string name="cl_create_file_editor">Choose editor</string>
+    <string name="cl_create_code_file">Code editor</string>
+    <string name="cl_create_code_detail">Create a Lua or other text file.</string>
+    <string name="cl_create_node_file">Node Editor</string>
+    <string name="cl_create_node_detail">Create a visual Lua diagram (experimental).</string>
+    <string name="cl_create_node_lua_only">Node Editor files must use the .lua extension.</string>
 </resources>

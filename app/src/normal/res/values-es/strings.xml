@@ -555,4 +555,10 @@
     <string name="cl_batch_result_count">%1$d de %2$d elementos procesados.</string>
     <string name="cl_batch_not_started">No se cambió ningún elemento porque no se pudo verificar la selección o el destino.</string>
     <string name="cl_batch_failed">Elementos que no se pudieron procesar:</string>
+    <string name="cl_create_file_editor">Elige el editor</string>
+    <string name="cl_create_code_file">Editor de código</string>
+    <string name="cl_create_code_detail">Crea un archivo Lua u otro archivo de texto.</string>
+    <string name="cl_create_node_file">Node Editor</string>
+    <string name="cl_create_node_detail">Crea un diagrama visual en Lua (experimental).</string>
+    <string name="cl_create_node_lua_only">Los archivos del Node Editor deben usar la extensión .lua.</string>
 </resources>

@@ -53,7 +53,7 @@ final class NodeEditorView extends FrameLayout {
     private boolean loadFailed;
     private Dialog catalogDialog;
     private final LinearLayout toolbar;
-    private final android.widget.HorizontalScrollView toolbarScroll;
+    private final ScrollView toolbarScroll;
     private final GridCanvas grid;
     private final LinkedHashMap<String, NodeGraph> graphs = new LinkedHashMap<>();
     private File file;
@@ -70,14 +70,17 @@ final class NodeEditorView extends FrameLayout {
         this.saveAction = saveAction;
         setFocusableInTouchMode(true);
         grid = new GridCanvas();
-        addView(grid, new LayoutParams(-1, -1));
+        LayoutParams canvasParams = new LayoutParams(-1, -1);
+        canvasParams.leftMargin = dp(52);
+        addView(grid, canvasParams);
         hint = new TextView(activity);
         hint.setGravity(Gravity.CENTER);
-        hint.setPadding(dp(12), dp(52), dp(12), dp(52));
+        hint.setPadding(dp(64), dp(12), dp(12), dp(52));
         addView(hint, new LayoutParams(-1, -1));
 
         toolbar = new LinearLayout(activity);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setOrientation(LinearLayout.VERTICAL);
+        toolbar.setGravity(Gravity.CENTER_HORIZONTAL);
         addIcon = new WorkspaceIconView(activity, WorkspaceIconView.PLUS, Workspace.COLOR_FOLDER);
         deleteIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_DELETE, Workspace.COLOR_TEXT);
         unlinkIcon = new WorkspaceIconView(activity, WorkspaceIconView.NODE_UNLINK, Workspace.COLOR_TEXT);
@@ -97,15 +100,16 @@ final class NodeEditorView extends FrameLayout {
         saveIcon = new WorkspaceIconView(activity, WorkspaceIconView.SAVE, Workspace.COLOR_TEXT);
         save = iconControl(saveIcon);
         for (FrameLayout control : new FrameLayout[]{add, delete, unlink, parameters, duplicate, help, organize, preview, save}) {
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(40));
-            p.rightMargin = dp(4);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(42), dp(40));
+            p.bottomMargin = dp(4);
             toolbar.addView(control, p);
         }
-        LayoutParams tools = new LayoutParams(-2, dp(40), Gravity.TOP | Gravity.START);
-        tools.setMargins(dp(5), dp(5), dp(5), 0);
-        toolbarScroll = new android.widget.HorizontalScrollView(activity);
-        toolbarScroll.setHorizontalScrollBarEnabled(false);
-        toolbarScroll.addView(toolbar, new FrameLayout.LayoutParams(-2, -1));
+        LayoutParams tools = new LayoutParams(dp(48), -1, Gravity.TOP | Gravity.LEFT);
+        tools.setMargins(dp(3), dp(5), 0, dp(5));
+        toolbarScroll = new ScrollView(activity);
+        toolbarScroll.setVerticalScrollBarEnabled(false);
+        toolbarScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        toolbarScroll.addView(toolbar, new FrameLayout.LayoutParams(-1, -2));
         addView(toolbarScroll, tools);
         add.setOnClickListener(v -> showCatalog());
         delete.setOnClickListener(v -> {
@@ -134,7 +138,7 @@ final class NodeEditorView extends FrameLayout {
         saveStatus.setTextSize(11);
         saveStatus.setPadding(dp(8), dp(5), dp(8), dp(5));
         LayoutParams status = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-        status.setMargins(dp(5), 0, 0, dp(5));
+        status.setMargins(dp(57), 0, 0, dp(5));
         addView(saveStatus, status);
 
         zoomReset = control();
