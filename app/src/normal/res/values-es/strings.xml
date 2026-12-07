@@ -526,12 +526,12 @@
     <string name="cl_node_help_execution_out">Triángulo a la derecha: salida de ejecución.</string>
     <string name="cl_node_help_data_ports">Los puertos redondos transportan datos, no acciones.</string>
     <string name="cl_node_organize">Organización</string>
-    <string name="cl_node_add_comment">Añadir comentario</string>
     <string name="cl_node_add_group">Añadir grupo</string>
-    <string name="cl_node_auto_arrange">Organizar automáticamente</string>
-    <string name="cl_node_auto_arrange_detail">¿Organizar los nodos sin grupo por dependencias? Los grupos y comentarios existentes permanecen en su sitio. Las conexiones no cambian.</string>
+    <string name="cl_node_auto_arrange">Organizar nodos</string>
+    <string name="cl_node_arrange_action">Organizar</string>
+    <string name="cl_node_edit_group">Editar grupo</string>
+    <string name="cl_node_auto_arrange_detail">¿Organizar los nodos sin grupo por dependencias? Los grupos existentes y las conexiones no cambian.</string>
     <string name="cl_node_group_name">Nombre del grupo</string>
-    <string name="cl_node_comment_text">Comentario</string>
     <string name="cl_node_group_hint">Arrastra el encabezado del grupo para mover los nodos que contiene. Mueve los nodos dentro o fuera para cambiar su grupo.</string>
     <string name="cl_node_annotation_invalid">Introduce texto y tamaños de 100 a 10000. Hasta 100 anotaciones por diagrama.</string>
     <string name="cl_node_context_output">Salida</string>

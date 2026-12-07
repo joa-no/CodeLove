@@ -526,12 +526,12 @@
     <string name="cl_node_help_execution_out">Triangle on the right: execution output.</string>
     <string name="cl_node_help_data_ports">Round ports carry data, not actions.</string>
     <string name="cl_node_organize">Organization</string>
-    <string name="cl_node_add_comment">Add comment</string>
     <string name="cl_node_add_group">Add group</string>
-    <string name="cl_node_auto_arrange">Arrange automatically</string>
-    <string name="cl_node_auto_arrange_detail">Arrange ungrouped nodes by dependencies? Existing groups and comments stay in place. Connections do not change.</string>
+    <string name="cl_node_auto_arrange">Arrange nodes</string>
+    <string name="cl_node_arrange_action">Arrange</string>
+    <string name="cl_node_edit_group">Edit group</string>
+    <string name="cl_node_auto_arrange_detail">Arrange ungrouped nodes by dependencies? Existing groups stay in place. Connections do not change.</string>
     <string name="cl_node_group_name">Group name</string>
-    <string name="cl_node_comment_text">Comment</string>
     <string name="cl_node_group_hint">Drag the group header to move nodes inside it. Move nodes in or out to change membership.</string>
     <string name="cl_node_annotation_invalid">Enter text and sizes from 100 to 10000. Up to 100 annotations per diagram.</string>
     <string name="cl_node_context_output">Output</string>

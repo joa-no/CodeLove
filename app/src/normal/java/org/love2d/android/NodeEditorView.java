@@ -445,7 +445,7 @@ final class NodeEditorView extends FrameLayout {
         unlink.setEnabled(active && selected != null && graph.hasConnections(selected));
         delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
         unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
-        parameters.setEnabled(active && (selectedAnnotation != null || (selected != null
+        parameters.setEnabled(active && ((selectedAnnotation != null && selectedAnnotation.group) || (selected != null
                 && (selected.kind.parameterType != null || selected.kind.inputCount() > 0))));
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
         duplicate.setEnabled(active && selected != null && !selected.kind.isEvent()
@@ -919,7 +919,7 @@ final class NodeEditorView extends FrameLayout {
     private void showParameters() {
         if (!canOpenNodeDialog()) return;
         if (selectedAnnotation != null) {
-            showAnnotationEditor(selectedAnnotation.group, selectedAnnotation);
+            if (selectedAnnotation.group) showGroupEditor(selectedAnnotation);
             return;
         }
         if (selected == null) return;
@@ -1984,12 +1984,22 @@ final class NodeEditorView extends FrameLayout {
                 activity.getString(R.string.cl_node_organize), android.R.string.cancel, -1, 0, false);
         heading.close.setOnClickListener(view -> dialog.dismiss());
         panel.addView(heading);
-        int[] labels = {R.string.cl_node_add_comment, R.string.cl_node_add_group, R.string.cl_node_auto_arrange};
+        int[] labels = {R.string.cl_node_add_group, R.string.cl_node_auto_arrange};
+        int[] icons = {WorkspaceIconView.PLUS, WorkspaceIconView.NODE};
         for (int i = 0; i < labels.length; i++) {
             final int action = i;
-            TextView item = control();
-            item.setText(labels[i]);
+            LinearLayout item = new LinearLayout(activity);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(12), 0, dp(12), 0);
             item.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            item.setFocusable(true);
+            WorkspaceIconView icon = new WorkspaceIconView(activity, icons[i], Workspace.COLOR_FOLDER);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+            iconParams.rightMargin = dp(10);
+            item.addView(icon, iconParams);
+            TextView label = catalogText(activity.getString(labels[i]), 13, Workspace.COLOR_TEXT);
+            item.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            item.setContentDescription(activity.getString(labels[i]));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(44));
             p.topMargin = dp(4);
             panel.addView(item, p);
@@ -1997,10 +2007,10 @@ final class NodeEditorView extends FrameLayout {
                 dialog.dismiss();
                 post(() -> {
                     if (graph != current || !canOpenNodeDialog()) return;
-                    if (action < 2) showAnnotationEditor(action == 1, null);
+                    if (action == 0) showGroupEditor(null);
                     else CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_auto_arrange),
                             activity.getString(R.string.cl_node_auto_arrange_detail),
-                            activity.getString(R.string.cl_node_auto_arrange), () -> {
+                            activity.getString(R.string.cl_node_arrange_action), () -> {
                                 if (graph != current) return;
                                 current.arrange(GridCanvas.W, grid::height);
                                 pending = null;
@@ -2014,35 +2024,35 @@ final class NodeEditorView extends FrameLayout {
         openNodeDialog(dialog, panel, 360, WindowManager.LayoutParams.WRAP_CONTENT, null);
     }
 
-    private void showAnnotationEditor(boolean group, NodeGraph.Annotation original) {
-        if (!canOpenNodeDialog()) return;
+    private void showGroupEditor(NodeGraph.Annotation original) {
+        if (!canOpenNodeDialog() || (original != null && !original.group)) return;
         NodeGraph current = graph;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
-        int title = group ? R.string.cl_node_add_group : R.string.cl_node_add_comment;
+        int title = original == null ? R.string.cl_node_add_group : R.string.cl_node_edit_group;
         CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, activity.getString(title),
                 android.R.string.cancel, WorkspaceIconView.CHECK, R.string.cl_node_apply_parameter, false);
         heading.close.setOnClickListener(view -> dialog.dismiss());
-        panel.addView(heading);
-        ScrollView scroll = new ScrollView(activity);
-        LinearLayout body = new LinearLayout(activity);
-        body.setOrientation(LinearLayout.VERTICAL);
+        View[] cells = new View[4];
+        EditText[] fields = new EditText[3];
         EditText text = new EditText(activity);
         text.setTextSize(14);
         text.setTextColor(Workspace.COLOR_TEXT);
         text.setHintTextColor(Workspace.COLOR_MUTED);
-        text.setHint(group ? R.string.cl_node_group_name : R.string.cl_node_comment_text);
-        text.setSingleLine(group);
-        text.setImeOptions((group ? EditorInfo.IME_ACTION_DONE : EditorInfo.IME_ACTION_NONE)
+        text.setHint(R.string.cl_node_group_name);
+        text.setSingleLine(true);
+        text.setImeOptions(EditorInfo.IME_ACTION_DONE
                 | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         text.setGravity(Gravity.TOP | Gravity.START);
         text.setPadding(dp(8), dp(8), dp(8), dp(8));
         text.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        applyParameterSelectionAppearance(text);
         text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(NodeGraph.MAX_TEXT_LENGTH)});
         if (original != null) text.setText(original.text);
-        body.addView(text, new LinearLayout.LayoutParams(-1, dp(group ? 48 : 94)));
+        cells[0] = fields[0] = text;
+        panel.addView(text, new LinearLayout.LayoutParams(-1, dp(48)));
         LinearLayout dimensions = new LinearLayout(activity);
-        dimensions.setPadding(0, dp(6), 0, dp(4));
+        dimensions.setPadding(0, dp(4), 0, dp(4));
         EditText[] sizes = new EditText[2];
         for (int i = 0; i < 2; i++) {
             LinearLayout cell = new LinearLayout(activity);
@@ -2052,6 +2062,8 @@ final class NodeEditorView extends FrameLayout {
             cell.addView(catalogText(activity.getString(label), 12, Workspace.COLOR_MUTED));
             EditText field = new EditText(activity);
             sizes[i] = field;
+            fields[i + 1] = field;
+            cells[i + 1] = cell;
             field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
             field.setSingleLine(true);
             field.setImeOptions(EditorInfo.IME_ACTION_DONE
@@ -2060,19 +2072,19 @@ final class NodeEditorView extends FrameLayout {
             field.setTextColor(Workspace.COLOR_TEXT);
             field.setGravity(Gravity.CENTER);
             field.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            applyParameterSelectionAppearance(field);
             float initial = original != null ? (i == 0 ? original.width : original.height)
-                    : i == 0 ? (group ? 420 : 260) : (group ? 320 : 140);
+                    : i == 0 ? 420 : 320;
             field.setText(Integer.toString(Math.round(initial)));
             field.setContentDescription(activity.getString(label));
             cell.addView(field, new LinearLayout.LayoutParams(-1, dp(44)));
             dimensions.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
         }
-        body.addView(dimensions);
-        if (group) body.addView(catalogText(activity.getString(R.string.cl_node_group_hint), 12, Workspace.COLOR_MUTED));
+        panel.addView(dimensions);
+        cells[3] = catalogText(activity.getString(R.string.cl_node_group_hint), 12, Workspace.COLOR_MUTED);
+        panel.addView(cells[3]);
         TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
-        body.addView(error);
-        scroll.addView(body);
-        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        panel.addView(error);
         heading.primary.setOnClickListener(view -> {
             if (graph != current || (original != null && !current.annotations().contains(original))) {
                 dialog.dismiss(); return;
@@ -2087,11 +2099,11 @@ final class NodeEditorView extends FrameLayout {
             }
             String value = text.getText().toString();
             if (original == null) {
-                float x = group && selected != null ? selected.x - 20
+                float x = selected != null ? selected.x - 20
                         : grid.worldX(grid.getWidth() / 2f) - width / 2f;
-                float y = group && selected != null ? selected.y - 48
+                float y = selected != null ? selected.y - 48
                         : grid.worldY(grid.getHeight() / 2f) - height / 2f;
-                selectedAnnotation = current.addAnnotation(group, x, y, width, height, value);
+                selectedAnnotation = current.addAnnotation(true, x, y, width, height, value);
                 if (selectedAnnotation == null) {
                     error.setText(R.string.cl_node_annotation_invalid);
                     return;
@@ -2104,7 +2116,7 @@ final class NodeEditorView extends FrameLayout {
             dialog.dismiss();
             refreshContent();
         });
-        openNodeDialog(dialog, panel, 420, 330, null);
+        openAdaptiveParameters(dialog, panel, heading, cells, fields, null);
     }
 
     private void duplicateSelected() {
