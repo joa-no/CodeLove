@@ -74,6 +74,7 @@ final class GameExportArchive {
         if (context == null || storage == null || target == null) {
             throw new IllegalArgumentException("Missing archive input.");
         }
+        storage.requireNoPendingNodeSaves();
         GameExportArchive writer = new GameExportArchive(context, storage, includeAndroidArtifacts);
         // Validate the root before writing any bytes. Do not trust the synthetic
         // File as a real filesystem directory; read exclusively through SAF.
@@ -105,6 +106,7 @@ final class GameExportArchive {
         };
         try (ZipOutputStream zip = new ZipOutputStream(nonClosing)) {
             writer.copyEntries(zip, root, "", 0);
+            storage.requireNoPendingNodeSaves();
             zip.finish();
             zip.flush();
         }
@@ -132,7 +134,7 @@ final class GameExportArchive {
             }
             if (ExportArtifactPolicy.skip(entry.name, false, includeAndroidArtifacts)) continue;
             // Never package a document with an unresolved interrupted save.
-            storage.inspectInterruptedSave(entry.file);
+            storage.inspectInterruptedWrite(entry.file);
             reserve(path);
             if (++fileCount > MAX_ENTRIES) {
                 throw new IOException("O projeto excede o limite de 10.000 arquivos.");
