@@ -545,4 +545,6 @@
     <string name="cl_node_annotation_invalid">Enter text and sizes from 100 to 10000. Up to 100 annotations per diagram.</string>
     <string name="cl_node_context_output">Output</string>
     <string name="cl_node_context_any">Any supported type</string>
+    <string name="cl_move_destination_hint">Choose a destination folder.</string>
+    <string name="cl_move_action">Move</string>
 </resources>

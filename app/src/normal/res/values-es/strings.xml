@@ -545,4 +545,6 @@
     <string name="cl_node_annotation_invalid">Introduce texto y tamaños de 100 a 10000. Hasta 100 anotaciones por diagrama.</string>
     <string name="cl_node_context_output">Salida</string>
     <string name="cl_node_context_any">Cualquier tipo compatible</string>
+    <string name="cl_move_destination_hint">Selecciona la carpeta de destino.</string>
+    <string name="cl_move_action">Mover</string>
 </resources>

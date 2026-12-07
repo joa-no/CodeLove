@@ -545,4 +545,6 @@
     <string name="cl_node_annotation_invalid">Informe um texto e dimensões de 100 a 10000. Limite de 100 anotações por diagrama.</string>
     <string name="cl_node_context_output">Saída</string>
     <string name="cl_node_context_any">Qualquer tipo compatível</string>
+    <string name="cl_move_destination_hint">Selecione a pasta de destino.</string>
+    <string name="cl_move_action">Mover</string>
 </resources>

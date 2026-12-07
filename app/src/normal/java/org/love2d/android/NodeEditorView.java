@@ -574,11 +574,9 @@ final class NodeEditorView extends FrameLayout {
         panel.setClipToOutline(true);
         panel.setFocusableInTouchMode(true);
 
-        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
-                activity.getString(R.string.cl_node_catalog), android.R.string.cancel, -1, 0, false);
-        heading.close.setOnClickListener(v -> dialog.dismiss());
-        panel.addView(heading);
-
+        // Keep search and Close on one row so results remain reachable above the IME.
+        LinearLayout searchRow = new LinearLayout(activity);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
         EditText search = new EditText(activity);
         search.setSingleLine(true);
         search.setTextSize(13);
@@ -591,9 +589,21 @@ final class NodeEditorView extends FrameLayout {
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
-        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(38));
-        searchParams.setMargins(0, dp(6), 0, dp(6));
-        panel.addView(search, searchParams);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        searchRow.addView(search, searchParams);
+        CodeLoveDialogHeader.Action close = CodeLoveDialogHeader.closeAction(activity, android.R.string.cancel);
+        close.setOnClickListener(v -> dialog.dismiss());
+        searchRow.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        panel.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
+        search.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+            android.view.inputmethod.InputMethodManager ime =
+                    (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                            android.content.Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.hideSoftInputFromWindow(search.getWindowToken(), 0);
+            panel.requestFocus();
+            return true;
+        });
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(false);

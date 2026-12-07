@@ -163,60 +163,95 @@ final class OverlayUi {
         scrim.addView(card, lp);
     }
 
-    /** Menu com rolagem para listas longas, usado pelo seletor de destino. */
-    void showScrollableMenu(View anchor, String title, List<String> labels,
-                            List<Runnable> actions) {
-        FrameLayout scrim = openScrim(0x00000000);
+    /** Folder picker shared by individual and multiple moves. */
+    void showMoveMenu(String title, List<String> labels, List<Runnable> actions) {
+        if (labels.isEmpty() || labels.size() != actions.size()) return;
+        FrameLayout scrim = openScrim(0x99000000);
+        fitTextToViewport = true;
+        applyTextViewportInsets();
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(box(Workspace.COLOR_PANEL, 14, true));
-        card.setPadding(0, dp(8), 0, dp(8));
+        card.setBackground(box(Workspace.COLOR_PANEL, 16, true));
+        card.setPadding(dp(12), dp(8), dp(12), dp(12));
         card.setClickable(true);
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, title,
+                R.string.cl_cancel, -1, 0, false);
+        heading.close.setOnClickListener(v -> dismiss());
+        card.addView(heading);
 
-        TextView titleView = new TextView(activity);
-        titleView.setText(title);
-        titleView.setTextColor(Workspace.COLOR_TEXT);
-        titleView.setTextSize(15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
-        titleView.setPadding(dp(16), dp(8), dp(16), dp(8));
-        card.addView(titleView);
-
-        View divider = new View(activity);
-        divider.setBackgroundColor(Workspace.COLOR_BORDER);
-        card.addView(divider, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        TextView hint = new TextView(activity);
+        hint.setText(R.string.cl_move_destination_hint);
+        hint.setTextSize(13);
+        hint.setTextColor(Workspace.COLOR_MUTED);
+        hint.setPadding(dp(4), 0, dp(4), dp(8));
+        card.addView(hint);
 
         ScrollView scroll = new ScrollView(activity);
         LinearLayout items = new LinearLayout(activity);
         items.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < labels.size(); i++) {
-            final Runnable action = actions.get(i);
-            TextView item = new TextView(activity);
-            item.setText(labels.get(i));
-            item.setTextSize(15);
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(dp(16), 0, dp(16), 0);
-            item.setSingleLine(true);
-            item.setTextColor(Workspace.COLOR_TEXT);
-            item.setOnClickListener(v -> {
-                dismiss();
-                action.run();
-            });
-            items.addView(item, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
-        }
-        scroll.addView(items, new ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(scroll, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        scroll.addView(items);
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        final int[] selected = {-1};
+        LinearLayout controls = buttons(activity.getString(R.string.cl_cancel),
+                activity.getString(R.string.cl_move_action), Workspace.COLOR_FOLDER, () -> {
+                    if (selected[0] < 0) return;
+                    Runnable action = actions.get(selected[0]);
+                    dismiss();
+                    action.run();
+                });
+        View move = controls.getChildAt(1);
+        move.setEnabled(false);
+        move.setAlpha(0.45f);
+        card.addView(controls, buttonsParams());
 
-        int margin = dp(8);
-        int width = Math.min(dp(360), root.getWidth() - margin * 2);
-        int maxHeight = Math.max(dp(180), root.getHeight() - topInset - dp(32));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(width, maxHeight);
-        lp.gravity = Gravity.CENTER;
-        scrim.addView(card, lp);
+        for (int i = 0; i < labels.size(); i++) {
+            final int index = i;
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(4), dp(10), dp(4));
+            WorkspaceIconView folder = new WorkspaceIconView(activity, WorkspaceIconView.FOLDER,
+                    Workspace.COLOR_FOLDER);
+            row.addView(folder, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            TextView label = new TextView(activity);
+            label.setText(labels.get(i));
+            label.setTextColor(Workspace.COLOR_TEXT);
+            label.setTextSize(14);
+            label.setMaxLines(2);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            textParams.leftMargin = dp(10);
+            row.addView(label, textParams);
+            WorkspaceIconView check = new WorkspaceIconView(activity, WorkspaceIconView.CHECK,
+                    Workspace.COLOR_FOLDER);
+            check.setVisibility(View.INVISIBLE);
+            row.addView(check, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            row.setFocusable(true);
+            row.setOnClickListener(v -> {
+                selected[0] = index;
+                for (int j = 0; j < items.getChildCount(); j++) {
+                    LinearLayout option = (LinearLayout) items.getChildAt(j);
+                    boolean active = j == index;
+                    option.setSelected(active);
+                    option.setBackground(box(active
+                            ? Workspace.actionBackground(Workspace.COLOR_FOLDER) : Workspace.COLOR_FIELD,
+                            10, false));
+                    option.getChildAt(2).setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+                }
+                move.setEnabled(true);
+                move.setAlpha(1f);
+            });
+            row.setBackground(box(Workspace.COLOR_FIELD, 10, false));
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(48));
+            rowParams.bottomMargin = dp(4);
+            items.addView(row, rowParams);
+        }
+
+        int width = Math.max(1, Math.min(dp(360), root.getWidth()
+                - viewportLeft - viewportRight - dp(32)));
+        int availableHeight = Math.max(1, root.getHeight() - viewportTop - viewportBottom - dp(24));
+        int height = Math.min(availableHeight, dp(140 + 52 * Math.min(labels.size(), 6)));
+        scrim.addView(card, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
     }
 
     // ------------------------------------------------------------------
@@ -539,7 +574,7 @@ final class OverlayUi {
         text.setTextSize(15);
         card.addView(text);
 
-        card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_DANGER, new Runnable() {
+        card.addView(buttons(activity.getString(R.string.cl_cancel), confirmLabel, Workspace.COLOR_FOLDER, new Runnable() {
             @Override
             public void run() {
                 dismiss();

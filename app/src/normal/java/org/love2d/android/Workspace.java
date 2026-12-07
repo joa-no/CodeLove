@@ -2949,10 +2949,7 @@ public final class Workspace {
             if (sameFile(destination, activeProject)) {
                 label = activity.getString(R.string.cl_project_root);
             } else {
-                int depth = relativeDepth(destination, activeProject);
-                StringBuilder prefix = new StringBuilder();
-                for (int i = 0; i < depth; i++) prefix.append("  ");
-                label = prefix.toString() + destination.getName();
+                label = relativePath(activeProject, destination);
             }
             labels.add(label);
             actions.add(() -> moveItem(target, destination));
@@ -2963,7 +2960,7 @@ public final class Workspace {
             return;
         }
 
-        ui.showScrollableMenu(null, activity.getString(R.string.cl_move_to), labels, actions);
+        ui.showMoveMenu(activity.getString(R.string.cl_move_to), labels, actions);
     }
 
     private boolean isMoveMetadataPath(File file) {
@@ -3004,21 +3001,6 @@ public final class Workspace {
         } catch (IOException e) {
             Log.w(TAG, "Falha ao listar destinos de movimento", e);
         }
-    }
-
-    private int relativeDepth(File file, File rootDir) {
-        if (file == null || rootDir == null) return 0;
-        String rootPath = rootDir.getAbsolutePath();
-        String filePath = file.getAbsolutePath();
-        if (!isInside(file, rootDir)) return 0;
-        if (sameFile(file, rootDir)) return 0;
-        String relative = filePath.substring(rootPath.length() + 1);
-        if (relative.isEmpty()) return 0;
-        int depth = 1;
-        for (int i = 0; i < relative.length(); i++) {
-            if (relative.charAt(i) == File.separatorChar) depth++;
-        }
-        return depth;
     }
 
     private void moveItem(final File target, final File destination) {
