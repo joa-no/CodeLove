@@ -70,9 +70,16 @@ public final class EditorRecoveryStoreCheck {
                     && !pair.matchesIntendedPair(before, newGraph)
                     && !pair.matchesIntendedPair(after, oldGraph), "Retry requires the exact intended pair");
             require(restarted.pendingTargets("tree-A").size() == 1, "Pair not listed");
+            restarted.write(EditorRecoveryStore.DRAFT, new EditorRecoveryStore.Record(companion, oldGraph, newGraph));
+            require(restarted.pendingTargets("tree-A").size() == 2
+                    && restarted.pendingNodeTargets("tree-A").size() == 1, "Only paired journals in targeted scan");
+            require(restarted.isPendingNodeCompanion(companion)
+                    && !restarted.isPendingNodeCompanion(target), "Protect companion drafts");
+            restarted.clearDraft(companion);
             require(restarted.load(EditorRecoveryStore.NODE_SAVE, other) == null, "Pair crossed document identity");
             restarted.delete(EditorRecoveryStore.NODE_SAVE, target);
-            require(restarted.pendingPaths("tree-A").isEmpty(), "Pair cleanup failed");
+            require(!restarted.isPendingNodeCompanion(companion)
+                    && restarted.pendingPaths("tree-A").isEmpty(), "Pair cleanup failed");
         } finally {
             File[] entries = directory.listFiles();
             if (entries != null) for (File f : entries) f.delete();

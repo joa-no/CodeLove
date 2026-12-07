@@ -206,7 +206,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     /** A recorded source or companion path remains protected even if its ID changed. */
     private boolean hasPendingNodeSaveInside(File file) throws IOException {
         if (!contains(file)) return false;
-        for (EditorRecoveryStore.Target target : recovery.pendingTargets(recoveryProject())) {
+        for (EditorRecoveryStore.Target target : recovery.pendingNodeTargets(recoveryProject())) {
             EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
             if (pair == null) continue;
             if (containsPath(file, new File(syntheticRoot, pair.target.path))

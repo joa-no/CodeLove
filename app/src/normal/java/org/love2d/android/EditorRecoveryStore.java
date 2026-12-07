@@ -173,6 +173,25 @@ final class EditorRecoveryStore {
     }
 
     List<Target> pendingTargets(String project) throws IOException {
+        return pendingTargets(project, 0);
+    }
+
+    List<Target> pendingNodeTargets(String project) throws IOException {
+        return pendingTargets(project, NODE_SAVE);
+    }
+
+    boolean isPendingNodeCompanion(Target target) throws IOException {
+        synchronized (EditorRecoveryStore.class) {
+            for (Target source : pendingNodeTargets(target.project)) {
+                Record pair = load(NODE_SAVE, source);
+                if (pair != null && (target.sameDocument(pair.companion)
+                        || target.path.equals(pair.companion.path))) return true;
+            }
+            return false;
+        }
+    }
+
+    private List<Target> pendingTargets(String project, int onlyKind) throws IOException {
         synchronized (EditorRecoveryStore.class) {
             LinkedHashMap<String, Target> result = new LinkedHashMap<>();
             File[] files = directory.listFiles();
@@ -188,7 +207,7 @@ final class EditorRecoveryStore {
                 }
                 int kind = name.startsWith("draft-") ? DRAFT : name.startsWith("save-") ? SAVE
                         : name.startsWith("node-save-") ? NODE_SAVE : 0;
-                if (kind == 0 || !name.endsWith(".bin")) continue;
+                if (kind == 0 || !name.endsWith(".bin") || (onlyKind != 0 && kind != onlyKind)) continue;
                 try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(source)))) {
                     Target target = header(in, kind);
                     if (project.equals(target.project) && file(kind, target).equals(source)) {

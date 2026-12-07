@@ -769,7 +769,7 @@ final class CodeEditor {
                 return;
             }
         } catch (DirectSafStorage.InterruptedSaveException error) {
-            offerInterruptedSave(expectedFile, saf, error, () -> {});
+            offerNodeInterruptedWrite(saf, error);
             return;
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot prepare Node save", error);
@@ -802,12 +802,7 @@ final class CodeEditor {
                     finishNodeEditorSave(graph, tab, preview.code, metadata);
                 }
             } catch (DirectSafStorage.InterruptedSaveException error) {
-                try {
-                    File interrupted = saf.resolveRecoveryTarget(error.record.target);
-                    offerInterruptedSave(interrupted, saf, error, () -> {});
-                } catch (IOException unavailable) {
-                    CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
-                }
+                offerNodeInterruptedWrite(saf, error);
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Cannot synchronize project Node diagram", error);
                 CodeLoveNotice.error(activity, R.string.cl_node_save_failed);
@@ -826,6 +821,16 @@ final class CodeEditor {
 
     NodeGraph.Preview nodePlaybackPreview(EditorRecoveryStore.Target target) {
         return nodeMode ? nodeEditor.playbackPreview(target) : null;
+    }
+
+    /** Resolve the actual interrupted document, which may be the diagram rather than Lua. */
+    private void offerNodeInterruptedWrite(DirectSafStorage saf, DirectSafStorage.InterruptedSaveException error) {
+        try {
+            File interrupted = saf.resolveRecoveryTarget(error.record.target);
+            offerInterruptedSave(interrupted, saf, error, () -> {});
+        } catch (IOException | RuntimeException unavailable) {
+            CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
+        }
     }
 
     /** Publish editor state and workspace notification only after both files are verified. */
@@ -937,7 +942,7 @@ final class CodeEditor {
         return false;
     }
 
-    private CodeLoveModal.RecoveryItem recoveryItem(DirectSafStorage saf, EditorRecoveryStore.Target target) {
+    private CodeLoveModal.RecoveryItem recoveryItem(DirectSafStorage saf, EditorRecoveryStore.Target target) throws IOException {
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)) {
             return new CodeLoveModal.RecoveryItem(target.path,
                     activity.getString(R.string.cl_recovery_pending_save),
@@ -960,7 +965,8 @@ final class CodeEditor {
                         return recoveryItem(saf, target);
                     });
         }
-        if (!recovery.hasRecord(EditorRecoveryStore.DRAFT, target)) return null;
+        if (!recovery.hasRecord(EditorRecoveryStore.DRAFT, target)
+                || recovery.isPendingNodeCompanion(target)) return null;
         return new CodeLoveModal.RecoveryItem(target.path, null,
                 activity.getString(R.string.cl_recovery_restore_draft),
                 () -> recoverListedDraft(saf, target),
@@ -969,6 +975,7 @@ final class CodeEditor {
                     if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
                             || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target))
                         return recoveryItem(saf, target);
+                    if (recovery.isPendingNodeCompanion(target)) return null;
                     if (hasRecoveryTab(target)) throw new IOException("Document already open");
                     recovery.clearDraft(target);
                     return null;
@@ -1003,6 +1010,9 @@ final class CodeEditor {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target))
             return reviewPendingSave(saf, target);
+        if (recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)
+                || recovery.isPendingNodeCompanion(target))
+            return recoveryItem(saf, target);
         File resolved = saf.resolveRecoveryTarget(target);
         if (EditorTextCodec.isNonTextFilename(resolved.getName()))
             throw new IOException("Recovery document is not text-editable");
