@@ -529,6 +529,8 @@
     <string name="cl_node_add_group">Add group</string>
     <string name="cl_node_auto_arrange">Arrange nodes</string>
     <string name="cl_node_arrange_action">Arrange</string>
+    <string name="cl_node_arrange_unavailable">Cannot arrange nodes within the canvas limits.</string>
+    <string name="cl_node_placement_unavailable">No free node position within the canvas limits.</string>
     <string name="cl_node_edit_group">Edit group</string>
     <string name="cl_node_auto_arrange_detail">Arrange ungrouped nodes by dependencies? Existing groups stay in place. Connections do not change.</string>
     <string name="cl_node_group_name">Group name</string>

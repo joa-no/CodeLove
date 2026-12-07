@@ -469,7 +469,7 @@ final class NodeGraph {
     }
 
     /** Layer ungrouped nodes left-to-right by dependency. Hand-arranged groups and notes stay put. */
-    void arrange(float nodeWidth, java.util.function.ToDoubleFunction<Node> height) {
+    boolean arrange(float nodeWidth, java.util.function.ToDoubleFunction<Node> height) {
         int size = nodes.size();
         int[] ranks = new int[size];
         for (int pass = 0; pass < size; pass++) {
@@ -496,6 +496,7 @@ final class NodeGraph {
             startX = Math.max(startX, annotation.x + annotation.width + 48f);
         }
         float[] nextY = new float[Math.max(1, size)];
+        float[] proposedX = new float[size], proposedY = new float[size];
         java.util.Arrays.fill(nextY, 90f);
         for (int i = 0; i < size; i++) {
             Node node = nodes.get(i);
@@ -503,8 +504,36 @@ final class NodeGraph {
             int rank = Math.min(size - 1, ranks[i]);
             float x = startX + rank * (nodeWidth + 70f);
             float y = nextY[rank];
-            if (move(node, x, y)) nextY[rank] += (float) height.applyAsDouble(node) + 35f;
+            if (!validPosition(x) || !validPosition(y)) return false;
+            proposedX[i] = x;
+            proposedY[i] = y;
+            nextY[rank] += (float) height.applyAsDouble(node) + 35f;
         }
+        for (int i = 0; i < size; i++) {
+            Node node = nodes.get(i);
+            if (!grouped.contains(node)) move(node, proposedX[i], proposedY[i]);
+        }
+        return true;
+    }
+
+    /** Find a free vertical slot without accepting a position that still overlaps a card. */
+    float freeNodeY(float x, float y, float width, float newHeight,
+                    java.util.function.ToDoubleFunction<Node> height) {
+        if (!validPosition(x) || !validPosition(y)) return Float.NaN;
+        // Every collision advances beyond at least one existing node.
+        for (int pass = 0; pass <= nodes.size(); pass++) {
+            float next = y;
+            for (Node node : nodes) {
+                float bottom = node.y + (float) height.applyAsDouble(node);
+                if (x < node.x + width && x + width > node.x
+                        && y < bottom && y + newHeight > node.y)
+                    next = Math.max(next, bottom + 24f);
+            }
+            if (next == y) return y;
+            if (!validPosition(next)) return Float.NaN;
+            y = next;
+        }
+        return Float.NaN;
     }
 
     private boolean dirty;

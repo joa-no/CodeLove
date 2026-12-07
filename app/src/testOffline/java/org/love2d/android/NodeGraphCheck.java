@@ -351,18 +351,37 @@ public final class NodeGraphCheck {
                 "Move group members only");
         require(g.updateAnnotation(group, 420, 180, "Initialization")
                 && !g.updateAnnotation(group, -1, 180, "invalid"), "Annotation dimensions");
-        g.arrange(132, n -> 80);
+        require(g.arrange(132, n -> 80), "Arrange with group");
         require(event.x == 130 && print.x == 280 && number.x > group.x + group.width,
                 "Auto arrangement respects manual groups");
         g.removeAnnotation(group);
         g.removeAnnotation(note);
-        g.arrange(132, n -> 80);
+        require(g.arrange(132, n -> 80), "Arrange without groups");
         require(event.x == number.x && print.x > event.x && number.y != event.y,
                 "Dependency columns avoid overlap");
         require(g.preview().code.equals(lua) && g.preview().isRunnable(), "Organization never changes Lua");
     }
 
+    private static void checkPlacementAndArrangementBounds() {
+        NodeGraph g = new NodeGraph();
+        g.add(NodeGraph.Kind.PRINT, 0, 0);
+        g.add(NodeGraph.Kind.PRINT, 0, 200);
+        g.markSaved();
+        float y = g.freeNodeY(0, 0, 132, 100, n -> 180);
+        require(y == 404 && !g.isDirty(), "Placement skips every overlapping node");
+        require(g.freeNodeY(200, 0, 132, 100, n -> 180) == 0, "Free column is unchanged");
+        g.add(NodeGraph.Kind.PRINT, 0, 999990);
+        require(Float.isNaN(g.freeNodeY(0, 999990, 132, 100, n -> 180)),
+                "Placement rejects out-of-range result");
+        NodeGraph.Node first = g.nodes().get(0);
+        g.addAnnotation(true, 999990, 0, 100, 100, "Near limit");
+        g.markSaved();
+        require(!g.arrange(132, n -> 80) && first.x == 0 && first.y == 0
+                && !g.isDirty(), "Impossible arrangement leaves all positions unchanged");
+    }
+
     public static void main(String[] args) {
+        checkPlacementAndArrangementBounds();
         checkOrganization();
         checkIndependentNodesAndDuplication();
         checkStructuredFlow();

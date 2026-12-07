@@ -529,6 +529,8 @@
     <string name="cl_node_add_group">Añadir grupo</string>
     <string name="cl_node_auto_arrange">Organizar nodos</string>
     <string name="cl_node_arrange_action">Organizar</string>
+    <string name="cl_node_arrange_unavailable">No se pudieron organizar los nodos dentro de los límites del diagrama.</string>
+    <string name="cl_node_placement_unavailable">No hay una posición libre para el nodo dentro de los límites del diagrama.</string>
     <string name="cl_node_edit_group">Editar grupo</string>
     <string name="cl_node_auto_arrange_detail">¿Organizar los nodos sin grupo por dependencias? Los grupos existentes y las conexiones no cambian.</string>
     <string name="cl_node_group_name">Nombre del grupo</string>

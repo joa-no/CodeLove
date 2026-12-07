@@ -247,7 +247,7 @@ final class NodeEditorView extends FrameLayout {
                 graphs.remove(graphKey);
                 bindings.remove(graphKey);
                 graph = null;
-                    selected = pending = null;
+                selected = pending = null;
                 selectedAnnotation = null;
                 loadFailed = true;
                 metadataConflict = true;
@@ -1376,7 +1376,6 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
-    /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
     /** Local display preferences scoped to the SAF project; never written to game files. */
     private final class PreviewReferenceDraft {
         private static final int HORIZONTAL = 0, VERTICAL = 1;
@@ -1450,6 +1449,7 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
+    /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
     private final class GraphicParameterPreview extends View {
         private final NodeGraph.Kind kind;
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2011,7 +2011,10 @@ final class NodeEditorView extends FrameLayout {
                             activity.getString(R.string.cl_node_auto_arrange_detail),
                             activity.getString(R.string.cl_node_arrange_action), () -> {
                                 if (graph != current) return;
-                                current.arrange(GridCanvas.W, grid::height);
+                                if (!current.arrange(GridCanvas.W, grid::height)) {
+                                    CodeLoveNotice.show(activity, R.string.cl_node_arrange_unavailable);
+                                    return;
+                                }
                                 pending = null;
                                 if (selected != null) grid.center(selected);
                                 else if (!current.nodes().isEmpty()) grid.center(current.nodes().get(0));
@@ -2130,18 +2133,11 @@ final class NodeEditorView extends FrameLayout {
         if (graph == null || selected == null || selected.kind.isEvent()) return;
         NodeGraph.Node original = selected;
         float x = original.x + GridCanvas.W + 24f;
-        float y = original.y + 24f;
-        // Use the first nearby free slot, with a bounded search.
-        for (int pass = 0; pass <= graph.nodes().size(); pass++) {
-            boolean overlap = false;
-            for (NodeGraph.Node node : graph.nodes()) {
-                if (x < node.x + GridCanvas.W && x + GridCanvas.W > node.x
-                        && y < node.y + grid.height(node) && y + grid.height(original) > node.y) {
-                    overlap = true; break;
-                }
-            }
-            if (!overlap) break;
-            y += grid.height(original) + 24f;
+        float y = graph.freeNodeY(x, original.y + 24f, GridCanvas.W,
+                grid.height(original), grid::height);
+        if (Float.isNaN(y)) {
+            CodeLoveNotice.show(activity, R.string.cl_node_placement_unavailable);
+            return;
         }
         NodeGraph.Node copy = graph.duplicate(original, x, y);
         if (copy == null) CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);
@@ -2157,17 +2153,11 @@ final class NodeEditorView extends FrameLayout {
     private void addNode(NodeGraph.Kind kind) {
         float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
         float nodeHeight = grid.height(kind);
-        float y = grid.worldY(grid.getHeight() * 0.5f) - nodeHeight / 2f;
-        for (int pass = 0; pass < graph.nodes().size(); pass++) {
-            boolean overlap = false;
-            for (NodeGraph.Node n : graph.nodes()) {
-                if (x < n.x + GridCanvas.W && x + GridCanvas.W > n.x
-                        && y < n.y + grid.height(n.kind) && y + nodeHeight > n.y) {
-                    overlap = true; break;
-                }
-            }
-            if (!overlap) break;
-            x += 34; y += 28;
+        float y = graph.freeNodeY(x, grid.worldY(grid.getHeight() * 0.5f) - nodeHeight / 2f,
+                GridCanvas.W, nodeHeight, grid::height);
+        if (Float.isNaN(y)) {
+            CodeLoveNotice.show(activity, R.string.cl_node_placement_unavailable);
+            return;
         }
         NodeGraph.Node n = graph.add(kind, x, y);
         if (n == null) CodeLoveNotice.show(activity, R.string.cl_node_add_unavailable);

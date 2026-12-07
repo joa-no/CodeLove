@@ -575,6 +575,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
         if (!isLua(source)) return;
         File resolved = resolveOpenDocument(source);
         if (resolved != null && isFile(resolved)) return;
+        // A missing or renamed ancestor is ambiguous: preserve its companions.
+        // The explicit in-app delete path already handles confirmed folder deletion.
+        File parent = source.getParentFile();
+        if (!parent.equals(syntheticRoot) && !parent.equals(resolveOpenDocument(parent))) return;
         requireNoPendingRecovery(target);
         File metadata = nodeMetadata(source, false, false);
         if (metadata == null) return;
