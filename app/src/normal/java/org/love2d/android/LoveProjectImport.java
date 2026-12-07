@@ -175,14 +175,16 @@ final class LoveProjectImport {
                 }
                 project = destination.createDirectory(destination.getRoot(), name);
                 if (!ids.add(project.documentId)) throw new IOException("Existing directory returned");
-                ownsProject = true;
                 if (!name.equals(LoveArchivePlayback.displayName(host, project.uri))) {
                     throw new IOException("Destination provider changed project name");
                 }
                 if (!destination.list(project.file).isEmpty()) throw new IOException("Project not empty");
+                // Never roll back a directory whose ownership has not been verified.
+                ownsProject = true;
                 Map<String, File> dirs = new HashMap<>();
                 dirs.put("", project.file);
                 byte[] buffer = new byte[64 * 1024];
+                byte[] verificationBuffer = new byte[buffer.length];
                 long total = 0;
                 for (Node node : nodes.values()) {
                     File parent = dirs.get(parent(node.path));
@@ -218,15 +220,26 @@ final class LoveProjectImport {
                     if (written != node.entry.getSize() || crc.getValue() != node.entry.getCrc()) {
                         throw new IOException("Corrupt archive entry");
                     }
+                    // A successful output-stream close is not proof of persistence.
+                    try (InputStream original = zip.getInputStream(node.entry)) {
+                        ExportDocumentVerification.verify(resolver, item.uri, original,
+                                buffer, verificationBuffer);
+                    }
                 }
                 complete = true;
                 return new Result(project.documentId, name, 0);
             }
         } catch (IOException | RuntimeException ignored) {
             // Never log private filenames, paths or provider identifiers.
-            if (ownsProject && !complete && destination != null && project != null
-                    && !destination.delete(project.file)) {
-                error = R.string.cl_love_import_cleanup_failed;
+            if (ownsProject && !complete && project != null) {
+                // This is the newly imported folder, not an editor file operation.
+                // Do not touch a similarly named companion in the destination tree.
+                try {
+                    if (!DocumentsContract.deleteDocument(host.getContentResolver(), project.uri))
+                        error = R.string.cl_love_import_cleanup_failed;
+                } catch (IOException | RuntimeException cleanup) {
+                    error = R.string.cl_love_import_cleanup_failed;
+                }
             }
             return new Result(null, null, error);
         } finally {
