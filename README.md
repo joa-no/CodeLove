@@ -51,6 +51,7 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 
 - Lua and LÖVE syntax highlighting, autocomplete, parameter hints, auto-pairs, indentation and line numbers.
 - File tabs, explicit saving and direct project-folder access through Android's Storage Access Framework (SAF).
+- Experimental Node Editor (1.4.0 development branch): visual Lua/LÖVE programming in landscape mode. The regular text editor remains the primary editor.
 - Create, move, rename and delete files and folders.
 - Run and restart projects with the integrated LÖVE runtime, or open `.love` archives directly and import them as editable projects.
 - Inspect live logs, FPS, average frame time and the active renderer using a movable, resizable in-game console with adjustable background opacity.
@@ -62,6 +63,8 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 - Light/dark/system themes, six selectable interface accent colors, and English, Portuguese and Spanish localization.
 
 CodeLove works directly with your selected project folder.
+
+The experimental Node Editor uses CodeLove-specific diagram metadata in the project's `.codelove/` directory. Keep that directory with your project when making backups. Node-owned Lua is read-only in the regular editor; ordinary Lua remains editable there and is not automatically converted into a diagram. The experimental mode is not recommended as the primary editor. Exported games do not include the root diagram metadata directory. See [development and validation](docs/development.md#experimental-node-editor-140) for implementation details and limitations.
 
 ## Community
 

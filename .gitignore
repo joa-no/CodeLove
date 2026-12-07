@@ -34,10 +34,12 @@ app/src/embed/assets/*
 !app/src/embed/assets/kotlin-third-party-notices.txt
 
 # Materiais privados de assinatura e configuracoes locais.
-*.jks
-*.keystore
-*.p12
-*.pfx
+*.[jJ][kK][sS]
+*.[kK][eE][yY][sS][tT][oO][rR][eE]
+*.[pP]12
+*.[pP][fF][xX]
+*.[pP][kK][cC][sS]12
+*.[bB][kK][sS]
 *.pem
 *.key
 .env
