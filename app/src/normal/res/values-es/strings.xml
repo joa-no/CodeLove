@@ -293,6 +293,7 @@
     <string name="cl_settings_link_failed">No se pudo abrir el enlace.</string>
     <string name="cl_export_existing_packages_title">Paquetes Android encontrados</string>
     <string name="cl_export_existing_packages_detail">Tu proyecto contiene archivos APK o AAB. Incluirlos puede aumentar el tamaño del juego exportado. Ignorarlos conserva los archivos originales.</string>
+    <string name="cl_export_signing_material">Exportación bloqueada: %1$s puede contener una clave privada de firma. Mueve el archivo fuera de la carpeta del juego y vuelve a intentarlo.</string>
     <string name="cl_export_ignore_existing_packages">Ignorar y exportar</string>
     <string name="cl_export_include_existing_packages">Incluir archivos</string>
     <string name="cl_invalid_utf8">Texto UTF-8 no válido. El archivo original no se ha modificado.</string>

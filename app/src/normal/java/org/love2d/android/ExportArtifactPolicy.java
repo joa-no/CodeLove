@@ -14,6 +14,14 @@ final class ExportArtifactPolicy {
         return depth == 0 && directory && ".codelove".equals(name);
     }
 
+    /** Dedicated signing-container suffixes, not generic .key or .pem game assets. */
+    static boolean signingContainer(String name, boolean directory) {
+        if (directory || name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".p12") || lower.endsWith(".pfx") || lower.endsWith(".pkcs12")
+                || lower.endsWith(".jks") || lower.endsWith(".keystore") || lower.endsWith(".bks");
+    }
+
     static boolean skip(String name, boolean directory, boolean includeAndroidArtifacts) {
         if (directory || includeAndroidArtifacts) return false;
         String lower = name.toLowerCase(Locale.ROOT);

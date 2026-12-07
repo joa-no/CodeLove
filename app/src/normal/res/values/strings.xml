@@ -293,6 +293,7 @@
     <string name="cl_settings_link_failed">Could not open the link.</string>
     <string name="cl_export_existing_packages_title">Existing Android packages</string>
     <string name="cl_export_existing_packages_detail">Your project contains APK or AAB files. Including them can increase the size of the exported game. Ignoring them leaves the original files untouched.</string>
+    <string name="cl_export_signing_material">Export blocked: %1$s may contain a private signing key. Move it outside the game folder and try again.</string>
     <string name="cl_export_ignore_existing_packages">Ignore and export</string>
     <string name="cl_export_include_existing_packages">Include files</string>
     <string name="cl_invalid_utf8">Invalid UTF-8 text. The original file was not changed.</string>

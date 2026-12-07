@@ -159,7 +159,10 @@ final class GameExportApk {
             activity.runOnUiThread(() -> {
                 progress.close();
                 finish(activity, null);
-                if (e instanceof DirectSafStorage.InterruptedSaveException) {
+                if (e instanceof GameExportArchive.SigningMaterialException) {
+                    CodeLoveNotice.error(activity, activity.getString(R.string.cl_export_signing_material,
+                            ((GameExportArchive.SigningMaterialException) e).filename));
+                } else if (e instanceof DirectSafStorage.InterruptedSaveException) {
                     DirectSafStorage.InterruptedSaveException interrupted =
                             (DirectSafStorage.InterruptedSaveException) e;
                     CodeLoveModal.message(activity,

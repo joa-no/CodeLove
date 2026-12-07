@@ -195,6 +195,13 @@ final class GameExportDialog {
             boolean failed = false;
             try {
                 found = GameExportArchive.hasAndroidArtifacts(storage);
+            } catch (GameExportArchive.SigningMaterialException error) {
+                activity.runOnUiThread(() -> {
+                    checking[0] = false;
+                    if (!activity.isFinishing() && !activity.isDestroyed() && chooser.isShowing())
+                        CodeLoveNotice.error(activity, activity.getString(R.string.cl_export_signing_material, error.filename));
+                });
+                return;
             } catch (IOException | RuntimeException error) {
                 failed = true;
                 android.util.Log.w("CodeLove", "Cannot inspect project for existing Android packages", error);

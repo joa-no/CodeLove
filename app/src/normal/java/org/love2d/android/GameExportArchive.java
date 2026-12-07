@@ -30,6 +30,19 @@ final class GameExportArchive {
     private static final long MAX_BYTES = 512L * 1024L * 1024L;
     private static final int BUFFER_BYTES = 32 * 1024;
 
+    static final class SigningMaterialException extends IOException {
+        final String filename;
+        SigningMaterialException(String filename) {
+            super("Possible signing-key container in game project");
+            this.filename = filename;
+        }
+    }
+
+    private static void requireSafeAsset(DirectSafStorage.Entry entry) throws SigningMaterialException {
+        if (ExportArtifactPolicy.signingContainer(entry.name, entry.directory))
+            throw new SigningMaterialException(entry.name);
+    }
+
     static final class Summary {
         final int files;
         final long bytes;
@@ -107,6 +120,7 @@ final class GameExportArchive {
             if (++entryCount > MAX_ENTRIES) {
                 throw new IOException("O projeto excede o limite de 10.000 entradas.");
             }
+            requireSafeAsset(entry);
             String path = prefix + entry.name;
             if (entry.directory) {
                 String directory = path + "/";
@@ -149,15 +163,18 @@ final class GameExportArchive {
     private static boolean hasAndroidArtifacts(DirectSafStorage storage, File folder,
                                                int depth, int[] entries) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Project depth exceeds export limit");
+        boolean found = false;
         for (DirectSafStorage.Entry entry : storage.list(folder)) {
             if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
-            if (ExportArtifactPolicy.skip(entry.name, entry.directory, false)) return true;
+            requireSafeAsset(entry);
+            if (ExportArtifactPolicy.skip(entry.name, entry.directory, false)) found = true;
+            // Scan every directory even after finding an APK/AAB: keys must not be missed.
             if (entry.directory && hasAndroidArtifacts(storage, entry.file, depth + 1, entries))
-                return true;
+                found = true;
         }
-        return false;
+        return found;
     }
 
     /** Metadata-only estimate: no file content reads or temporary archive. */
@@ -173,6 +190,7 @@ final class GameExportArchive {
             if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
             if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
+            requireSafeAsset(entry);
             if (ExportArtifactPolicy.skip(entry.name, entry.directory, includeAndroidArtifacts)) continue;
             long size = entry.directory ? estimateEntries(storage, entry.file, depth + 1, entries, includeAndroidArtifacts)
                                         : entry.size;

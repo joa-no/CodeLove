@@ -30,6 +30,15 @@ public final class EditorExportSafeguardsCheck {
                 || ExportArtifactPolicy.editorMetadata(".codelove", true, 1)
                 || ExportArtifactPolicy.editorMetadata("assets", true, 0))
             throw new AssertionError("Reserved root metadata policy");
+        for (String key : new String[]{"game.P12", "backup.pfx", "key.pkcs12", "game.jks", "game.keystore", "game.bks"}) {
+            if (!ExportArtifactPolicy.signingContainer(key, false)
+                    || ExportArtifactPolicy.signingContainer(key, true))
+                throw new AssertionError("Signing container policy: " + key);
+        }
+        for (String asset : new String[]{"public.pem", "input.key", "game.p12.txt", "main.lua"}) {
+            if (ExportArtifactPolicy.signingContainer(asset, false))
+                throw new AssertionError("Unrelated asset blocked: " + asset);
+        }
         String[] nonText = {"empty.APK", "game.aab", "packed.love", "image.PNG",
                 "sound.ogg", "movie.mp4", "font.otf", "library.so", "code.luac",
                 "backup.p12", "key.jks", "archive.tar.gz", "database.sqlite", "doc.pdf"};
