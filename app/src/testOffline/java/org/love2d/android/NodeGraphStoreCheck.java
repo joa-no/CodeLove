@@ -72,6 +72,62 @@ public final class NodeGraphStoreCheck {
                 "Invalidate cached values without redeclaring evaluators");
     }
 
+    private static void checkLazyFlowScopes() throws Exception {
+        NodeGraph graph = new NodeGraph();
+        NodeGraph.Node root = graph.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node branch = graph.add(NodeGraph.Kind.IF_ELSE, 0, 0);
+        NodeGraph.Node loop = graph.add(NodeGraph.Kind.FOR, 0, 0);
+        NodeGraph.Node inside = graph.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node otherwise = graph.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node after = graph.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node and = graph.add(NodeGraph.Kind.AND, 0, 0);
+        NodeGraph.Node not = graph.add(NodeGraph.Kind.NOT, 0, 0);
+        NodeGraph.Node get = graph.add(NodeGraph.Kind.GET_BOOLEAN, 0, 0);
+        NodeGraph.Node write = graph.add(NodeGraph.Kind.SET_BOOLEAN, 0, 0);
+        NodeGraph.Node afterWrite = graph.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(graph.setText(get, "flag") && graph.setText(write, "flag")
+                && graph.setInputText(write, 0, "true") && graph.setInputText(and, 0, "true")
+                && graph.setInputText(loop, 0, "2"), "Lazy flow parameters");
+        require(graph.connect(root, branch) && graph.connect(branch, loop, 1)
+                && graph.connect(branch, otherwise, 2) && graph.connect(branch, after)
+                && graph.connect(loop, inside, 1) && graph.connect(inside, write)
+                && graph.connect(write, afterWrite), "Lazy flow execution forest");
+        require(graph.connectData(get, not, 0) && graph.connectData(not, and, 1)
+                && graph.connectData(and, branch, 0) && graph.connectData(and, inside)
+                && graph.connectData(and, otherwise) && graph.connectData(and, after)
+                && graph.connectData(and, afterWrite), "Shared conditions in three scopes");
+        String lua = graph.preview().code;
+        require(graph.preview().isRunnable() && lua.contains("    if _cl_calc[7]() then\n")
+                && lua.contains("        for _cl_i = 1, (2) do\n            local _cl_calc = { values = {}, ready = {} }\n")
+                && lua.contains("            _cl_variables[\"boolean:flag\"] = true\n"
+                        + "            _cl_calc.values, _cl_calc.ready = {}, {}\n"
+                        + "            print(_cl_calc[7]())\n")
+                && lua.contains("    else\n        local _cl_calc = { values = {}, ready = {} }\n")
+                && lua.endsWith("    end\n    _cl_calc.values, _cl_calc.ready = {}, {}\n"
+                        + "    print(_cl_calc[7]())\nend\n"), "Nested lazy scopes and invalidation: " + lua);
+        String declaration = "_cl_calc[7] = function()";
+        require(lua.split(java.util.regex.Pattern.quote(declaration), -1).length == 4,
+                "One shared evaluator declaration per scope");
+        String modern = NodeGraphStore.encode(graph);
+        require(modern.startsWith("CLNODE6\n") && NodeGraphStore.decode(modern).preview().code.equals(lua),
+                "Nested version 6 round trip");
+
+        graph.retainLegacyEvaluation();
+        graph.markSaved();
+        String historical = graph.preview().code;
+        String v4 = NodeGraphStore.encode(graph);
+        require(v4.startsWith("CLNODE4\n") && historical.contains("_cl_values[7]")
+                && NodeGraphStore.decode(v4).preview().code.equals(historical), "Legacy structured logic");
+        require(graph.addAnnotation(true, 0, 0, 200, 200, "Legacy group") != null, "Legacy annotation");
+        String v5 = NodeGraphStore.encode(graph);
+        NodeGraph reopened = NodeGraphStore.decode(v5);
+        require(v5.startsWith("CLNODE5\n") && reopened.preview().code.equals(historical)
+                && !NodeGraphStore.obsoleteForSource(v5, historical), "Legacy grouped flow ownership");
+        reopened.removeAnnotation(reopened.annotations().get(0));
+        require(NodeGraphStore.encode(reopened).equals(v4) && reopened.preview().code.equals(historical),
+                "Removing a legacy group does not migrate evaluation");
+    }
+
     private static void checkGeneratedSourceLimit() throws Exception {
         NodeGraph graph = new NodeGraph();
         NodeGraph.Node previous = graph.add(NodeGraph.Kind.LOAD, 0, 0);
@@ -102,6 +158,7 @@ public final class NodeGraphStoreCheck {
 
     public static void main(String[] args) throws Exception {
         checkLazyCompatibility();
+        checkLazyFlowScopes();
         checkGeneratedSourceLimit();
         NodeGraph graph = new NodeGraph();
         NodeGraph.Node load = graph.add(NodeGraph.Kind.LOAD, 12.5f, -8);
