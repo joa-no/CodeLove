@@ -547,4 +547,12 @@
     <string name="cl_node_context_any">Cualquier tipo compatible</string>
     <string name="cl_move_destination_hint">Selecciona la carpeta de destino.</string>
     <string name="cl_move_action">Mover</string>
+    <string name="cl_select_items">Seleccionar</string>
+    <string name="cl_select_visible">Seleccionar elementos visibles</string>
+    <string name="cl_selection_count">%1$d seleccionados</string>
+    <string name="cl_confirm_delete_selection">¿Eliminar %1$d elementos seleccionados? Esto no se puede deshacer.</string>
+    <string name="cl_batch_working">Procesando los elementos seleccionados…</string>
+    <string name="cl_batch_result_count">%1$d de %2$d elementos procesados.</string>
+    <string name="cl_batch_not_started">No se cambió ningún elemento porque no se pudo verificar la selección o el destino.</string>
+    <string name="cl_batch_failed">Elementos que no se pudieron procesar:</string>
 </resources>

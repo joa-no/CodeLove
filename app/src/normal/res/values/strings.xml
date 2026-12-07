@@ -547,4 +547,12 @@
     <string name="cl_node_context_any">Any supported type</string>
     <string name="cl_move_destination_hint">Choose a destination folder.</string>
     <string name="cl_move_action">Move</string>
+    <string name="cl_select_items">Select</string>
+    <string name="cl_select_visible">Select visible items</string>
+    <string name="cl_selection_count">%1$d selected</string>
+    <string name="cl_confirm_delete_selection">Delete %1$d selected items? This cannot be undone.</string>
+    <string name="cl_batch_working">Processing selected items…</string>
+    <string name="cl_batch_result_count">%1$d of %2$d items processed.</string>
+    <string name="cl_batch_not_started">No items were changed because the selection or destination could not be verified.</string>
+    <string name="cl_batch_failed">Items that could not be processed:</string>
 </resources>

@@ -161,6 +161,30 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     /** Resolve a recovery record by its recorded path AND SAF document identity. */
     synchronized File resolveRecoveryTarget(EditorRecoveryStore.Target target) throws IOException {
+        return resolveTarget(target, false);
+    }
+
+    /** Explorer selections retain the identity seen at selection time, including directories. */
+    synchronized String explorerDocumentId(File file) throws IOException {
+        if (!contains(file)) throw new IOException("Document outside project");
+        return requireDocumentId(file);
+    }
+
+    synchronized void verifyExplorerDocument(File file, String documentId, boolean directory) throws IOException {
+        if (documentId == null || !contains(file)) throw new IOException("Invalid explorer document");
+        if (file.equals(syntheticRoot)) {
+            if (!directory || !rootDocumentId.equals(documentId))
+                throw new IOException("Project identity changed");
+            list(syntheticRoot);
+            return;
+        }
+        EditorRecoveryStore.Target target = new EditorRecoveryStore.Target(recoveryProject(), documentId,
+                file.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1));
+        if (!file.equals(resolveTarget(target, directory)))
+            throw new IOException("Explorer document changed");
+    }
+
+    private File resolveTarget(EditorRecoveryStore.Target target, boolean directory) throws IOException {
         if (!recoveryProject().equals(target.project)) throw new IOException("Recovery project mismatch");
         File folder = syntheticRoot;
         String[] parts = target.path.split("/", -1);
@@ -173,7 +197,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
                 found = entry;
             }
             boolean last = i == parts.length - 1;
-            if (found == null || found.directory == last)
+            if (found == null || found.directory != (!last || directory))
                 throw new IOException("Recovery document is unavailable");
             if (last) {
                 if (!target.document.equals(found.documentId))

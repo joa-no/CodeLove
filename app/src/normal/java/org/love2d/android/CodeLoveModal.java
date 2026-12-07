@@ -40,7 +40,11 @@ final class CodeLoveModal {
                 new LinearLayout.LayoutParams(-1, dp(activity, 46));
         buttonParams.topMargin = dp(activity, 20);
         body.addView(okay, buttonParams);
-        Dialog dialog = show(activity, body);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        scroll.setBackground(background(activity, Workspace.COLOR_PANEL, 18, false));
+        scroll.setClipToOutline(true);
+        Dialog dialog = show(activity, scroll);
         okay.setOnClickListener(v -> dialog.dismiss());
     }
 

@@ -222,6 +222,11 @@ public final class Workspace {
     private LinearLayout projectNotice;
     private LinearLayout treeBox;
     private final ArrayList<Row> visibleTreeRows = new ArrayList<Row>();
+    private final java.util.LinkedHashMap<String, Row> selectedRows = new java.util.LinkedHashMap<>();
+    private boolean fileSelectionMode, batchInProgress;
+    private LinearLayout normalFooter, selectionFooter;
+    private TextView selectionCount;
+    private View moveSelectionButton, deleteSelectionButton;
     private EditText search;
 
     private boolean onLeft = true; // restaurado das preferencias no construtor
@@ -358,9 +363,12 @@ public final class Workspace {
             }
             // Returning from any background activity can change window configuration.
             workspace.applyLayout();
-            workspace.editor.reconcileExternalTabs();
-            workspace.renderTree();
-            workspace.saveState();
+            if (!workspace.batchInProgress) {
+                workspace.clearFileSelection();
+                workspace.editor.reconcileExternalTabs();
+                workspace.renderTree();
+                workspace.saveState();
+            }
         }
     }
 
@@ -375,6 +383,7 @@ public final class Workspace {
         if (workspace == null || workspace.activity != activity || workspace.disposed
                 || !workspace.nodeMode) return false;
         if (workspace.ui != null && workspace.ui.isShowing()) workspace.ui.dismiss();
+        else if (workspace.fileSelectionMode) workspace.clearFileSelection();
         else if (workspace.fileDrawerOpen) workspace.setDrawerOpen(false);
         else workspace.setNodeMode(false);
         return true;
@@ -406,7 +415,7 @@ public final class Workspace {
     static boolean canPromptForUpdate(Activity activity) {
         Workspace w = currentInstance;
         return w != null && w.activity == activity && !w.disposed
-            && !w.playing && !w.preparingPlayback && !w.importingLove
+            && !w.playing && !w.preparingPlayback && !w.importingLove && !w.batchInProgress
             && w.prefs.contains(PREF_WORKSPACE_ORIENTATION);
     }
 
@@ -451,6 +460,7 @@ public final class Workspace {
     private void refreshWorkspaceLanguage() {
         for (Runnable update : languageBindings) update.run();
         if (editor != null) editor.applyLanguage();
+        updateSelectionFooter();
         if (treeLanguageNote != null) {
             treeLanguageNote.setText(activity.getString(treeLanguageNoteRes));
         }
@@ -516,6 +526,7 @@ public final class Workspace {
         panel.addView(footerDivider, footerDividerLp);
 
         LinearLayout footer = new LinearLayout(activity);
+        normalFooter = footer;
         footer.setOrientation(LinearLayout.HORIZONTAL);
         footer.addView(footerIconButton(WorkspaceIconView.PLUS, v -> showAddMenu(v)), footerButtonParams(true));
         movePanelButton = footerGlyphButton("\u21C4", v -> {
@@ -528,6 +539,30 @@ public final class Workspace {
         panel.addView(footer, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
 
+        selectionFooter = new LinearLayout(activity);
+        selectionFooter.setOrientation(LinearLayout.VERTICAL);
+        selectionCount = new TextView(activity);
+        selectionCount.setTextSize(13);
+        selectionCount.setTypeface(Typeface.DEFAULT_BOLD);
+        bindAppearance(() -> selectionCount.setTextColor(COLOR_TEXT));
+        selectionCount.setPadding(dp(4), 0, dp(4), dp(6));
+        selectionFooter.addView(selectionCount);
+        LinearLayout selectionActions = new LinearLayout(activity);
+        View cancelSelection = footerIconButton(WorkspaceIconView.CLOSE, v -> clearFileSelection());
+        bindLanguage(() -> setButtonHint(cancelSelection, activity.getString(R.string.cl_cancel)));
+        selectionActions.addView(cancelSelection, footerButtonParams(true));
+        View selectVisible = footerIconButton(WorkspaceIconView.CHECK, v -> selectVisibleRows());
+        bindLanguage(() -> setButtonHint(selectVisible, activity.getString(R.string.cl_select_visible)));
+        selectionActions.addView(selectVisible, footerButtonParams(false));
+        moveSelectionButton = footerIconButton(WorkspaceIconView.FOLDER, v -> moveSelectedRows());
+        bindLanguage(() -> setButtonHint(moveSelectionButton, activity.getString(R.string.cl_move_to)));
+        selectionActions.addView(moveSelectionButton, footerButtonParams(false));
+        deleteSelectionButton = footerIconButton(WorkspaceIconView.NODE_DELETE, v -> deleteSelectedRows());
+        bindLanguage(() -> setButtonHint(deleteSelectionButton, activity.getString(R.string.cl_delete)));
+        selectionActions.addView(deleteSelectionButton, footerButtonParams(false));
+        selectionFooter.addView(selectionActions, new LinearLayout.LayoutParams(-1, dp(44)));
+        panel.addView(selectionFooter, new LinearLayout.LayoutParams(-1, -2));
+        updateSelectionFooter();
 
         // Play no topo do editor, inclusive com a area vazia e nenhum arquivo aberto.
         // A acao e a mesma do Play original, sem salvar arquivos automaticamente.
@@ -1698,6 +1733,7 @@ public final class Workspace {
 
     /** Animacao unica para o menu e o toque externo. */
     private void setDrawerOpen(boolean opened) {
+        if (!opened) clearFileSelection();
         if (opened && !fileDrawerOpen) {
             InputMethodManager imm = (InputMethodManager)
                 activity.getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -1921,6 +1957,7 @@ public final class Workspace {
                     }, () -> {});
             return;
         }
+        clearFileSelection();
         cancelDrawerAnimation();
         fileDrawerOpen = false;
         drawerProgress = 0f;
@@ -2117,21 +2154,25 @@ public final class Workspace {
         final boolean dir;
         final boolean expanded;
         final boolean hasNodeDiagram;
+        final String documentId;
 
         Row(File file, int depth, boolean dir, boolean expanded) {
-            this(file, depth, dir, expanded, false);
+            this(file, depth, dir, expanded, false, null);
         }
 
-        Row(File file, int depth, boolean dir, boolean expanded, boolean hasNodeDiagram) {
+        Row(File file, int depth, boolean dir, boolean expanded, boolean hasNodeDiagram,
+                String documentId) {
             this.file = file;
             this.depth = depth;
             this.dir = dir;
             this.expanded = expanded;
             this.hasNodeDiagram = hasNodeDiagram;
+            this.documentId = documentId;
         }
     }
 
     private void renderTree() {
+        updateSelectionFooter();
         treeBox.removeAllViews();
         visibleTreeRows.clear();
         treeLanguageNote = null;
@@ -2212,12 +2253,12 @@ public final class Workspace {
                     if (isDir) {
                         if (query.isEmpty()) {
                             boolean isOpen = expanded.contains(f.getAbsolutePath());
-                            out.add(new Row(f, depth, true, isOpen));
+                            out.add(new Row(f, depth, true, isOpen, false, entry.documentId));
                             if (isOpen) collect(f, depth + 1, query, out);
                             any = true;
                         } else {
                             int mark = out.size();
-                            out.add(new Row(f, depth, true, true));
+                            out.add(new Row(f, depth, true, true, false, entry.documentId));
                             boolean childMatch = collect(f, depth + 1, query, out);
                             if (childMatch || nameMatch) any = true;
                             else while (out.size() > mark) out.remove(out.size() - 1);
@@ -2228,7 +2269,7 @@ public final class Workspace {
                             if (diagrams == null) diagrams = activeSafStorage.nodeDiagramNames(dir);
                             hasDiagram = diagrams.contains(entry.name);
                         }
-                        out.add(new Row(f, depth, false, false, hasDiagram));
+                        out.add(new Row(f, depth, false, false, hasDiagram, entry.documentId));
                         any = true;
                     }
                 }
@@ -2288,9 +2329,11 @@ public final class Workspace {
                 && row.file.getAbsolutePath().equals(activeProject.getAbsolutePath()))
             || (editor != null && editor.isOpen()
                 && row.file.getAbsolutePath().equals(editor.getFile().getAbsolutePath()));
-        if (selected) {
-            line.setBackground(box(COLOR_FIELD, 10, false));
+        boolean marked = fileSelectionMode && isRowSelected(row);
+        if (fileSelectionMode ? marked : selected) {
+            line.setBackground(box(marked ? actionBackground(COLOR_FOLDER) : COLOR_FIELD, 10, false));
         }
+        if (fileSelectionMode) line.setSelected(marked);
 
         // Linhas guia verticais, uma por nivel de profundidade.
         for (int i = 0; i < row.depth; i++) {
@@ -2300,9 +2343,16 @@ public final class Workspace {
 
         // Seta de abrir/fechar (so para pastas).
         if (row.dir) {
-            line.addView(new WorkspaceIconView(activity,
-                    row.expanded ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT, COLOR_MUTED),
-                new LinearLayout.LayoutParams(dp(14), dp(14)));
+            WorkspaceIconView arrow = new WorkspaceIconView(activity,
+                    row.expanded ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT, COLOR_MUTED);
+            if (fileSelectionMode) {
+                arrow.setOnClickListener(v -> {
+                    String path = row.file.getAbsolutePath();
+                    if (!expanded.remove(path)) expanded.add(path);
+                    renderTree();
+                });
+            }
+            line.addView(arrow, new LinearLayout.LayoutParams(dp(fileSelectionMode ? 28 : 14), dp(ROW_HEIGHT_DP)));
         } else {
             line.addView(new View(activity), new LinearLayout.LayoutParams(dp(14), dp(14)));
         }
@@ -2338,15 +2388,32 @@ public final class Workspace {
             label.setContentDescription(row.file.getName() + ". "
                     + activity.getString(R.string.cl_node_file_indicator));
             line.addView(nameGroup, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    fileSelectionMode ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, fileSelectionMode ? 1f : 0f));
         } else {
             line.addView(label, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
-        line.setOnClickListener(v -> onRowClicked(row));
+        if (fileSelectionMode && selectableRow(row)) {
+            WorkspaceIconView check = new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER);
+            android.widget.FrameLayout indicator = new android.widget.FrameLayout(activity);
+            indicator.setBackground(box(marked ? actionBackground(COLOR_FOLDER) : COLOR_PANEL, 5, true));
+            if (marked) indicator.addView(check, new android.widget.FrameLayout.LayoutParams(
+                    dp(16), dp(16), Gravity.CENTER));
+            LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+            indicatorParams.leftMargin = dp(6);
+            line.addView(indicator, indicatorParams);
+            line.setContentDescription(row.file.getName() + (marked
+                    ? activity.getString(R.string.cl_selected) : ""));
+        }
+        line.setOnClickListener(v -> {
+            if (fileSelectionMode) toggleSelectedRow(row);
+            else onRowClicked(row);
+        });
         line.setOnLongClickListener(v -> {
-            showRowMenu(row, v);
+            if (fileSelectionMode) toggleSelectedRow(row);
+            else showRowMenu(row, v);
             return true;
         });
         return line;
@@ -2912,74 +2979,276 @@ public final class Workspace {
         }
         // A raiz do projeto aberto nao pode ser renomeada/apagada pelo menu.
         if (!externalProjectRoot) {
+            if (selectableRow(row)) {
+                labels.add(activity.getString(R.string.cl_select_items));
+                actions.add(() -> {
+                    fileSelectionMode = true;
+                    toggleSelectedRow(row);
+                });
+            }
             labels.add(activity.getString(R.string.cl_rename));
             actions.add(() -> rename(file));
             labels.add(activity.getString(R.string.cl_delete));
             actions.add(() -> delete(file));
             if (activeProject != null && isInside(file, activeProject)) {
                 labels.add(activity.getString(R.string.cl_move_to));
-                actions.add(() -> showMoveDestinationMenu(file));
+                actions.add(() -> showMoveDestinationMenu(row));
             }
         }
         ui.showMenu(anchor, labels, actions);
     }
 
-    private void showMoveDestinationMenu(final File target) {
-        if (activeProject == null || sameFile(target, activeProject)
-            || !isInside(target, activeProject)) {
+    private boolean selectableRow(Row row) {
+        return activeSafStorage != null && activeProject != null && row.documentId != null
+                && !sameFile(row.file, activeProject) && isInside(row.file, activeProject)
+                && !isMoveMetadataPath(row.file);
+    }
+
+    private boolean isRowSelected(Row row) {
+        Row selected = selectedRows.get(row.file.getAbsolutePath());
+        return selected != null && java.util.Objects.equals(row.documentId, selected.documentId);
+    }
+
+    private void addSelectedRow(Row row) {
+        if (!selectableRow(row)) return;
+        for (Row selected : selectedRows.values()) {
+            if (selected.dir && !sameFile(row.file, selected.file)
+                    && isInside(row.file, selected.file)) return;
+        }
+        if (row.dir) selectedRows.values().removeIf(selected -> isInside(selected.file, row.file));
+        selectedRows.put(row.file.getAbsolutePath(), row);
+    }
+
+    private void toggleSelectedRow(Row row) {
+        if (!selectableRow(row) || batchInProgress) return;
+        if (isRowSelected(row)) selectedRows.remove(row.file.getAbsolutePath());
+        else addSelectedRow(row);
+        updateSelectionFooter();
+        refreshTreeAppearance();
+    }
+
+    private void selectVisibleRows() {
+        if (!fileSelectionMode || batchInProgress) return;
+        for (Row row : visibleTreeRows) addSelectedRow(row);
+        updateSelectionFooter();
+        refreshTreeAppearance();
+    }
+
+    private void clearFileSelection() {
+        if (!fileSelectionMode && selectedRows.isEmpty()) return;
+        fileSelectionMode = false;
+        selectedRows.clear();
+        updateSelectionFooter();
+        if (treeBox != null) refreshTreeAppearance();
+    }
+
+    private void updateSelectionFooter() {
+        if (selectionFooter == null) return;
+        normalFooter.setVisibility(fileSelectionMode ? View.GONE : View.VISIBLE);
+        selectionFooter.setVisibility(fileSelectionMode ? View.VISIBLE : View.GONE);
+        selectionCount.setText(activity.getString(R.string.cl_selection_count, selectedRows.size()));
+        boolean enabled = !selectedRows.isEmpty() && !batchInProgress;
+        for (View action : new View[]{moveSelectionButton, deleteSelectionButton}) {
+            action.setEnabled(enabled);
+            action.setAlpha(enabled ? 1f : 0.45f);
+        }
+    }
+
+    private boolean canStartBatch(DirectSafStorage storage) {
+        return !disposed && !batchInProgress && !importingLove && !checkingExportProject
+                && storage != null && activeSafStorage == storage;
+    }
+
+    private void deleteSelectedRows() {
+        DirectSafStorage storage = activeSafStorage;
+        if (!canStartBatch(storage) || selectedRows.isEmpty()) return;
+        List<Row> rows = new ArrayList<>(selectedRows.values());
+        ui.confirm(activity.getString(R.string.cl_confirm_delete_selection, rows.size()),
+                activity.getString(R.string.cl_delete), () -> performFileBatch(storage, rows, null, null));
+    }
+
+    private void moveSelectedRows() {
+        DirectSafStorage storage = activeSafStorage;
+        if (!canStartBatch(storage) || selectedRows.isEmpty()) return;
+        List<Row> rows = new ArrayList<>(selectedRows.values());
+        List<File> targets = new ArrayList<>();
+        for (Row row : rows) targets.add(row.file);
+        showMoveDestinations(targets, (destination, id) -> performFileBatch(storage, rows, destination, id));
+    }
+
+    private void showMoveDestinationMenu(Row row) {
+        final DirectSafStorage storage = activeSafStorage;
+        showMoveDestinations(java.util.Collections.singletonList(row.file), (destination, id) -> {
+            if (storage != null) {
+                try {
+                    storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
+                    storage.verifyExplorerDocument(destination, id, true);
+                } catch (IOException | RuntimeException error) {
+                    Log.w(TAG, "Move selection changed", error);
+                    CodeLoveNotice.error(activity, R.string.cl_cannot_move);
+                    renderTree();
+                    return;
+                }
+            }
+            moveItem(row.file, destination);
+        });
+    }
+
+    private void showMoveDestinations(List<File> targets, java.util.function.BiConsumer<File, String> action) {
+        final File project = activeProject;
+        final DirectSafStorage storage = activeSafStorage;
+        if (project == null || targets.isEmpty()) return;
+        for (File target : targets) {
+            if (sameFile(target, project) || !isInside(target, project) || isMoveMetadataPath(target)) return;
+        }
+        ArrayList<File> destinations = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        try {
+            collectMoveFolders(project, targets, destinations);
+            for (File destination : destinations) {
+                boolean alreadyThere = false;
+                for (File target : targets) {
+                    if (sameFile(destination, target.getParentFile())) {
+                        alreadyThere = true;
+                        break;
+                    }
+                }
+                if (alreadyThere) continue;
+                String id = storage == null ? null : storage.explorerDocumentId(destination);
+                String label = sameFile(destination, project)
+                        ? projectDisplayName(project) + " (" + activity.getString(R.string.cl_project_root) + ")"
+                        : relativePath(project, destination);
+                labels.add(label);
+                actions.add(() -> {
+                    if (!disposed && activeSafStorage == storage && activeProject != null
+                            && sameFile(project, activeProject)) action.accept(destination, id);
+                });
+            }
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot list move destinations", error);
+            CodeLoveNotice.error(activity, R.string.cl_cannot_move);
             return;
         }
-
-        ArrayList<File> destinations = new ArrayList<File>();
-        collectMoveFolders(activeProject, target, destinations);
-
-        if (destinations.isEmpty()) {
-            toast(activity.getString(R.string.cl_no_move_targets));
-            return;
-        }
-
-        List<String> labels = new ArrayList<String>();
-        List<Runnable> actions = new ArrayList<Runnable>();
-        File targetParent = target.getParentFile();
-        for (File destination : destinations) {
-            if (targetParent != null && sameFile(destination, targetParent)) {
-                continue;
-            }
-            String label;
-            if (sameFile(destination, activeProject)) {
-                label = activity.getString(R.string.cl_project_root);
-            } else {
-                label = relativePath(activeProject, destination);
-            }
-            labels.add(label);
-            actions.add(() -> moveItem(target, destination));
-        }
-
         if (labels.isEmpty()) {
             toast(activity.getString(R.string.cl_no_move_targets));
             return;
         }
-
         ui.showMoveMenu(activity.getString(R.string.cl_move_to), labels, actions);
+    }
+
+    /** Execute only confirmed document identities, with one tab preflight and one final refresh. */
+    private void performFileBatch(DirectSafStorage storage, List<Row> rows, File destination, String destinationId) {
+        if (!canStartBatch(storage) || rows.isEmpty()) return;
+        for (Row row : rows) {
+            if (!selectableRow(row) || !editor.closeTabsInside(row.file)) return;
+        }
+        final boolean move = destination != null;
+        cancelPendingPlayback();
+        playing = false;
+        batchInProgress = true;
+        clearFileSelection();
+        Dialog progress = CodeLoveModal.progress(activity, activity.getString(move
+                ? R.string.cl_move_to : R.string.cl_delete), activity.getString(R.string.cl_batch_working));
+        new Thread(() -> {
+            List<Row> completed = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            List<String> cleanupFailed = new ArrayList<>();
+            boolean preflightPassed = false;
+            try {
+                synchronized (storage) {
+                    if (move) storage.verifyExplorerDocument(destination, destinationId, true);
+                    Set<String> names = new HashSet<>();
+                    if (move) for (DirectSafStorage.Entry entry : storage.list(destination)) names.add(entry.name);
+                    for (Row row : rows) {
+                        try {
+                            storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
+                            if (move && (isInside(destination, row.file)
+                                    || sameFile(destination, row.file.getParentFile())
+                                    || !names.add(row.file.getName())))
+                                throw new IOException("Conflicting move destination");
+                        } catch (IOException | RuntimeException error) {
+                            failed.add(relativePath(storage.getRoot(), row.file));
+                            Log.w(TAG, "Batch preflight failed", error);
+                        }
+                    }
+                }
+                preflightPassed = failed.isEmpty();
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Batch destination unavailable", error);
+                failed.add(destination == null ? storage.getDisplayName()
+                        : relativePath(storage.getRoot(), destination));
+            }
+
+            if (preflightPassed) {
+                for (Row row : rows) {
+                    if (disposed || currentInstance != this || activeSafStorage != storage) break;
+                    try {
+                        synchronized (storage) {
+                            storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
+                            if (move) {
+                                storage.verifyExplorerDocument(destination, destinationId, true);
+                                for (DirectSafStorage.Entry entry : storage.list(destination)) {
+                                    if (entry.name.equals(row.file.getName()))
+                                        throw new IOException("Destination already contains item");
+                                }
+                                storage.move(row.file, destination);
+                            } else if (!storage.delete(row.file, () ->
+                                    cleanupFailed.add(relativePath(storage.getRoot(), row.file)))) {
+                                throw new IOException("Provider refused deletion");
+                            }
+                        }
+                        completed.add(row);
+                    } catch (IOException | RuntimeException error) {
+                        Log.w(TAG, "Batch file operation failed", error);
+                        failed.add(relativePath(storage.getRoot(), row.file));
+                    }
+                }
+            }
+            final boolean passed = preflightPassed;
+            activity.runOnUiThread(() -> {
+                batchInProgress = false;
+                if (disposed || currentInstance != this || activeSafStorage != storage
+                        || activity.isFinishing() || activity.isDestroyed()) return;
+                progress.dismiss();
+                for (Row row : completed) {
+                    if (move) updateExpandedAfterMove(row.file, new File(destination, row.file.getName()), destination);
+                    else expanded.removeIf(path -> isInside(new File(path), row.file));
+                }
+                editor.reconcileExternalTabs();
+                renderTree();
+                saveState();
+                updatePlayButton();
+                queueRuntimePreparation();
+                String detail = activity.getString(R.string.cl_batch_result_count, completed.size(), rows.size());
+                if (!passed) detail += "\n\n" + activity.getString(R.string.cl_batch_not_started);
+                if (!failed.isEmpty()) detail += "\n\n" + activity.getString(R.string.cl_batch_failed)
+                        + "\n" + android.text.TextUtils.join("\n", failed);
+                if (!cleanupFailed.isEmpty()) detail += "\n\n" + activity.getString(R.string.cl_node_delete_metadata_failed)
+                        + "\n" + android.text.TextUtils.join("\n", cleanupFailed);
+                CodeLoveModal.message(activity, activity.getString(move ? R.string.cl_move_to : R.string.cl_delete),
+                        detail, activity.getString(android.R.string.ok));
+            });
+        }, "CodeLove-FileBatch").start();
     }
 
     private boolean isMoveMetadataPath(File file) {
         return isInside(file, new File(activeProject, NodeGraphStore.DIRECTORY));
     }
 
-    private void collectMoveFolders(File directory, File target, List<File> out) {
+    private void collectMoveFolders(File directory, List<File> targets, List<File> out) throws IOException {
         if (directory == null || !isInside(directory, activeProject)
                 || isMoveMetadataPath(directory)) return;
-        if (sameFile(directory, target) || isInside(directory, target)) return;
+        for (File target : targets) if (isInside(directory, target)) return;
         out.add(directory);
 
         if (out.size() >= 200) return;
-        try {
+        {
             if (activeSafStorage != null && activeSafStorage.contains(directory)) {
                 List<DirectSafStorage.Entry> children = activeSafStorage.list(directory);
                 for (DirectSafStorage.Entry entry : children) {
                     if (entry.directory) {
-                        collectMoveFolders(entry.file, target, out);
+                        collectMoveFolders(entry.file, targets, out);
                         if (out.size() >= 200) return;
                     }
                 }
@@ -2993,13 +3262,11 @@ public final class Workspace {
                 });
                 for (File child : children) {
                     if (child.isDirectory()) {
-                        collectMoveFolders(child, target, out);
+                        collectMoveFolders(child, targets, out);
                         if (out.size() >= 200) return;
                     }
                 }
             }
-        } catch (IOException e) {
-            Log.w(TAG, "Falha ao listar destinos de movimento", e);
         }
     }
 
@@ -3026,7 +3293,6 @@ public final class Workspace {
         cancelPendingPlayback();
         playing = false;
 
-        final String oldPath = target.getAbsolutePath();
         final String editedRelativePath = editedInsideTarget && editedFile != null
             ? relativePath(target, editedFile) : null;
 
@@ -3043,20 +3309,7 @@ public final class Workspace {
                 return;
             }
 
-            Set<String> next = new HashSet<String>();
-            String newPath = moved.getAbsolutePath();
-            for (String path : expanded) {
-                if (path.equals(oldPath)) {
-                    next.add(newPath);
-                } else if (path.startsWith(oldPath + File.separator)) {
-                    next.add(newPath + path.substring(oldPath.length()));
-                } else {
-                    next.add(path);
-                }
-            }
-            expanded.clear();
-            expanded.addAll(next);
-            expanded.add(destination.getAbsolutePath());
+            updateExpandedAfterMove(target, moved, destination);
 
             if (activeSafStorage != null) {
                 queueRuntimePreparation();
@@ -3077,6 +3330,20 @@ public final class Workspace {
             CodeLoveNotice.error(activity, R.string.cl_cannot_move);
             renderTree();
         }
+    }
+
+    private void updateExpandedAfterMove(File target, File moved, File destination) {
+        String oldPath = target.getAbsolutePath();
+        String newPath = moved.getAbsolutePath();
+        Set<String> next = new HashSet<>();
+        for (String path : expanded) {
+            if (path.equals(oldPath) || path.startsWith(oldPath + File.separator))
+                next.add(newPath + path.substring(oldPath.length()));
+            else next.add(path);
+        }
+        expanded.clear();
+        expanded.addAll(next);
+        expanded.add(destination.getAbsolutePath());
     }
 
     private String relativePath(File rootDir, File file) {
@@ -3470,7 +3737,10 @@ public final class Workspace {
         }
 
 
-        if (changingProject) cancelPendingPlayback();
+        if (changingProject) {
+            clearFileSelection();
+            cancelPendingPlayback();
+        }
         activeSafStorage = storage;
         activeProject = project;
         expanded.add(project.getAbsolutePath());
@@ -3668,7 +3938,7 @@ public final class Workspace {
 
     private void queueRuntimePreparation() {
         final DirectSafStorage storage = activeSafStorage;
-        if (storage == null || disposed || preparingPlayback || playing) return;
+        if (storage == null || disposed || preparingPlayback || playing || batchInProgress) return;
         final long generation = ++runtimePreparationGeneration;
         RUNTIME_QUEUE.execute(() -> {
             if (generation == runtimePreparationGeneration)
