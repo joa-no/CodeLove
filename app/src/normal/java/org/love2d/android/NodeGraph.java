@@ -530,11 +530,10 @@ final class NodeGraph {
     List<Node> nodes() { return readOnly; }
     static final int MAX_ANNOTATIONS = 100;
     static final class Annotation {
-        final boolean group;
         float x, y, width, height;
         String text;
-        private Annotation(boolean group, float x, float y, float width, float height, String text) {
-            this.group = group; this.x = x; this.y = y; this.width = width; this.height = height;
+        private Annotation(float x, float y, float width, float height, String text) {
+            this.x = x; this.y = y; this.width = width; this.height = height;
             this.text = text;
         }
     }
@@ -546,11 +545,16 @@ final class NodeGraph {
         return size >= 100f && size <= 10000f;
     }
 
-    Annotation addAnnotation(boolean group, float x, float y, float width, float height, String text) {
-        if (annotations.size() >= MAX_ANNOTATIONS || !validPosition(x) || !validPosition(y)
-                || !validAnnotationSize(width) || !validAnnotationSize(height)
-                || validatedText(ValueType.TEXT, text) == null || text.trim().isEmpty()) return null;
-        Annotation result = new Annotation(group, x, y, width, height, text);
+    static boolean validAnnotationParameters(float x, float y, float width, float height, String text) {
+        return validPosition(x) && validPosition(y) && validAnnotationSize(width)
+                && validAnnotationSize(height) && validatedText(ValueType.TEXT, text) != null
+                && !text.trim().isEmpty();
+    }
+
+    Annotation addAnnotation(float x, float y, float width, float height, String text) {
+        if (annotations.size() >= MAX_ANNOTATIONS
+                || !validAnnotationParameters(x, y, width, height, text)) return null;
+        Annotation result = new Annotation(x, y, width, height, text);
         annotations.add(result);
         dirty = true;
         return result;
@@ -575,7 +579,7 @@ final class NodeGraph {
     /** Membership is spatial, using the node's upper-left corner below the group header. */
     List<Node> members(Annotation annotation) {
         List<Node> result = new ArrayList<>();
-        if (!annotations.contains(annotation) || !annotation.group) return result;
+        if (!annotations.contains(annotation)) return result;
         for (Node node : nodes)
             if (node.x >= annotation.x && node.x < annotation.x + annotation.width
                     && node.y >= annotation.y + 30f && node.y < annotation.y + annotation.height)
@@ -587,19 +591,17 @@ final class NodeGraph {
         if (!annotations.contains(annotation) || !validPosition(x) || !validPosition(y)) return false;
         float dx = x - annotation.x, dy = y - annotation.y;
         if (dx == 0 && dy == 0) return true;
-        if (annotation.group) {
-            for (Node node : members)
-                if (!nodes.contains(node) || !validPosition(node.x + dx) || !validPosition(node.y + dy))
-                    return false;
-            for (Node node : members) move(node, node.x + dx, node.y + dy);
-        }
+        for (Node node : members)
+            if (!nodes.contains(node) || !validPosition(node.x + dx) || !validPosition(node.y + dy))
+                return false;
+        for (Node node : members) move(node, node.x + dx, node.y + dy);
         annotation.x = x;
         annotation.y = y;
         dirty = true;
         return true;
     }
 
-    /** Layer ungrouped nodes left-to-right by dependency. Hand-arranged groups and notes stay put. */
+    /** Layer ungrouped nodes left-to-right by dependency. Hand-arranged groups stay put. */
     boolean arrange(float nodeWidth, java.util.function.ToDoubleFunction<Node> height) {
         int size = nodes.size();
         int[] ranks = new int[size];

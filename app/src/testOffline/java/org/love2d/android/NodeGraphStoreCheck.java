@@ -33,7 +33,7 @@ public final class NodeGraphStoreCheck {
         require(modern.startsWith("CLNODE6\n") && modern.equals(NodeGraphStore.encode(NodeGraphStore.decode(modern)))
                 && !NodeGraphStore.obsoleteForSource(modern, fixed), "Version 6 round trip");
         NodeGraph annotatedModern = NodeGraphStore.decode(modern);
-        require(annotatedModern.addAnnotation(true, 10, 10, 300, 200, "Group") != null, "Modern annotation");
+        require(annotatedModern.addAnnotation(10, 10, 300, 200, "Group") != null, "Modern annotation");
         String modernGroup = NodeGraphStore.encode(annotatedModern);
         require(modernGroup.startsWith("CLNODE6\n")
                 && NodeGraphStore.encode(NodeGraphStore.decode(modernGroup)).equals(modernGroup)
@@ -118,7 +118,7 @@ public final class NodeGraphStoreCheck {
         String v4 = NodeGraphStore.encode(graph);
         require(v4.startsWith("CLNODE4\n") && historical.contains("_cl_values[7]")
                 && NodeGraphStore.decode(v4).preview().code.equals(historical), "Legacy structured logic");
-        require(graph.addAnnotation(true, 0, 0, 200, 200, "Legacy group") != null, "Legacy annotation");
+        require(graph.addAnnotation(0, 0, 200, 200, "Legacy group") != null, "Legacy annotation");
         String v5 = NodeGraphStore.encode(graph);
         NodeGraph reopened = NodeGraphStore.decode(v5);
         require(v5.startsWith("CLNODE5\n") && reopened.preview().code.equals(historical)
@@ -428,18 +428,28 @@ public final class NodeGraphStoreCheck {
         reject("CLNODE4\n2\nIF_ELSE 0.0 0.0 -1 1 1 1 0\n\n-1 5\nfalse\nPRINT 0.0 0.0 -1 -1 -1 1 0\n\n-1 0\n\n");
         String beforeAnnotations = NodeGraphStore.encode(flow);
         String beforeAnnotationLua = flow.preview().code;
-        NodeGraph.Annotation group = flow.addAnnotation(true, 10, 20, 400, 300, "Initial");
-        NodeGraph.Annotation note = flow.addAnnotation(false, 420, 20, 260, 140, "Nota: ação\n\\path");
-        require(group != null && note != null, "Annotation fixture");
+        NodeGraph.Annotation group = flow.addAnnotation(10, 20, 400, 300, "Initial");
+        require(group != null, "Group fixture");
         String annotated = NodeGraphStore.encode(flow);
         NodeGraph restoredAnnotated = NodeGraphStore.decode(annotated);
         require(annotated.startsWith("CLNODE5\n") && annotated.equals(NodeGraphStore.encode(restoredAnnotated))
-                && restoredAnnotated.annotations().size() == 2
-                && restoredAnnotated.annotations().get(1).text.equals(note.text)
-                && restoredAnnotated.preview().code.equals(beforeAnnotationLua), "Annotation round trip");
+                && restoredAnnotated.annotations().size() == 1
+                && restoredAnnotated.annotations().get(0).text.equals(group.text)
+                && restoredAnnotated.preview().code.equals(beforeAnnotationLua), "Group round trip");
+        // A mixed development diagram must retain its groups and Lua, but drop NOTE records.
+        int marker = annotated.lastIndexOf("\n1\nGROUP ");
+        require(marker >= 0, "Group record fixture");
+        String legacy = annotated.substring(0, marker) + "\n2\nNOTE 420.0 20.0 260.0 140.0 3\nold\n"
+                + annotated.substring(marker + "\n1\n".length());
+        NodeGraph migrated = NodeGraphStore.decode(legacy);
+        require(!migrated.isDirty() && migrated.annotations().size() == 1
+                && NodeGraphStore.encode(migrated).equals(annotated)
+                && migrated.preview().code.equals(beforeAnnotationLua), "Discard notes, preserve groups");
+        NodeGraph notesOnly = NodeGraphStore.decode("CLNODE5\n0\n1\nNOTE 0.0 0.0 100.0 100.0 3\nold\n");
+        require(notesOnly.annotations().isEmpty() && !notesOnly.isDirty()
+                && NodeGraphStore.encode(notesOnly).equals("CLNODE1\n0\n"), "Discard notes-only diagram");
         flow.removeAnnotation(group);
-        flow.removeAnnotation(note);
-        require(beforeAnnotations.equals(NodeGraphStore.encode(flow)), "Older format restored without annotations");
+        require(beforeAnnotations.equals(NodeGraphStore.encode(flow)), "Older format restored without groups");
         reject("CLNODE5\n0\n1\nNOTE 0.0 0.0 -1.0 100.0 1\nx\n");
         reject("CLNODE5\n0\n101\n");
         System.out.println("Portable Node graph codec checks passed");

@@ -452,7 +452,7 @@ final class NodeEditorView extends FrameLayout {
         unlink.setEnabled(active && selected != null && graph.hasConnections(selected));
         delete.setAlpha(delete.isEnabled() ? 1f : 0.45f);
         unlink.setAlpha(unlink.isEnabled() ? 1f : 0.45f);
-        parameters.setEnabled(active && ((selectedAnnotation != null && selectedAnnotation.group) || (selected != null
+        parameters.setEnabled(active && ((selectedAnnotation != null) || (selected != null
                 && (selected.kind.parameterType != null || selected.kind.inputCount() > 0))));
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
         duplicate.setEnabled(active && selected != null && !selected.kind.isEvent()
@@ -1059,7 +1059,7 @@ final class NodeEditorView extends FrameLayout {
     private void showParameters() {
         if (!canOpenNodeDialog()) return;
         if (selectedAnnotation != null) {
-            if (selectedAnnotation.group) showGroupEditor(selectedAnnotation);
+            showGroupEditor(selectedAnnotation);
             return;
         }
         if (selected == null) return;
@@ -1181,18 +1181,31 @@ final class NodeEditorView extends FrameLayout {
                 updateNameSuggestions(variableField, names);
                 variableList.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
             }
+            boolean pair = kind.category == NodeGraph.Category.MATH
+                    || kind.category == NodeGraph.Category.COMPARISON;
+            LinearLayout operandRow = new LinearLayout(activity);
+            operandRow.setOrientation(LinearLayout.HORIZONTAL);
+            if (pair) fieldsBox.addView(operandRow, new LinearLayout.LayoutParams(-1, -2));
             for (int i = 0; i < kind.inputCount(); i++) {
+                LinearLayout cell = fieldsBox;
+                if (pair) {
+                    cell = new LinearLayout(activity);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+                    if (i > 0) params.leftMargin = dp(6);
+                    operandRow.addView(cell, params);
+                }
                 final int index = i;
                 NodeGraph.ValueType type = kind.inputAt(i).type;
                 TextView label = catalogText(inputLabel(draftNode[0], i), 12, Workspace.COLOR_MUTED);
-                fieldsBox.addView(label);
+                cell.addView(label);
                 if (draftNode[0].dataSource(i) != null) {
                     NodeGraph.Node source = draftNode[0].dataSource(i);
-                    fieldsBox.addView(connectedParameter(nodeTitle(source.kind)
+                    cell.addView(connectedParameter(nodeTitle(source.kind)
                             + (source.kind.hasNamedParameter() ? " · " + source.text() : ""), 13, false));
                     TextView fallback = catalogText(activity.getString(R.string.cl_node_value_fallback)
                             + ": " + values[0][i], 11, Workspace.COLOR_MUTED);
-                    fieldsBox.addView(fallback);
+                    cell.addView(fallback);
                 } else if (type == NodeGraph.ValueType.BOOLEAN) {
                     android.widget.RadioGroup group = new android.widget.RadioGroup(activity);
                     group.setOrientation(LinearLayout.HORIZONTAL);
@@ -1212,7 +1225,7 @@ final class NodeEditorView extends FrameLayout {
                         values[0][index] = id == yes ? "true" : "false";
                         validate.run();
                     });
-                    fieldsBox.addView(group);
+                    cell.addView(group);
                 } else {
                     EditText field = variantField(type, values[0][i], NodeGraph.MAX_TEXT_LENGTH);
                     if (type == NodeGraph.ValueType.TEXT) {
@@ -1225,7 +1238,7 @@ final class NodeEditorView extends FrameLayout {
                         field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_NONE);
                     }
                     field.setContentDescription(label.getText());
-                    fieldsBox.addView(field, new LinearLayout.LayoutParams(-1, -2));
+                    cell.addView(field, new LinearLayout.LayoutParams(-1, -2));
                     field.addTextChangedListener(new TextWatcher() {
                         @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                         @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -2570,7 +2583,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private void showGroupEditor(NodeGraph.Annotation original) {
-        if (!canOpenNodeDialog() || (original != null && !original.group)) return;
+        if (!canOpenNodeDialog()) return;
         NodeGraph current = graph;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         LinearLayout panel = dialogPanel();
@@ -2654,7 +2667,7 @@ final class NodeEditorView extends FrameLayout {
                         : grid.worldX(grid.getWidth() / 2f) - width / 2f;
                 float y = selected != null ? selected.y - 48
                         : grid.worldY(grid.getHeight() / 2f) - height / 2f;
-                selectedAnnotation = current.addAnnotation(true, x, y, width, height, value);
+                selectedAnnotation = current.addAnnotation(x, y, width, height, value);
                 if (selectedAnnotation == null) {
                     error.setText(R.string.cl_node_annotation_invalid);
                     error.setVisibility(View.VISIBLE);
@@ -3088,7 +3101,7 @@ final class NodeEditorView extends FrameLayout {
             c.translate(offsetX, offsetY);
             c.scale(scale(), scale());
             for (NodeGraph.Annotation annotation : graph.annotations())
-                if (annotation.group) drawAnnotation(c, annotation);
+                drawAnnotation(c, annotation);
             for (NodeGraph.Node n : graph.nodes())
                 for (int port = 0; port < n.kind.executionOutputCount(); port++) {
                     NodeGraph.Node target = n.executionTarget(port);
@@ -3103,8 +3116,6 @@ final class NodeEditorView extends FrameLayout {
                 edge(c, pending.x + W, pending.y + outputY(pending.kind, pendingOutput), worldX(lastX), worldY(lastY),
                         pending.kind.isValue() ? dataColor() : Workspace.COLOR_FOLDER);
             for (NodeGraph.Node n : graph.nodes()) drawNode(c, n);
-            for (NodeGraph.Annotation annotation : graph.annotations())
-                if (!annotation.group) drawAnnotation(c, annotation);
             c.restore();
         }
 
@@ -3112,8 +3123,7 @@ final class NodeEditorView extends FrameLayout {
             float x = annotation.x, y = annotation.y;
             rect.set(x, y, x + annotation.width, y + annotation.height);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(annotation.group ? (Workspace.COLOR_FOLDER & 0x00ffffff) | 0x12000000
-                    : Workspace.COLOR_PANEL);
+            paint.setColor((Workspace.COLOR_FOLDER & 0x00ffffff) | 0x12000000);
             c.drawRoundRect(rect, 9, 9, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(annotation == selectedAnnotation ? 2f : 1f);
@@ -3121,41 +3131,23 @@ final class NodeEditorView extends FrameLayout {
             c.drawRoundRect(rect, 9, 9, paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.LEFT);
-            paint.setTypeface(annotation.group ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setTextSize(13);
-            paint.setColor(annotation.group ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+            paint.setColor(Workspace.COLOR_FOLDER);
             c.save();
-            c.clipRect(x + 8, y + 4, x + annotation.width - 8,
-                    y + (annotation.group ? 29 : annotation.height - 5));
-            float baseline = y + 20;
-            for (String paragraph : annotation.text.split("\\n", -1)) {
-                if (annotation.group) {
-                    c.drawText(paragraph, x + 10, baseline, paint);
-                    break;
-                }
-                int start = 0;
-                do {
-                    int length = paragraph.isEmpty() ? 0 : Math.max(1,
-                            paint.breakText(paragraph, start, paragraph.length(), true, annotation.width - 20, null));
-                    // Never split a UTF-16 surrogate pair at a wrap boundary.
-                    if (start + length < paragraph.length() && length > 0
-                            && Character.isHighSurrogate(paragraph.charAt(start + length - 1))) length++;
-                    if (length > 0) c.drawText(paragraph, start, start + length, x + 10, baseline, paint);
-                    start += length;
-                    baseline += 17;
-                } while (start < paragraph.length() && baseline < y + annotation.height);
-                if (baseline >= y + annotation.height) break;
-            }
+            c.clipRect(x + 8, y + 4, x + annotation.width - 8, y + 29);
+            String title = annotation.text.split("\\n", 2)[0];
+            c.drawText(title, x + 10, y + 20, paint);
             c.restore();
             paint.setTypeface(Typeface.DEFAULT);
         }
 
-        private NodeGraph.Annotation hitAnnotation(float x, float y, boolean group) {
+        private NodeGraph.Annotation hitAnnotation(float x, float y) {
             List<NodeGraph.Annotation> items = graph.annotations();
             for (int i = items.size() - 1; i >= 0; i--) {
                 NodeGraph.Annotation annotation = items.get(i);
-                if (annotation.group == group && x >= annotation.x && x <= annotation.x + annotation.width
-                        && y >= annotation.y && y <= annotation.y + (group ? 30f : annotation.height))
+                if (x >= annotation.x && x <= annotation.x + annotation.width
+                        && y >= annotation.y && y <= annotation.y + 30f)
                     return annotation;
             }
             return null;
@@ -3385,9 +3377,8 @@ final class NodeEditorView extends FrameLayout {
                     dragMembers = java.util.Collections.emptyList();
                     selectedAnnotation = null;
                     float wx = worldX(x), wy = worldY(y);
-                    NodeGraph.Annotation note = hitAnnotation(wx, wy, false);
-                    InputHit input = note == null ? hitInput(wx, wy) : null;
-                    InputHit output = note == null ? hitOutput(wx, wy) : null;
+                    InputHit input = hitInput(wx, wy);
+                    InputHit output = hitOutput(wx, wy);
                     if (pending != null && input != null) finishConnection(input);
                     else if (output != null) {
                         selected = pending = output.node;
@@ -3396,10 +3387,10 @@ final class NodeEditorView extends FrameLayout {
                     } else {
                         pending = null;
                         NodeGraph.Node previouslySelected = selected;
-                        selected = drag = note == null ? hitNode(wx, wy) : null;
+                        selected = drag = hitNode(wx, wy);
                         editingTap = drag != null && drag == previouslySelected;
                         if (drag == null) {
-                            selectedAnnotation = dragAnnotation = note != null ? note : hitAnnotation(wx, wy, true);
+                            selectedAnnotation = dragAnnotation = hitAnnotation(wx, wy);
                             if (dragAnnotation != null) dragMembers = graph.members(dragAnnotation);
                         }
                         panning = drag == null && dragAnnotation == null;
@@ -3451,7 +3442,7 @@ final class NodeEditorView extends FrameLayout {
                             float dropX = worldX(x), dropY = worldY(y);
                             pending = null;
                             if (source != null && x >= 0 && y >= 0 && x < getWidth() && y < getHeight()
-                                    && hitNode(dropX, dropY) == null && hitAnnotation(dropX, dropY, false) == null) {
+                                    && hitNode(dropX, dropY) == null) {
                                 final NodeGraph current = graph;
                                 post(() -> {
                                     if (graph == current && canOpenNodeDialog())

@@ -542,7 +542,7 @@
     <string name="cl_node_auto_arrange_detail">Organizar os nós sem grupo por dependências? Os grupos existentes e as conexões não mudam.</string>
     <string name="cl_node_group_name">Nome do grupo</string>
     <string name="cl_node_group_hint">Arraste o cabeçalho do grupo para mover os nós dentro dele. Mova os nós para dentro ou para fora para alterar o grupo.</string>
-    <string name="cl_node_annotation_invalid">Informe um texto e dimensões de 100 a 10000. Limite de 100 anotações por diagrama.</string>
+    <string name="cl_node_annotation_invalid">Informe um texto e dimensões de 100 a 10000. Limite de 100 grupos por diagrama.</string>
     <string name="cl_node_context_output">Saída</string>
     <string name="cl_node_context_any">Qualquer tipo compatível</string>
     <string name="cl_move_destination_hint">Selecione a pasta de destino.</string>

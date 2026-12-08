@@ -65,7 +65,7 @@ final class NodeGraphStore {
         if (version >= 5) {
             out.append(graph.annotations().size()).append('\n');
             for (NodeGraph.Annotation annotation : graph.annotations()) {
-                out.append(annotation.group ? "GROUP" : "NOTE").append(' ')
+                out.append("GROUP").append(' ')
                         .append(annotation.x).append(' ').append(annotation.y).append(' ')
                         .append(annotation.width).append(' ').append(annotation.height).append(' ');
                 writeValue(out, annotation.text);
@@ -192,11 +192,14 @@ final class NodeGraphStore {
                     String[] parts = reader.line().split(" ", -1);
                     if (parts.length != 6 || (!"GROUP".equals(parts[0]) && !"NOTE".equals(parts[0])))
                         throw new IOException("Invalid annotation");
-                    NodeGraph.Annotation annotation = graph.addAnnotation("GROUP".equals(parts[0]),
-                            Float.parseFloat(parts[1]), Float.parseFloat(parts[2]),
-                            Float.parseFloat(parts[3]), Float.parseFloat(parts[4]),
-                            reader.value(Integer.parseInt(parts[5])));
-                    if (annotation == null) throw new IOException("Invalid annotation parameters");
+                    float x = Float.parseFloat(parts[1]), y = Float.parseFloat(parts[2]);
+                    float width = Float.parseFloat(parts[3]), height = Float.parseFloat(parts[4]);
+                    String value = reader.value(Integer.parseInt(parts[5]));
+                    // Development-only notes are consumed, never instantiated or written again.
+                    if (!NodeGraph.validAnnotationParameters(x, y, width, height, value))
+                        throw new IOException("Invalid annotation parameters");
+                    if ("GROUP".equals(parts[0]) && graph.addAnnotation(x, y, width, height, value) == null)
+                        throw new IOException("Invalid group parameters");
                 }
             }
             if (reader.pos != text.length()) throw new IOException("Trailing diagram data");

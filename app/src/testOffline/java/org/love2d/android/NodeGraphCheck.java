@@ -343,9 +343,8 @@ public final class NodeGraphCheck {
         NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 40, 240);
         require(g.connect(event, print) && g.connectData(number, print), "Layout fixture");
         String lua = g.preview().code;
-        NodeGraph.Annotation group = g.addAnnotation(true, 10, 20, 360, 160, "Init");
-        NodeGraph.Annotation note = g.addAnnotation(false, 20, 500, 240, 140, "Notes");
-        require(group != null && note != null && g.members(group).size() == 2, "Spatial membership");
+        NodeGraph.Annotation group = g.addAnnotation(10, 20, 360, 160, "Init");
+        require(group != null && g.members(group).size() == 2, "Spatial membership");
         require(g.moveAnnotation(group, 110, 120, g.members(group))
                 && event.x == 130 && event.y == 160 && print.x == 280 && number.x == 40,
                 "Move group members only");
@@ -355,7 +354,6 @@ public final class NodeGraphCheck {
         require(event.x == 130 && print.x == 280 && number.x > group.x + group.width,
                 "Auto arrangement respects manual groups");
         g.removeAnnotation(group);
-        g.removeAnnotation(note);
         require(g.arrange(132, n -> 80), "Arrange without groups");
         require(event.x == number.x && print.x > event.x && number.y != event.y,
                 "Dependency columns avoid overlap");
@@ -374,7 +372,7 @@ public final class NodeGraphCheck {
         require(Float.isNaN(g.freeNodeY(0, 999990, 132, 100, n -> 180)),
                 "Placement rejects out-of-range result");
         NodeGraph.Node first = g.nodes().get(0);
-        g.addAnnotation(true, 999990, 0, 100, 100, "Near limit");
+        g.addAnnotation(999990, 0, 100, 100, "Near limit");
         g.markSaved();
         require(!g.arrange(132, n -> 80) && first.x == 0 && first.y == 0
                 && !g.isDirty(), "Impossible arrangement leaves all positions unchanged");
