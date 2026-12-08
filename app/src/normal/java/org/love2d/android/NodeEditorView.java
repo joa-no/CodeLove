@@ -735,6 +735,7 @@ final class NodeEditorView extends FrameLayout {
                     row.setFocusable(true);
                     row.setOnClickListener(view -> {
                         dialog.dismiss();
+                        if (catalogDialog == dialog) catalogDialog = null;
                         if (graph != current || !landscapeAvailable || !isShown()) return;
                         NodeGraph.Kind chosen = compatibleCatalogVariant(current, source, output, kind);
                         if (chosen == null) return;
@@ -2574,6 +2575,7 @@ final class NodeEditorView extends FrameLayout {
             item.setFocusable(true);
             item.setOnClickListener(v -> {
                 dialog.dismiss();
+                if (catalogDialog == dialog) catalogDialog = null;
                 addConnectedNode(current, source, output, kind, port, x, y);
             });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(42));
@@ -2618,6 +2620,11 @@ final class NodeEditorView extends FrameLayout {
         if (port < -1 || port >= kind.inputCount() || (port < 0 && kind.parameterType == null)
                 || (port >= 0 && node.dataSource(port) != null) || kind.isColor()) return;
         final String original = port < 0 ? node.text() : node.inputText(port);
+        if (original.indexOf('\n') >= 0 || original.indexOf('\r') >= 0) {
+            selected = node;
+            showParameters();
+            return;
+        }
         final NodeGraph.ValueType type = port < 0 ? kind.parameterType : kind.inputAt(port).type;
         final String[] draft = {original};
         LinearLayout panel = dialogPanel();
@@ -2687,7 +2694,6 @@ final class NodeEditorView extends FrameLayout {
         } else {
             // A quick field is deliberately single-line. Multiline values keep
             // their existing full parameter editor and are not flattened.
-            if (original.indexOf('\n') >= 0 || original.indexOf('\r') >= 0) return;
             field = new EditText(activity);
             styleVariantField(field, type, original, port < 0 && kind.hasNamedParameter()
                     ? kind.isVariable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
