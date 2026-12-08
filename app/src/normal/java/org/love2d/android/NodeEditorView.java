@@ -189,6 +189,7 @@ final class NodeEditorView extends FrameLayout {
             refreshContent();
             return;
         }
+        if (choiceDialog != null) choiceDialog.dismiss();
         file = selectedFile;
         graphKey = nextKey;
         graphStorage = storage;
@@ -360,6 +361,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     void clearSession() {
+        if (choiceDialog != null) choiceDialog.dismiss();
         dismissInlineEditor();
         graphs.clear();
         bindings.clear();
@@ -417,7 +419,10 @@ final class NodeEditorView extends FrameLayout {
 
     void setLandscapeAvailable(boolean available) {
         if (landscapeAvailable == available) return;
-        if (!available) dismissInlineEditor();
+        if (!available) {
+            if (choiceDialog != null) choiceDialog.dismiss();
+            dismissInlineEditor();
+        }
         landscapeAvailable = available;
         refreshContent();
     }
@@ -1399,6 +1404,8 @@ final class NodeEditorView extends FrameLayout {
         choiceDialog = picker;
         picker.setOnDismissListener(d -> { if (choiceDialog == picker) choiceDialog = null; });
         showDialogWindow(picker, panel, 400, 270);
+        Window window = picker.getWindow();
+        if (window != null) window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         return picker;
     }
 
@@ -1537,8 +1544,15 @@ final class NodeEditorView extends FrameLayout {
                                 activity.runOnUiThread(() -> {
                                     if (!pickerCurrent(parent, picker, current) || graphStorage != storage) return;
                                     if (verified && field.isAttachedToWindow()) {
-                                        field.setText(assetPath(storage, entry.file));
-                                        picker.dismiss();
+                                        String relative = assetPath(storage, entry.file);
+                                        NodeGraph.Kind loadKind = image ? NodeGraph.Kind.IMAGE_LOAD : NodeGraph.Kind.AUDIO_LOAD;
+                                        if (NodeGraph.validatedParameter(loadKind, 0, relative) != null) {
+                                            field.setText(relative);
+                                            picker.dismiss();
+                                        } else {
+                                            picker.dismiss();
+                                            CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+                                        }
                                     } else browseAssets(parent, picker, list, field, storage, current, directory, image);
                                 });
                             }, "CodeLove-asset-verify").start();
