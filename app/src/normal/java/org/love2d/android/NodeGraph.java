@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -139,7 +139,30 @@ final class NodeGraph {
         TABLE_GET_BOOLEAN("get_item_boolean", true, true, ValueType.BOOLEAN),
         TABLE_REMOVE("remove_item", null, Category.TABLES, ValueType.TEXT, null, null,
                 numeric("index", "1")),
-        TABLE_LENGTH("list_length", null, Category.TABLES, ValueType.TEXT, ValueType.NUMBER, null);
+        TABLE_LENGTH("list_length", null, Category.TABLES, ValueType.TEXT, ValueType.NUMBER, null),
+
+        PHYSICS_WORLD("create_world", null, Category.PHYSICS, null, null, null,
+                numeric("gravityX", "0"), numeric("gravityY", "500")),
+        PHYSICS_STEP("update_world", null, Category.PHYSICS, null, null, null),
+        PHYSICS_BODY("create_body", null, Category.PHYSICS, ValueType.TEXT, null, null,
+                numeric("X", "100"), numeric("Y", "100"), numeric("width", "32"),
+                numeric("height", "32"), new Input("dynamic", ValueType.BOOLEAN, "true")),
+        PHYSICS_VELOCITY("setLinearVelocity", null, Category.PHYSICS, ValueType.TEXT, null, null,
+                numeric("velocityX", "0"), numeric("velocityY", "0")),
+        PHYSICS_IMPULSE("applyLinearImpulse", null, Category.PHYSICS, ValueType.TEXT, null, null,
+                numeric("impulseX", "0"), numeric("impulseY", "-100")),
+        PHYSICS_X("getX", null, Category.PHYSICS, ValueType.TEXT, ValueType.NUMBER, null),
+        PHYSICS_Y("getY", null, Category.PHYSICS, ValueType.TEXT, ValueType.NUMBER, null),
+        PHYSICS_ANGLE("getAngle", null, Category.PHYSICS, ValueType.TEXT, ValueType.NUMBER, null),
+        PHYSICS_TOUCHING("isTouching", null, Category.PHYSICS, ValueType.TEXT, ValueType.BOOLEAN, null,
+                new Input("otherBody", ValueType.TEXT, "ground")),
+
+        ANIMATION_CREATE("create_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null,
+                new Input("sheet", ValueType.TEXT, "image"), numeric("frameWidth", "32"),
+                numeric("frameHeight", "32"), numeric("frames", "4"), numeric("fps", "8")),
+        ANIMATION_STEP("update_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null),
+        ANIMATION_DRAW("draw_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null,
+                numeric("X", "0"), numeric("Y", "0"), numeric("angle", "0"), numeric("scale", "1"));
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -235,6 +258,10 @@ final class NodeGraph {
         boolean isVariableChange() {
             return this == INCREASE_VARIABLE || this == DECREASE_VARIABLE || this == TOGGLE_VARIABLE;
         }
+        boolean isPhysics() { return category == Category.PHYSICS; }
+        boolean isAnimation() { return category == Category.ANIMATIONS; }
+        boolean isNamedPhysics() { return isPhysics() && parameterType != null; }
+        boolean isCalculatedRead() { return isTableRead() || this == PHYSICS_TOUCHING; }
         boolean isTable() { return category == Category.TABLES; }
         boolean isTableRead() { return isTable() && isValue() && this != TABLE_LENGTH; }
         boolean isTypedTableOperation() {
@@ -254,7 +281,8 @@ final class NodeGraph {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
                     || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
         }
-        boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia() || isTable(); }
+        boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia() || isTable()
+                || isNamedPhysics() || isAnimation(); }
         ValueType variableType() {
             if (this == TOGGLE_VARIABLE) return ValueType.BOOLEAN;
             if (isTypedTableOperation()) return isValue() ? dataOutputType : inputAt(inputCount() - 1).type;
@@ -407,7 +435,8 @@ final class NodeGraph {
             sources = new Node[kind.inputCount()];
             fallbacks = new String[kind.inputCount()];
             for (int i = 0; i < fallbacks.length; i++) fallbacks[i] = kind.inputAt(i).fallback;
-            text = kind.isTable() ? "items" : kind.isMedia() ? kind.category == Category.IMAGES ? "image" : "sound"
+            text = kind.isNamedPhysics() ? "body" : kind.isAnimation() ? "animation"
+                    : kind.isTable() ? "items" : kind.isMedia() ? kind.category == Category.IMAGES ? "image" : "sound"
                     : kind.hasNamedParameter() ? kind == Kind.REQUIRE_MODULE ? "module"
                     : kind == Kind.CALL_FUNCTION || kind == Kind.CALL_FUNCTION_ARG ? "print"
                     : "value" : defaultValue(kind.parameterType);
@@ -655,7 +684,7 @@ final class NodeGraph {
         for (Node node : nodes) {
             if (node.kind != Kind.AND && node.kind != Kind.OR) continue;
             Node right = node.dataSource(1);
-            if (right != null && (right.kind.operator != null || right.kind.isTableRead())) return true;
+            if (right != null && (right.kind.operator != null || right.kind.isCalculatedRead())) return true;
         }
         return false;
     }
@@ -941,11 +970,23 @@ final class NodeGraph {
         if (port < -1 || port >= kind.inputCount()) return null;
         String valid = validatedText(port < 0 ? kind.parameterType : kind.inputAt(port).type, value);
         if (valid == null) return null;
-        if (port < 0 && (kind.isVariable() || kind.isMedia() || kind.isTable()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
+        if (port < 0 && (kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
         if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
         if (port >= 0 && kind.isTable() && "index".equals(kind.inputAt(port).name)) {
             double index = Double.parseDouble(valid);
             if (index < 1 || index > Integer.MAX_VALUE || index != Math.floor(index)) return null;
+        }
+        if (port >= 0 && (kind.isPhysics() || kind.isAnimation())) {
+            String input = kind.inputAt(port).name;
+            if (input.equals("sheet") || input.equals("otherBody")) {
+                if (!VARIABLE_NAME.matcher(valid).matches()) return null;
+            } else if (input.equals("width") || input.equals("height") || input.equals("fps")
+                    || input.equals("frameWidth") || input.equals("frameHeight") || input.equals("frames")) {
+                double number = Double.parseDouble(valid);
+                if (number <= 0) return null;
+                if (input.startsWith("frame") && (number != Math.floor(number)
+                        || number > (input.equals("frames") ? 1024 : 32768))) return null;
+            }
         }
         if (port == 0 && kind.isMediaLoad() && !validMediaPath(valid)) return null;
         if (port == 0 && kind == Kind.AUDIO_VOLUME) {
@@ -1112,12 +1153,14 @@ final class NodeGraph {
     Preview preview() {
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
-        boolean variables = false, media = false, tables = false;
+        boolean variables = false, media = false, tables = false, physics = false, animations = false;
         for (Node node : nodes) {
             if (node.kind.input) disconnected++;
             if (node.kind.isVariable()) variables = true;
             if (node.kind.isMedia()) media = true;
             if (node.kind.isTable()) tables = true;
+            if (node.kind.isPhysics()) physics = true;
+            if (node.kind.isAnimation()) { animations = true; media = true; }
         }
         try {
             for (Kind kind : Kind.values()) {
@@ -1128,6 +1171,8 @@ final class NodeGraph {
                         if (variables) code.append("local _cl_variables = {}\n");
                         if (media) code.append("local _cl_media = {}\n");
                         if (tables) emitListHelpers(code);
+                        if (physics) emitPhysicsHelpers(code);
+                        if (animations) emitAnimationHelpers(code);
                     }
                     if (code.length() > 0) code.append('\n');
                     code.append("function ").append(kind.title)
@@ -1182,6 +1227,11 @@ final class NodeGraph {
                     code.append(arguments.get(i));
                 }
                 code.append(")\n");
+            } else if (action.kind.isPhysics()) {
+                emitPhysics(code, expressions, action, indent);
+                expressions.invalidate();
+            } else if (action.kind.isAnimation()) {
+                emitAnimation(code, expressions, action, indent);
             } else if (action.kind.isTable()) {
                 emitTable(code, expressions, action, indent);
                 expressions.invalidate();
@@ -1224,6 +1274,84 @@ final class NodeGraph {
             emittedActions++;
         }
         return emittedActions;
+    }
+
+    private static void emitPhysicsHelpers(StringBuilder code) {
+        code.append("local _cl_world, _cl_bodies = nil, {}\n")
+                .append("local function _cl_body(name)\n")
+                .append("    return assert(_cl_bodies[name], \"Body not created: \" .. name)\nend\n")
+                .append("local function _cl_create_body(name, x, y, w, h, dynamic)\n")
+                .append("    if _cl_bodies[name] then return end\n")
+                .append("    assert(w > 0 and h > 0, \"Invalid body dimensions\")\n")
+                .append("    local shape = love.physics.newRectangleShape(w, h)\n")
+                .append("    local body = love.physics.newBody(assert(_cl_world, \"World not created\"), x, y, dynamic and \"dynamic\" or \"static\")\n")
+                .append("    love.physics.newFixture(body, shape, 1)\n")
+                .append("    _cl_bodies[name] = body\nend\n");
+    }
+
+    private static String bodyAccess(Node node) {
+        return "_cl_body(" + quoteLua(node.text) + ")";
+    }
+
+    private static String physicsRead(Node node, String other) {
+        return bodyAccess(node) + ":isTouching(_cl_body(" + other + "))";
+    }
+
+    private void emitPhysics(StringBuilder code, DataExpressions expressions, Node node, String indent) {
+        java.util.ArrayList<String> args = new java.util.ArrayList<>();
+        for (int i = 0; i < node.kind.inputCount(); i++) args.add(expressions.input(node, i));
+        String joined = String.join(", ", args);
+        switch (node.kind) {
+            case PHYSICS_WORLD:
+                code.append(indent).append("if not _cl_world then _cl_world = love.physics.newWorld(")
+                        .append(joined).append(", true) end\n");
+                break;
+            case PHYSICS_STEP:
+                code.append(indent).append("assert(_cl_world, \"World not created\"):update(love.timer.getDelta())\n");
+                break;
+            case PHYSICS_BODY:
+                code.append(indent).append("_cl_create_body(").append(quoteLua(node.text))
+                        .append(", ").append(joined).append(")\n");
+                break;
+            case PHYSICS_VELOCITY: case PHYSICS_IMPULSE:
+                code.append(indent).append(bodyAccess(node)).append(':').append(node.kind.title)
+                        .append('(').append(joined).append(")\n");
+                break;
+            default: throw new IllegalStateException("Unknown physics action");
+        }
+    }
+
+    private static void emitAnimationHelpers(StringBuilder code) {
+        code.append("local _cl_animations = {}\n")
+                .append("local function _cl_animation(name)\n")
+                .append("    return assert(_cl_animations[name], \"Animation not created: \" .. name)\nend\n")
+                .append("local function _cl_create_animation(name, sheet, w, h, count, fps)\n")
+                .append("    if _cl_animations[name] then return end\n")
+                .append("    assert(w >= 1 and h >= 1 and w % 1 == 0 and h % 1 == 0 and count >= 1 and count <= 1024 and count % 1 == 0 and fps > 0, \"Invalid animation parameters\")\n")
+                .append("    local image = assert(_cl_media[\"image:\" .. sheet], \"Image not loaded: \" .. sheet)\n")
+                .append("    local iw, ih = image:getDimensions()\n")
+                .append("    local cols, rows = math.floor(iw / w), math.floor(ih / h)\n")
+                .append("    assert(cols >= 1 and rows >= 1 and count <= cols * rows, \"Frames exceed image bounds\")\n")
+                .append("    local quads = {}\n")
+                .append("    for i = 0, count - 1 do\n")
+                .append("        quads[i + 1] = love.graphics.newQuad((i % cols) * w, math.floor(i / cols) * h, w, h, iw, ih)\n")
+                .append("    end\n")
+                .append("    _cl_animations[name] = {image = image, quads = quads, fps = fps, frame = 0}\nend\n")
+                .append("local function _cl_step_animation(name)\n")
+                .append("    local a = _cl_animation(name)\n")
+                .append("    a.frame = (a.frame + love.timer.getDelta() * a.fps) % #a.quads\nend\n")
+                .append("local function _cl_draw_animation(name, x, y, angle, scale)\n")
+                .append("    local a = _cl_animation(name)\n")
+                .append("    love.graphics.draw(a.image, a.quads[math.floor(a.frame) + 1], x, y, math.rad(angle), scale)\nend\n");
+    }
+
+    private void emitAnimation(StringBuilder code, DataExpressions expressions, Node node, String indent) {
+        java.util.ArrayList<String> args = new java.util.ArrayList<>();
+        args.add(quoteLua(node.text));
+        for (int i = 0; i < node.kind.inputCount(); i++) args.add(expressions.input(node, i));
+        String helper = node.kind == Kind.ANIMATION_CREATE ? "_cl_create_animation"
+                : node.kind == Kind.ANIMATION_STEP ? "_cl_step_animation" : "_cl_draw_animation";
+        code.append(indent).append(helper).append('(').append(String.join(", ", args)).append(")\n");
     }
 
     /** Dense, one-based lists with explicit type checks for reads. */
@@ -1350,7 +1478,11 @@ final class NodeGraph {
             if (node.kind.isExternal()) return externalAccess(node.text);
             if (node.kind.category == Category.GRAPHICS) return node.kind.title + "()";
             if (node.kind == Kind.TABLE_LENGTH) return "(#" + listAccess(node) + ")";
-            if (node.kind.operator == null && !node.kind.isTableRead())
+            if (node.kind.isPhysics() && node.kind != Kind.PHYSICS_TOUCHING) {
+                String value = bodyAccess(node) + ":" + node.kind.title + "()";
+                return node.kind == Kind.PHYSICS_ANGLE ? "math.deg(" + value + ")" : value;
+            }
+            if (node.kind.operator == null && !node.kind.isCalculatedRead())
                 return literalLua(node.kind.parameterType, node.text);
             int index = nodes.indexOf(node);
             if (lazy) return lazyOutput(node, index);
@@ -1364,6 +1496,7 @@ final class NodeGraph {
                 }
                 code.append(indent).append(name).append(" = ");
                 if (node.kind.isTableRead()) code.append(listRead(node, left));
+                else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
                 else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
                 else code.append("(").append(left).append(") ").append(node.kind.operator)
                         .append(" (").append(right).append(")");
@@ -1390,6 +1523,7 @@ final class NodeGraph {
                         .append(indent).append("    if not _cl_calc.ready").append(key).append(" then\n")
                         .append(indent).append("        _cl_calc.values").append(key).append(" = ");
                 if (node.kind.isTableRead()) code.append(listRead(node, left));
+                else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
                 else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
                 else code.append("(").append(left).append(") ").append(node.kind.operator)
                         .append(" (").append(right).append(")");

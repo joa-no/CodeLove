@@ -490,6 +490,10 @@ final class NodeEditorView extends FrameLayout {
             return Workspace.isLightTheme() ? 0xFF3167A2 : 0xFF8CB8EF;
         if (category == NodeGraph.Category.GRAPHICS || category == NodeGraph.Category.IMAGES)
             return Workspace.isLightTheme() ? 0xFF9A446B : 0xFFEAA5C5;
+        if (category == NodeGraph.Category.PHYSICS)
+            return Workspace.isLightTheme() ? 0xFF925F35 : 0xFFE2B38A;
+        if (category == NodeGraph.Category.ANIMATIONS)
+            return Workspace.isLightTheme() ? 0xFF7851A0 : 0xFFC2A5EF;
         if (category == NodeGraph.Category.TABLES)
             return Workspace.isLightTheme() ? 0xFF527229 : 0xFFC1DA88;
         if (category == NodeGraph.Category.AUDIO)
@@ -585,6 +589,18 @@ final class NodeEditorView extends FrameLayout {
                 return activity.getString(R.string.cl_node_table_get);
             case TABLE_REMOVE: return activity.getString(R.string.cl_node_table_remove);
             case TABLE_LENGTH: return activity.getString(R.string.cl_node_table_length);
+            case PHYSICS_WORLD: return activity.getString(R.string.cl_node_physics_world);
+            case PHYSICS_STEP: return activity.getString(R.string.cl_node_physics_step);
+            case PHYSICS_BODY: return activity.getString(R.string.cl_node_physics_body);
+            case PHYSICS_VELOCITY: return activity.getString(R.string.cl_node_physics_velocity);
+            case PHYSICS_IMPULSE: return activity.getString(R.string.cl_node_physics_impulse);
+            case PHYSICS_X: return activity.getString(R.string.cl_node_physics_x);
+            case PHYSICS_Y: return activity.getString(R.string.cl_node_physics_y);
+            case PHYSICS_ANGLE: return activity.getString(R.string.cl_node_physics_angle);
+            case PHYSICS_TOUCHING: return activity.getString(R.string.cl_node_physics_touching);
+            case ANIMATION_CREATE: return activity.getString(R.string.cl_node_animation_create);
+            case ANIMATION_STEP: return activity.getString(R.string.cl_node_animation_step);
+            case ANIMATION_DRAW: return activity.getString(R.string.cl_node_animation_draw);
             default: return kind.title;
         }
     }
@@ -612,6 +628,8 @@ final class NodeEditorView extends FrameLayout {
             case IMAGES: return R.string.cl_node_category_images;
             case AUDIO: return R.string.cl_node_category_audio;
             case TABLES: return R.string.cl_node_category_tables;
+            case PHYSICS: return R.string.cl_node_category_physics;
+            case ANIMATIONS: return R.string.cl_node_category_animations;
             default: throw new IllegalArgumentException("Unknown node category");
         }
     }
@@ -863,6 +881,17 @@ final class NodeEditorView extends FrameLayout {
             case "amount": return activity.getString(R.string.cl_node_change_amount);
             case "path": return activity.getString(R.string.cl_node_media_path);
             case "index": return activity.getString(R.string.cl_node_table_index);
+            case "gravityX": return activity.getString(R.string.cl_node_physics_gravity_x);
+            case "gravityY": return activity.getString(R.string.cl_node_physics_gravity_y);
+            case "dynamic": return activity.getString(R.string.cl_node_physics_dynamic);
+            case "velocityX": case "impulseX": return "X";
+            case "velocityY": case "impulseY": return "Y";
+            case "otherBody": return activity.getString(R.string.cl_node_physics_other);
+            case "sheet": return activity.getString(R.string.cl_node_animation_sheet);
+            case "frameWidth": return activity.getString(R.string.cl_node_animation_frame_width);
+            case "frameHeight": return activity.getString(R.string.cl_node_animation_frame_height);
+            case "frames": return activity.getString(R.string.cl_node_animation_frames);
+            case "fps": return activity.getString(R.string.cl_node_animation_fps);
             case "angle": return activity.getString(R.string.cl_node_media_angle);
             case "scale": return activity.getString(R.string.cl_node_media_scale);
             case "stream": return activity.getString(R.string.cl_node_media_stream);
@@ -995,6 +1024,8 @@ final class NodeEditorView extends FrameLayout {
             case IMAGES: detail = R.string.cl_node_help_images; break;
             case AUDIO: detail = R.string.cl_node_help_audio; break;
             case TABLES: detail = R.string.cl_node_help_tables; break;
+            case PHYSICS: detail = R.string.cl_node_help_physics; break;
+            case ANIMATIONS: detail = R.string.cl_node_help_animations; break;
             default: detail = R.string.cl_node_help_debug;
         }
         StringBuilder message = new StringBuilder(activity.getString(detail));
@@ -1301,7 +1332,11 @@ final class NodeEditorView extends FrameLayout {
         java.util.TreeSet<String> names = new java.util.TreeSet<>();
         for (NodeGraph.Node candidate : current.nodes()) {
             if (candidate == excluded) continue;
-            if (kind.isTable()) {
+            if (kind.isPhysics()) {
+                if (candidate.kind == NodeGraph.Kind.PHYSICS_BODY) names.add(candidate.text());
+            } else if (kind.isAnimation()) {
+                if (candidate.kind == NodeGraph.Kind.ANIMATION_CREATE) names.add(candidate.text());
+            } else if (kind.isTable()) {
                 if (candidate.kind == NodeGraph.Kind.TABLE_CREATE) names.add(candidate.text());
             } else if (kind.isMedia()) {
                 if (candidate.kind.isMediaLoad() && candidate.kind.category == kind.category)
@@ -1622,9 +1657,12 @@ final class NodeEditorView extends FrameLayout {
                 cell.addView(choices, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 boolean multiline = !numeric && !named && !node.kind.isMedia()
+                        && !node.kind.isPhysics() && !node.kind.isAnimation()
                         && node.kind.category != NodeGraph.Category.COMPARISON;
                 boolean chooseResource = named && ((node.kind.isMedia() && !node.kind.isMediaLoad())
-                        || (node.kind.isTable() && node.kind != NodeGraph.Kind.TABLE_CREATE));
+                        || (node.kind.isTable() && node.kind != NodeGraph.Kind.TABLE_CREATE)
+                        || (node.kind.isNamedPhysics() && node.kind != NodeGraph.Kind.PHYSICS_BODY)
+                        || (node.kind.isAnimation() && node.kind != NodeGraph.Kind.ANIMATION_CREATE));
                 EditText value = numeric ? new ScrubNumberField() : chooseResource
                         ? new android.widget.AutoCompleteTextView(activity) : new EditText(activity);
                 fields[i] = value;
@@ -1643,7 +1681,7 @@ final class NodeEditorView extends FrameLayout {
                             | (multiline ? android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
                 value.setImeOptions((multiline ? EditorInfo.IME_ACTION_NONE : EditorInfo.IME_ACTION_DONE)
                         | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-                int max = named ? node.kind.isVariable() || node.kind.isMedia() || node.kind.isTable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
+                int max = named ? node.kind.isVariable() || node.kind.isMedia() || node.kind.isTable() || node.kind.isNamedPhysics() || node.kind.isAnimation() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
                         : NodeGraph.MAX_REFERENCE_LENGTH : NodeGraph.MAX_TEXT_LENGTH;
                 value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
                 value.setContentDescription(labels[i]);
@@ -2394,6 +2432,8 @@ final class NodeEditorView extends FrameLayout {
 
     private int parameterNameLabel(NodeGraph.Kind kind) {
         if (kind == NodeGraph.Kind.REQUIRE_MODULE) return R.string.cl_node_module_name;
+        if (kind.isNamedPhysics()) return R.string.cl_node_physics_name;
+        if (kind.isAnimation()) return R.string.cl_node_animation_name;
         if (kind.isTable()) return R.string.cl_node_table_name;
         if (kind.isMedia()) return R.string.cl_node_media_name;
         return kind.isExternal() ? R.string.cl_node_external_reference : R.string.cl_node_variable_name;
@@ -2801,7 +2841,7 @@ final class NodeEditorView extends FrameLayout {
             // their existing full parameter editor and are not flattened.
             field = new EditText(activity);
             styleVariantField(field, type, original, port < 0 && kind.hasNamedParameter()
-                    ? kind.isVariable() || kind.isMedia() || kind.isTable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
+                    ? kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
                     : NodeGraph.MAX_TEXT_LENGTH);
             field.setContentDescription(label);
             field.addTextChangedListener(new TextWatcher() {

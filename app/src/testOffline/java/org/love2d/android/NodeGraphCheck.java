@@ -595,7 +595,45 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkPhysicsAndAnimation() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node update = g.add(NodeGraph.Kind.UPDATE, 0, 0);
+        NodeGraph.Node draw = g.add(NodeGraph.Kind.DRAW, 0, 0);
+        NodeGraph.Node world = g.add(NodeGraph.Kind.PHYSICS_WORLD, 0, 0);
+        NodeGraph.Node body = g.add(NodeGraph.Kind.PHYSICS_BODY, 0, 0);
+        NodeGraph.Node image = g.add(NodeGraph.Kind.IMAGE_LOAD, 0, 0);
+        NodeGraph.Node anim = g.add(NodeGraph.Kind.ANIMATION_CREATE, 0, 0);
+        NodeGraph.Node step = g.add(NodeGraph.Kind.PHYSICS_STEP, 0, 0);
+        NodeGraph.Node advance = g.add(NodeGraph.Kind.ANIMATION_STEP, 0, 0);
+        NodeGraph.Node render = g.add(NodeGraph.Kind.ANIMATION_DRAW, 0, 0);
+        NodeGraph.Node x = g.add(NodeGraph.Kind.PHYSICS_X, 0, 0);
+        NodeGraph.Node angle = g.add(NodeGraph.Kind.PHYSICS_ANGLE, 0, 0);
+        require(g.connect(load, world) && g.connect(world, body) && g.connect(body, image)
+                && g.connect(image, anim) && g.connect(update, step) && g.connect(step, advance)
+                && g.connect(draw, render) && g.connectData(x, render, 0)
+                && g.connectData(angle, render, 2), "Physics and animation fixture");
+        String code = g.preview().code;
+        require(g.preview().isRunnable() && code.contains("love.physics.newWorld(0, 500, true)")
+                && code.contains("_cl_create_body(\"body\", 100, 100, 32, 32, true)")
+                && code.contains(":update(love.timer.getDelta())")
+                && code.contains("_cl_create_animation(\"animation\", \"image\", 32, 32, 4, 8)")
+                && code.contains("_cl_step_animation(\"animation\")")
+                && code.contains("_cl_draw_animation(\"animation\", _cl_body(\"body\"):getX(), 0, math.deg(_cl_body(\"body\"):getAngle()), 1)")
+                && code.contains("love.graphics.newQuad("), "Physics and animation Lua: " + code);
+        g.markSaved();
+        require(!g.setInputText(body, 2, "0") && !g.setInputText(anim, 3, "1025")
+                && !g.setInputText(anim, 1, "1.5") && !g.setInputText(anim, 4, "0")
+                && !g.isDirty(), "Invalid physics/animation parameters");
+        try {
+            String raw = NodeGraphStore.encode(g);
+            require(raw.equals(NodeGraphStore.encode(NodeGraphStore.decode(raw)))
+                    && NodeGraphStore.decode(raw).preview().code.equals(code), "Physics/animation round trip");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
+
     public static void main(String[] args) {
+        checkPhysicsAndAnimation();
         checkLists();
         checkListExpressionCache();
         checkMedia();
