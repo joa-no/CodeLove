@@ -522,12 +522,13 @@ final class NodeEditorView extends FrameLayout {
     private String nodeTitle(NodeGraph.Kind kind) {
         if (kind.isVariableChange() || kind.isAudioControl()) return variantLabel(kind);
         if (kind.category == NodeGraph.Category.MATH || kind.category == NodeGraph.Category.COMPARISON)
-            return familyTitle(kind) + " (" + kind.operator + ")";
+            return variantLabel(kind) + " (" + kind.operator + ")";
         return familyTitle(kind);
     }
 
     private String variantLabel(NodeGraph.Kind kind) {
         switch (kind) {
+            case PRINT: return activity.getString(R.string.cl_node_console_print);
             case TEXT: return activity.getString(R.string.cl_node_value_text);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
             case BOOLEAN: return activity.getString(R.string.cl_node_value_boolean);
@@ -3556,9 +3557,7 @@ final class NodeEditorView extends FrameLayout {
             paint.setColor(accent);
             c.save();
             c.clipRect(x + 10, y, x + W - 5, y + 26);
-            String title = n.kind.category == NodeGraph.Category.MATH
-                    ? activity.getString(R.string.cl_node_math_short, n.kind.operator)
-                    : nodeTitle(n.kind);
+            String title = nodeTitle(n.kind);
             c.drawText(title, x + 11, y + 17, paint);
             c.restore();
             paint.setTypeface(Typeface.DEFAULT);

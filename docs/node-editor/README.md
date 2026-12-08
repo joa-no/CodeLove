@@ -22,6 +22,8 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 
 ## Node reference
 
+**Node titles:** the selected operation appears on the canvas, e.g. Add (+), Subtract (-), Greater than (>) and Equal to (==). The catalog retains the operation families.
+
 ### Events
 
 - **`love.load`** — Runs once at game startup; initialize resources and state.
@@ -101,7 +103,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 
 - **Load audio** — Load a named sound from the project. Static for short effects, Stream for music; Android preview may support different formats from LÖVE.
 - **Audio control** — Select play/resume, pause or stop for a loaded resource.
-- **Audio looping** — Set whether playback repeats.
+- **Repeat audio** — Set whether playback repeats.
 - **Audio volume** — Set volume from 0 (silent) to 1 (full).
 
 ### Tables (lists)
@@ -115,7 +117,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 
 ### Physics
 
-- **Create world** — Create the single physics world with X/Y gravity. Positive Y points down.
+- **Create physics world** — Create the single physics world with X/Y gravity. Positive Y points down.
 - **Update physics** — Advance the world; connect once to love.update.
 - **Create rectangular body** — Create a named rectangle at center X/Y, width and height, dynamic or static. It is not drawn automatically.
 - **Set velocity** — Set the named body's horizontal and vertical velocity.
@@ -123,7 +125,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 - **Body X** — Output the body's center X.
 - **Body Y** — Output the body's center Y.
 - **Body angle (degrees)** — Output the body rotation in degrees.
-- **Bodies touching** — Output whether two named bodies are currently touching. Not a collision-event callback.
+- **Check contact** — Output whether two named bodies are currently touching. Not a collision-event callback.
 
 ### Animations
 
@@ -133,7 +135,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 
 ### Debugging
 
-- **`print`** — Print a value to the runtime console, not the screen. Use for debugging.
+- **Print to console** (`print`) — Print a value to the runtime console, not the screen. Use for debugging.
 
 ## Important limits
 

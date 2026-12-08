@@ -492,8 +492,8 @@
     <string name="cl_node_reference_vertical">Portrait</string>
     <string name="cl_node_category_comparison">Comparison</string>
     <string name="cl_node_category_logic">Logic</string>
-    <string name="cl_node_logic_equal">Equal</string>
-    <string name="cl_node_logic_not_equal">Not equal</string>
+    <string name="cl_node_logic_equal">Equal to</string>
+    <string name="cl_node_logic_not_equal">Not equal to</string>
     <string name="cl_node_logic_greater">Greater than</string>
     <string name="cl_node_logic_less">Less than</string>
     <string name="cl_node_logic_greater_equal">Greater or equal</string>
@@ -567,7 +567,6 @@
     <string name="cl_node_comparison">Comparison</string>
     <string name="cl_node_existing_variables">Existing variables</string>
     <string name="cl_node_operand_type">Value type</string>
-    <string name="cl_node_math_short">Math (%1$s)</string>
     <string name="cl_node_variant_connected">Some options are unavailable because of existing connections.</string>
     <string name="cl_node_compatible_catalog">Compatible nodes</string>
     <string name="cl_node_choose_input">Choose input</string>
@@ -586,7 +585,7 @@
     <string name="cl_node_audio_play">Play audio</string>
     <string name="cl_node_audio_pause">Pause audio</string>
     <string name="cl_node_audio_stop">Stop audio</string>
-    <string name="cl_node_audio_loop">Audio looping</string>
+    <string name="cl_node_audio_loop">Repeat audio</string>
     <string name="cl_node_audio_volume">Audio volume</string>
     <string name="cl_node_media_path">File path in project</string>
     <string name="cl_node_media_name">Resource name</string>
@@ -610,7 +609,7 @@
     <string name="cl_node_help_tables">Create a named list, normally in love.load. Add items to the end, replace or remove an existing position, read an item of the selected type, or count items. Positions start at 1. Creating the same list again clears it. Invalid positions and wrong read types report a Lua error.</string>
     <string name="cl_node_category_physics">Physics</string>
     <string name="cl_node_category_animations">Animations</string>
-    <string name="cl_node_physics_world">Create world</string>
+    <string name="cl_node_physics_world">Create physics world</string>
     <string name="cl_node_physics_step">Update physics</string>
     <string name="cl_node_physics_body">Create rectangular body</string>
     <string name="cl_node_physics_velocity">Set velocity</string>
@@ -618,7 +617,7 @@
     <string name="cl_node_physics_x">Body X</string>
     <string name="cl_node_physics_y">Body Y</string>
     <string name="cl_node_physics_angle">Body angle (degrees)</string>
-    <string name="cl_node_physics_touching">Bodies touching</string>
+    <string name="cl_node_physics_touching">Check contact</string>
     <string name="cl_node_animation_create">Create animation</string>
     <string name="cl_node_animation_step">Update animation</string>
     <string name="cl_node_animation_draw">Draw animation</string>
@@ -634,7 +633,7 @@
     <string name="cl_node_physics_name">Body name</string>
     <string name="cl_node_animation_name">Animation name</string>
     <string name="cl_node_help_physics">Create one world and named rectangular bodies in love.load. Dynamic bodies move and collide; static bodies form floors and walls. Update physics once per love.update. Read body positions and angles to draw graphics; bodies are not drawn automatically. Touching checks current contact, not every collision event.</string>
-    <string name="cl_node_help_animations">Load a sprite sheet using Load image. Create a named animation from the loaded image in love.load. Frames start at the top left and advance left to right, then to the next row. Update once in love.update and draw in love.draw. The animation repeats continuously; quads are created once.</string>
+    <string name="cl_node_help_animations">Load a sprite sheet using Load image. Create a named animation in love.load. Choose frame size and FPS, then use a frame count from the top left or select individual frames in playback order. Update once in love.update and draw in love.draw. Playback loops continuously.</string>
     <string name="cl_node_choose_asset">Choose project file</string>
     <string name="cl_node_asset_loading">Loading files…</string>
     <string name="cl_node_asset_error">Could not list this folder.</string>
@@ -649,4 +648,5 @@
     <string name="cl_node_animation_select_frames">Select frames</string>
     <string name="cl_node_animation_first_frames">Use first frames</string>
     <string name="cl_node_animation_select_hint">Tap a frame to add or remove it. Playback follows the listed order.</string>
+    <string name="cl_node_console_print">Print to console</string>
 </resources>

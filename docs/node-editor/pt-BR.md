@@ -22,6 +22,8 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 
 ## Referência dos nós
 
+**Títulos dos nós:** a operação selecionada aparece na caixa, como Somar (+), Subtrair (-), Maior que (>) e Igual a (==). O catálogo mantém as famílias de operações.
+
 ### Eventos
 
 - **`love.load`** — Executa uma vez no início; inicialize recursos e estado.
@@ -101,7 +103,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 
 - **Carregar áudio** — Carrega som pelo nome. Static para efeitos curtos, Stream para músicas; a pré-escuta Android pode aceitar formatos diferentes do LÖVE.
 - **Controle de áudio** — Escolha reproduzir/retomar, pausar ou parar um recurso carregado.
-- **Repetição do áudio** — Define se a reprodução se repete.
+- **Repetir áudio** — Define se a reprodução se repete.
 - **Volume do áudio** — Define volume de 0 (mudo) a 1 (máximo).
 
 ### Tabelas (listas)
@@ -115,7 +117,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 
 ### Física
 
-- **Criar mundo** — Cria o único mundo físico com gravidade X/Y. Y positivo aponta para baixo.
+- **Criar mundo físico** — Cria o único mundo físico com gravidade X/Y. Y positivo aponta para baixo.
 - **Atualizar física** — Avança o mundo; conecte uma vez a love.update.
 - **Criar corpo retangular** — Cria retângulo com nome, centro X/Y, largura e altura, dinâmico ou estático. Não desenha automaticamente.
 - **Definir velocidade** — Define a velocidade horizontal e vertical do corpo nomeado.
@@ -123,7 +125,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 - **Posição X do corpo** — Fornece o X do centro do corpo.
 - **Posição Y do corpo** — Fornece o Y do centro do corpo.
 - **Ângulo do corpo (graus)** — Fornece a rotação do corpo em graus.
-- **Corpos em contato** — Fornece se dois corpos nomeados estão em contato agora. Não é evento de colisão.
+- **Verificar contato** — Fornece se dois corpos nomeados estão em contato agora. Não é evento de colisão.
 
 ### Animações
 
@@ -133,7 +135,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 
 ### Depuração
 
-- **`print`** — Envia um valor ao console de execução, não à tela. Use para depurar.
+- **Imprimir no console** (`print`) — Envia um valor ao console de execução, não à tela. Use para depurar.
 
 ## Limitações importantes
 

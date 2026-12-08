@@ -492,8 +492,8 @@
     <string name="cl_node_reference_vertical">Vertical</string>
     <string name="cl_node_category_comparison">Comparação</string>
     <string name="cl_node_category_logic">Lógica</string>
-    <string name="cl_node_logic_equal">Igual</string>
-    <string name="cl_node_logic_not_equal">Diferente</string>
+    <string name="cl_node_logic_equal">Igual a</string>
+    <string name="cl_node_logic_not_equal">Diferente de</string>
     <string name="cl_node_logic_greater">Maior que</string>
     <string name="cl_node_logic_less">Menor que</string>
     <string name="cl_node_logic_greater_equal">Maior ou igual</string>
@@ -567,7 +567,6 @@
     <string name="cl_node_comparison">Comparação</string>
     <string name="cl_node_existing_variables">Variáveis existentes</string>
     <string name="cl_node_operand_type">Tipo de valor</string>
-    <string name="cl_node_math_short">Matemática (%1$s)</string>
     <string name="cl_node_variant_connected">Algumas opções estão indisponíveis devido às conexões existentes.</string>
     <string name="cl_node_compatible_catalog">Nós compatíveis</string>
     <string name="cl_node_choose_input">Escolha a entrada</string>
@@ -586,7 +585,7 @@
     <string name="cl_node_audio_play">Reproduzir</string>
     <string name="cl_node_audio_pause">Pausar</string>
     <string name="cl_node_audio_stop">Parar</string>
-    <string name="cl_node_audio_loop">Repetição do áudio</string>
+    <string name="cl_node_audio_loop">Repetir áudio</string>
     <string name="cl_node_audio_volume">Volume do áudio</string>
     <string name="cl_node_media_path">Caminho do arquivo no projeto</string>
     <string name="cl_node_media_name">Nome do recurso</string>
@@ -610,7 +609,7 @@
     <string name="cl_node_help_tables">Crie uma lista com um nome, normalmente em love.load. Adicione itens ao final, substitua ou remova uma posição existente, leia um item do tipo selecionado ou conte os itens. As posições começam em 1. Criar a mesma lista novamente limpa seu conteúdo. Posições inválidas e tipos de leitura incorretos geram um erro Lua.</string>
     <string name="cl_node_category_physics">Física</string>
     <string name="cl_node_category_animations">Animações</string>
-    <string name="cl_node_physics_world">Criar mundo</string>
+    <string name="cl_node_physics_world">Criar mundo físico</string>
     <string name="cl_node_physics_step">Atualizar física</string>
     <string name="cl_node_physics_body">Criar corpo retangular</string>
     <string name="cl_node_physics_velocity">Definir velocidade</string>
@@ -618,7 +617,7 @@
     <string name="cl_node_physics_x">Posição X do corpo</string>
     <string name="cl_node_physics_y">Posição Y do corpo</string>
     <string name="cl_node_physics_angle">Ângulo do corpo (graus)</string>
-    <string name="cl_node_physics_touching">Corpos em contato</string>
+    <string name="cl_node_physics_touching">Verificar contato</string>
     <string name="cl_node_animation_create">Criar animação</string>
     <string name="cl_node_animation_step">Atualizar animação</string>
     <string name="cl_node_animation_draw">Desenhar animação</string>
@@ -634,7 +633,7 @@
     <string name="cl_node_physics_name">Nome do corpo</string>
     <string name="cl_node_animation_name">Nome da animação</string>
     <string name="cl_node_help_physics">Crie um mundo e corpos retangulares com nomes em love.load. Corpos dinâmicos se movem e colidem; corpos estáticos formam pisos e paredes. Atualize a física uma vez por love.update. Leia posições e ângulos para desenhar; os corpos não são desenhados automaticamente. O contato verifica a colisão atual, não todos os eventos de colisão.</string>
-    <string name="cl_node_help_animations">Carregue uma folha de sprites com Carregar imagem. Crie uma animação com nome a partir da imagem carregada em love.load. Os quadros começam no canto superior esquerdo, seguem da esquerda para a direita e passam à próxima linha. Atualize uma vez em love.update e desenhe em love.draw. A animação se repete continuamente; os recortes são criados uma única vez.</string>
+    <string name="cl_node_help_animations">Carregue uma spritesheet com Carregar imagem. Crie uma animação com nome em love.load. Defina o tamanho dos quadros e FPS; use a quantidade a partir do canto superior esquerdo ou selecione quadros individuais na ordem de reprodução. Atualize uma vez em love.update e desenhe em love.draw. A animação se repete continuamente.</string>
     <string name="cl_node_choose_asset">Escolher arquivo do projeto</string>
     <string name="cl_node_asset_loading">Carregando arquivos…</string>
     <string name="cl_node_asset_error">Não foi possível listar esta pasta.</string>
@@ -649,4 +648,5 @@
     <string name="cl_node_animation_select_frames">Selecionar quadros</string>
     <string name="cl_node_animation_first_frames">Usar primeiros quadros</string>
     <string name="cl_node_animation_select_hint">Toque em um quadro para adicionar ou remover. A ordem da lista define a reprodução.</string>
+    <string name="cl_node_console_print">Imprimir no console</string>
 </resources>

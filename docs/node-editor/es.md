@@ -22,6 +22,8 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 
 ## Referencia de nodos
 
+**Títulos de nodos:** la operación elegida aparece en la caja, por ejemplo Sumar (+), Restar (-), Mayor que (>) e Igual a (==). El catálogo conserva las familias de operaciones.
+
 ### Eventos
 
 - **`love.load`** — Se ejecuta una vez al iniciar; inicializa recursos y estado.
@@ -101,7 +103,7 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 
 - **Cargar audio** — Carga sonido por nombre. Static para efectos breves, Stream para música; la escucha Android puede admitir formatos distintos de LÖVE.
 - **Control de audio** — Elige reproducir/reanudar, pausar o detener un recurso cargado.
-- **Repetición del audio** — Define si la reproducción se repite.
+- **Repetir audio** — Define si la reproducción se repite.
 - **Volumen del audio** — Define volumen de 0 (silencio) a 1 (máximo).
 
 ### Tablas (listas)
@@ -115,7 +117,7 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 
 ### Física
 
-- **Crear mundo** — Crea el único mundo físico con gravedad X/Y. Y positivo apunta hacia abajo.
+- **Crear mundo físico** — Crea el único mundo físico con gravedad X/Y. Y positivo apunta hacia abajo.
 - **Actualizar física** — Avanza el mundo; conecta una vez a love.update.
 - **Crear cuerpo rectangular** — Crea rectángulo con nombre, centro X/Y, ancho y alto, dinámico o estático. No lo dibuja automáticamente.
 - **Definir velocidad** — Define la velocidad horizontal y vertical del cuerpo nombrado.
@@ -123,7 +125,7 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 - **Posición X del cuerpo** — Entrega X del centro del cuerpo.
 - **Posición Y del cuerpo** — Entrega Y del centro del cuerpo.
 - **Ángulo del cuerpo (grados)** — Entrega la rotación del cuerpo en grados.
-- **Cuerpos en contacto** — Entrega si dos cuerpos nombrados están en contacto ahora. No es evento de colisión.
+- **Comprobar contacto** — Entrega si dos cuerpos nombrados están en contacto ahora. No es evento de colisión.
 
 ### Animaciones
 
@@ -133,7 +135,7 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 
 ### Depuración
 
-- **`print`** — Envía un valor a la consola de ejecución, no a la pantalla. Úsalo para depurar.
+- **Imprimir en consola** (`print`) — Envía un valor a la consola de ejecución, no a la pantalla. Úsalo para depurar.
 
 ## Limitaciones importantes
 
