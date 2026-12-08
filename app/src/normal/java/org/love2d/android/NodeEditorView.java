@@ -490,6 +490,8 @@ final class NodeEditorView extends FrameLayout {
             return Workspace.isLightTheme() ? 0xFF3167A2 : 0xFF8CB8EF;
         if (category == NodeGraph.Category.GRAPHICS || category == NodeGraph.Category.IMAGES)
             return Workspace.isLightTheme() ? 0xFF9A446B : 0xFFEAA5C5;
+        if (category == NodeGraph.Category.TABLES)
+            return Workspace.isLightTheme() ? 0xFF527229 : 0xFFC1DA88;
         if (category == NodeGraph.Category.AUDIO)
             return Workspace.isLightTheme() ? 0xFF266D75 : 0xFF83CDD2;
         return category == NodeGraph.Category.VALUES ? dataColor()
@@ -574,6 +576,15 @@ final class NodeEditorView extends FrameLayout {
             case AUDIO_STOP: return activity.getString(R.string.cl_node_audio_stop);
             case AUDIO_LOOP: return activity.getString(R.string.cl_node_audio_loop);
             case AUDIO_VOLUME: return activity.getString(R.string.cl_node_audio_volume);
+            case TABLE_CREATE: return activity.getString(R.string.cl_node_table_create);
+            case TABLE_APPEND_NUMBER: case TABLE_APPEND_TEXT: case TABLE_APPEND_BOOLEAN:
+                return activity.getString(R.string.cl_node_table_append);
+            case TABLE_SET_NUMBER: case TABLE_SET_TEXT: case TABLE_SET_BOOLEAN:
+                return activity.getString(R.string.cl_node_table_set);
+            case TABLE_GET_NUMBER: case TABLE_GET_TEXT: case TABLE_GET_BOOLEAN:
+                return activity.getString(R.string.cl_node_table_get);
+            case TABLE_REMOVE: return activity.getString(R.string.cl_node_table_remove);
+            case TABLE_LENGTH: return activity.getString(R.string.cl_node_table_length);
             default: return kind.title;
         }
     }
@@ -600,6 +611,7 @@ final class NodeEditorView extends FrameLayout {
             case GRAPHICS: return R.string.cl_node_category_graphics;
             case IMAGES: return R.string.cl_node_category_images;
             case AUDIO: return R.string.cl_node_category_audio;
+            case TABLES: return R.string.cl_node_category_tables;
             default: throw new IllegalArgumentException("Unknown node category");
         }
     }
@@ -850,6 +862,7 @@ final class NodeEditorView extends FrameLayout {
             case "value": return activity.getString(R.string.cl_node_value_input);
             case "amount": return activity.getString(R.string.cl_node_change_amount);
             case "path": return activity.getString(R.string.cl_node_media_path);
+            case "index": return activity.getString(R.string.cl_node_table_index);
             case "angle": return activity.getString(R.string.cl_node_media_angle);
             case "scale": return activity.getString(R.string.cl_node_media_scale);
             case "stream": return activity.getString(R.string.cl_node_media_stream);
@@ -981,6 +994,7 @@ final class NodeEditorView extends FrameLayout {
             case GRAPHICS: detail = R.string.cl_node_help_graphics; break;
             case IMAGES: detail = R.string.cl_node_help_images; break;
             case AUDIO: detail = R.string.cl_node_help_audio; break;
+            case TABLES: detail = R.string.cl_node_help_tables; break;
             default: detail = R.string.cl_node_help_debug;
         }
         StringBuilder message = new StringBuilder(activity.getString(detail));
@@ -1099,7 +1113,7 @@ final class NodeEditorView extends FrameLayout {
             variableList = catalogText("⌄", 20, Workspace.COLOR_FOLDER);
             variableList.setGravity(Gravity.CENTER);
             variableList.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            variableList.setContentDescription(activity.getString(transport
+            variableList.setContentDescription(activity.getString(transport || originalKind.isTable()
                     ? R.string.cl_node_existing_resources : R.string.cl_node_existing_variables));
             variableList.setFocusable(true);
             variableList.setOnClickListener(v -> {
@@ -1287,7 +1301,9 @@ final class NodeEditorView extends FrameLayout {
         java.util.TreeSet<String> names = new java.util.TreeSet<>();
         for (NodeGraph.Node candidate : current.nodes()) {
             if (candidate == excluded) continue;
-            if (kind.isMedia()) {
+            if (kind.isTable()) {
+                if (candidate.kind == NodeGraph.Kind.TABLE_CREATE) names.add(candidate.text());
+            } else if (kind.isMedia()) {
                 if (candidate.kind.isMediaLoad() && candidate.kind.category == kind.category)
                     names.add(candidate.text());
             } else if (kind.isVariable() && candidate.kind.isVariable() && candidate.kind.input
@@ -1607,7 +1623,8 @@ final class NodeEditorView extends FrameLayout {
             } else {
                 boolean multiline = !numeric && !named && !node.kind.isMedia()
                         && node.kind.category != NodeGraph.Category.COMPARISON;
-                boolean chooseResource = named && node.kind.isMedia() && !node.kind.isMediaLoad();
+                boolean chooseResource = named && ((node.kind.isMedia() && !node.kind.isMediaLoad())
+                        || (node.kind.isTable() && node.kind != NodeGraph.Kind.TABLE_CREATE));
                 EditText value = numeric ? new ScrubNumberField() : chooseResource
                         ? new android.widget.AutoCompleteTextView(activity) : new EditText(activity);
                 fields[i] = value;
@@ -1626,7 +1643,7 @@ final class NodeEditorView extends FrameLayout {
                             | (multiline ? android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
                 value.setImeOptions((multiline ? EditorInfo.IME_ACTION_NONE : EditorInfo.IME_ACTION_DONE)
                         | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-                int max = named ? node.kind.isVariable() || node.kind.isMedia() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
+                int max = named ? node.kind.isVariable() || node.kind.isMedia() || node.kind.isTable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
                         : NodeGraph.MAX_REFERENCE_LENGTH : NodeGraph.MAX_TEXT_LENGTH;
                 value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
                 value.setContentDescription(labels[i]);
@@ -2377,6 +2394,7 @@ final class NodeEditorView extends FrameLayout {
 
     private int parameterNameLabel(NodeGraph.Kind kind) {
         if (kind == NodeGraph.Kind.REQUIRE_MODULE) return R.string.cl_node_module_name;
+        if (kind.isTable()) return R.string.cl_node_table_name;
         if (kind.isMedia()) return R.string.cl_node_media_name;
         return kind.isExternal() ? R.string.cl_node_external_reference : R.string.cl_node_variable_name;
     }
@@ -2783,7 +2801,7 @@ final class NodeEditorView extends FrameLayout {
             // their existing full parameter editor and are not flattened.
             field = new EditText(activity);
             styleVariantField(field, type, original, port < 0 && kind.hasNamedParameter()
-                    ? kind.isVariable() || kind.isMedia() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
+                    ? kind.isVariable() || kind.isMedia() || kind.isTable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
                     : NodeGraph.MAX_TEXT_LENGTH);
             field.setContentDescription(label);
             field.addTextChangedListener(new TextWatcher() {
@@ -3150,7 +3168,8 @@ final class NodeEditorView extends FrameLayout {
                         : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
                 c.save();
                 c.clipRect(x + 10, y + 28, x + W - 10, y + 58);
-                if (n.kind.isVariable()) detail += " · " + valueTypeLabel(n.kind.variableType());
+                if (n.kind.isVariable() || n.kind.isTypedTableOperation())
+                    detail += " · " + valueTypeLabel(n.kind.variableType());
                 c.drawText(detail.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
                         x + 11, y + 43, paint);
                 c.restore();

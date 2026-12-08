@@ -598,4 +598,14 @@
     <string name="cl_node_help_images">Carregue uma imagem pelo caminho relativo ao projeto, normalmente em love.load. Desenhe a imagem com o mesmo nome em love.draw; escala 1 mantém o tamanho original. Carregar o mesmo nome novamente não substitui o recurso.</string>
     <string name="cl_node_help_audio">Carregue o áudio pelo caminho relativo ao projeto, normalmente em love.load. Ative o streaming para músicas e desative para efeitos curtos. Use o mesmo nome para reproduzir, pausar, parar, definir repetição ou volume. Carregar o mesmo nome novamente não substitui o recurso.</string>
     <string name="cl_node_existing_resources">Recursos existentes</string>
+    <string name="cl_node_category_tables">Tabelas (listas)</string>
+    <string name="cl_node_table_create">Criar lista</string>
+    <string name="cl_node_table_append">Adicionar item</string>
+    <string name="cl_node_table_set">Substituir item</string>
+    <string name="cl_node_table_get">Ler item</string>
+    <string name="cl_node_table_remove">Remover item</string>
+    <string name="cl_node_table_length">Quantidade de itens</string>
+    <string name="cl_node_table_index">Posição (começa em 1)</string>
+    <string name="cl_node_table_name">Nome da lista</string>
+    <string name="cl_node_help_tables">Crie uma lista com um nome, normalmente em love.load. Adicione itens ao final, substitua ou remova uma posição existente, leia um item do tipo selecionado ou conte os itens. As posições começam em 1. Criar a mesma lista novamente limpa seu conteúdo. Posições inválidas e tipos de leitura incorretos geram um erro Lua.</string>
 </resources>

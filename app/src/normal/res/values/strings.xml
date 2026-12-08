@@ -598,4 +598,14 @@
     <string name="cl_node_help_images">Load an image using its project-relative path, normally in love.load. Draw the loaded image by the same name in love.draw; scale 1 is the original size. Loading the same name again does not replace the resource.</string>
     <string name="cl_node_help_audio">Load audio by its project-relative path, normally in love.load. Enable streaming for music and disable it for short effects. Use the same name to play, pause, stop, set looping or volume. Loading the same name again does not replace the resource.</string>
     <string name="cl_node_existing_resources">Existing resources</string>
+    <string name="cl_node_category_tables">Tables (lists)</string>
+    <string name="cl_node_table_create">Create list</string>
+    <string name="cl_node_table_append">Add item</string>
+    <string name="cl_node_table_set">Replace item</string>
+    <string name="cl_node_table_get">Read item</string>
+    <string name="cl_node_table_remove">Remove item</string>
+    <string name="cl_node_table_length">Item count</string>
+    <string name="cl_node_table_index">Position (starts at 1)</string>
+    <string name="cl_node_table_name">List name</string>
+    <string name="cl_node_help_tables">Create a named list, normally in love.load. Add items to the end, replace or remove an existing position, read an item of the selected type, or count items. Positions start at 1. Creating the same list again clears it. Invalid positions and wrong read types report a Lua error.</string>
 </resources>

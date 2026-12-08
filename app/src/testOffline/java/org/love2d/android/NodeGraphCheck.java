@@ -424,7 +424,7 @@ public final class NodeGraphCheck {
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
-        require(families == 6, "Exactly six configurable catalog families");
+        require(families == 9, "Exactly nine configurable catalog families");
     }
 
     private static void checkConnectedCreation() {
@@ -525,7 +525,43 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkLists() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node create = g.add(NodeGraph.Kind.TABLE_CREATE, 0, 0);
+        NodeGraph.Node append = g.add(NodeGraph.Kind.TABLE_APPEND_BOOLEAN, 0, 0);
+        NodeGraph.Node set = g.add(NodeGraph.Kind.TABLE_SET_BOOLEAN, 0, 0);
+        NodeGraph.Node read = g.add(NodeGraph.Kind.TABLE_GET_BOOLEAN, 0, 0);
+        NodeGraph.Node size = g.add(NodeGraph.Kind.TABLE_LENGTH, 0, 0);
+        NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node printSize = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node remove = g.add(NodeGraph.Kind.TABLE_REMOVE, 0, 0);
+        require(g.connect(load, create) && g.connect(create, append) && g.connect(append, set)
+                && g.connect(set, print) && g.connect(print, remove) && g.connect(remove, printSize)
+                && g.connectData(read, print) && g.connectData(size, printSize)
+                && g.setInputText(set, 1, "true"), "List fixture");
+        String code = g.preview().code;
+        require(g.preview().isRunnable() && code.contains("_cl_lists[\"items\"] = {}")
+                && code.contains("table.insert(_cl_list(\"items\"), false)")
+                && code.contains("_cl_list(\"items\")[_cl_index(_cl_list(\"items\"), 1)] = true")
+                && code.contains("_cl_item(_cl_list(\"items\"), 1, \"boolean\")")
+                && code.contains("table.remove(_cl_list(\"items\"), _cl_index(_cl_list(\"items\"), 1))")
+                && code.contains("print((#_cl_list(\"items\")))"), "List Lua: " + code);
+        g.markSaved();
+        require(!g.setInputText(read, 0, "0") && !g.setInputText(read, 0, "1.5")
+                && !g.setText(create, "bad name") && !g.isDirty(), "Reject invalid list parameters");
+        require(g.setVariantParameters(append, NodeGraph.Kind.TABLE_APPEND_TEXT, "items", new String[]{"item"})
+                && append.next == set, "Switch append type");
+        try {
+            String raw = NodeGraphStore.encode(g);
+            NodeGraph restored = NodeGraphStore.decode(raw);
+            require(raw.equals(NodeGraphStore.encode(restored))
+                    && restored.preview().code.equals(g.preview().code), "List round trip");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
+
     public static void main(String[] args) {
+        checkLists();
         checkMedia();
         checkVariableChanges();
         checkConnectedCreation();

@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -125,7 +125,21 @@ final class NodeGraph {
         AUDIO_LOOP("setLooping", null, Category.AUDIO, ValueType.TEXT, null, null,
                 new Input("loop", ValueType.BOOLEAN, "true")),
         AUDIO_VOLUME("setVolume", null, Category.AUDIO, ValueType.TEXT, null, null,
-                numeric("volume", "1"));
+                numeric("volume", "1")),
+
+        TABLE_CREATE("create_list", null, Category.TABLES, ValueType.TEXT, null, null),
+        TABLE_APPEND_NUMBER("append_number", false, false, ValueType.NUMBER),
+        TABLE_APPEND_TEXT("append_text", false, false, ValueType.TEXT),
+        TABLE_APPEND_BOOLEAN("append_boolean", false, false, ValueType.BOOLEAN),
+        TABLE_SET_NUMBER("set_item_number", true, false, ValueType.NUMBER),
+        TABLE_SET_TEXT("set_item_text", true, false, ValueType.TEXT),
+        TABLE_SET_BOOLEAN("set_item_boolean", true, false, ValueType.BOOLEAN),
+        TABLE_GET_NUMBER("get_item_number", true, true, ValueType.NUMBER),
+        TABLE_GET_TEXT("get_item_text", true, true, ValueType.TEXT),
+        TABLE_GET_BOOLEAN("get_item_boolean", true, true, ValueType.BOOLEAN),
+        TABLE_REMOVE("remove_item", null, Category.TABLES, ValueType.TEXT, null, null,
+                numeric("index", "1")),
+        TABLE_LENGTH("list_length", null, Category.TABLES, ValueType.TEXT, ValueType.NUMBER, null);
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -160,6 +174,13 @@ final class NodeGraph {
                     new Input("A", operand, defaultValue(operand)),
                     new Input("B", operand, defaultValue(operand)));
         }
+        Kind(String title, boolean indexed, boolean read, ValueType type) {
+            this(title, null, Category.TABLES, ValueType.TEXT, read ? type : null, null,
+                    read ? new Input[]{numeric("index", "1")}
+                    : indexed ? new Input[]{numeric("index", "1"), new Input("value", type, defaultValue(type))}
+                    : new Input[]{new Input("value", type, defaultValue(type))});
+        }
+
         Kind(String title, String callbackParameters, Category category,
                 ValueType parameterType, ValueType dataOutputType, String operator, Input... inputs) {
             this.title = title;
@@ -176,6 +197,15 @@ final class NodeGraph {
 
         /** Presentation families only: existing serialized Kind names and Lua semantics remain stable. */
         Kind catalogKind() {
+            switch (this) {
+                case TABLE_APPEND_NUMBER: case TABLE_APPEND_TEXT: case TABLE_APPEND_BOOLEAN:
+                    return TABLE_APPEND_NUMBER;
+                case TABLE_SET_NUMBER: case TABLE_SET_TEXT: case TABLE_SET_BOOLEAN:
+                    return TABLE_SET_NUMBER;
+                case TABLE_GET_NUMBER: case TABLE_GET_TEXT: case TABLE_GET_BOOLEAN:
+                    return TABLE_GET_NUMBER;
+                default: break;
+            }
             if (isAudioControl()) return AUDIO_PLAY;
             if (isVariableChange()) return INCREASE_VARIABLE;
             if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
@@ -198,12 +228,18 @@ final class NodeGraph {
 
         boolean isConfigurableVariant() {
             return isVariable() || category == Category.MATH || category == Category.COMPARISON
-                    || isAudioControl();
+                    || isAudioControl() || isTypedTableOperation();
         }
 
         boolean isVariable() { return category == Category.VARIABLES; }
         boolean isVariableChange() {
             return this == INCREASE_VARIABLE || this == DECREASE_VARIABLE || this == TOGGLE_VARIABLE;
+        }
+        boolean isTable() { return category == Category.TABLES; }
+        boolean isTableRead() { return isTable() && isValue() && this != TABLE_LENGTH; }
+        boolean isTypedTableOperation() {
+            Kind family = catalogKind();
+            return family == TABLE_GET_NUMBER || family == TABLE_SET_NUMBER || family == TABLE_APPEND_NUMBER;
         }
         boolean isMedia() { return category == Category.IMAGES || category == Category.AUDIO; }
         boolean isMediaLoad() { return this == IMAGE_LOAD || this == AUDIO_LOAD; }
@@ -218,9 +254,10 @@ final class NodeGraph {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
                     || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
         }
-        boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia(); }
+        boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia() || isTable(); }
         ValueType variableType() {
             if (this == TOGGLE_VARIABLE) return ValueType.BOOLEAN;
+            if (isTypedTableOperation()) return isValue() ? dataOutputType : inputAt(inputCount() - 1).type;
             return input ? inputAt(0).type : dataOutputType;
         }
         boolean isEvent() { return callbackParameters != null; }
@@ -370,7 +407,7 @@ final class NodeGraph {
             sources = new Node[kind.inputCount()];
             fallbacks = new String[kind.inputCount()];
             for (int i = 0; i < fallbacks.length; i++) fallbacks[i] = kind.inputAt(i).fallback;
-            text = kind.isMedia() ? kind.category == Category.IMAGES ? "image" : "sound"
+            text = kind.isTable() ? "items" : kind.isMedia() ? kind.category == Category.IMAGES ? "image" : "sound"
                     : kind.hasNamedParameter() ? kind == Kind.REQUIRE_MODULE ? "module"
                     : kind == Kind.CALL_FUNCTION || kind == Kind.CALL_FUNCTION_ARG ? "print"
                     : "value" : defaultValue(kind.parameterType);
@@ -618,7 +655,7 @@ final class NodeGraph {
         for (Node node : nodes) {
             if (node.kind != Kind.AND && node.kind != Kind.OR) continue;
             Node right = node.dataSource(1);
-            if (right != null && right.kind.operator != null) return true;
+            if (right != null && (right.kind.operator != null || right.kind.isTableRead())) return true;
         }
         return false;
     }
@@ -904,8 +941,12 @@ final class NodeGraph {
         if (port < -1 || port >= kind.inputCount()) return null;
         String valid = validatedText(port < 0 ? kind.parameterType : kind.inputAt(port).type, value);
         if (valid == null) return null;
-        if (port < 0 && (kind.isVariable() || kind.isMedia()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
+        if (port < 0 && (kind.isVariable() || kind.isMedia() || kind.isTable()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
         if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
+        if (port >= 0 && kind.isTable() && "index".equals(kind.inputAt(port).name)) {
+            double index = Double.parseDouble(valid);
+            if (index < 1 || index > Integer.MAX_VALUE || index != Math.floor(index)) return null;
+        }
         if (port == 0 && kind.isMediaLoad() && !validMediaPath(valid)) return null;
         if (port == 0 && kind == Kind.AUDIO_VOLUME) {
             double volume = Double.parseDouble(valid);
@@ -1071,11 +1112,12 @@ final class NodeGraph {
     Preview preview() {
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
-        boolean variables = false, media = false;
+        boolean variables = false, media = false, tables = false;
         for (Node node : nodes) {
             if (node.kind.input) disconnected++;
             if (node.kind.isVariable()) variables = true;
             if (node.kind.isMedia()) media = true;
+            if (node.kind.isTable()) tables = true;
         }
         try {
             for (Kind kind : Kind.values()) {
@@ -1085,6 +1127,7 @@ final class NodeGraph {
                     if (code.length() == 0) {
                         if (variables) code.append("local _cl_variables = {}\n");
                         if (media) code.append("local _cl_media = {}\n");
+                        if (tables) emitListHelpers(code);
                     }
                     if (code.length() > 0) code.append('\n');
                     code.append("function ").append(kind.title)
@@ -1139,6 +1182,9 @@ final class NodeGraph {
                     code.append(arguments.get(i));
                 }
                 code.append(")\n");
+            } else if (action.kind.isTable()) {
+                emitTable(code, expressions, action, indent);
+                expressions.invalidate();
             } else if (action.kind.isMedia()) {
                 emitMedia(code, expressions, action, indent);
             } else if (action.kind.isExternal()) {
@@ -1178,6 +1224,50 @@ final class NodeGraph {
             emittedActions++;
         }
         return emittedActions;
+    }
+
+    /** Dense, one-based lists with explicit type checks for reads. */
+    private static void emitListHelpers(StringBuilder code) {
+        code.append("local _cl_lists = {}\n")
+                .append("local function _cl_list(name)\n")
+                .append("    return assert(_cl_lists[name], \"List not created: \" .. name)\nend\n")
+                .append("local function _cl_index(list, index)\n")
+                .append("    assert(type(index) == \"number\" and index >= 1 and index <= #list and index % 1 == 0, \"Invalid list index\")\n")
+                .append("    return index\nend\n")
+                .append("local function _cl_item(list, index, expected)\n")
+                .append("    local value = list[_cl_index(list, index)]\n")
+                .append("    assert(type(value) == expected, \"Unexpected list item type: \" .. type(value))\n")
+                .append("    return value\nend\n");
+    }
+
+    private static String listAccess(Node node) {
+        return "_cl_list(" + quoteLua(node.text) + ")";
+    }
+
+    private static String listRead(Node node, String index) {
+        String type = node.kind.dataOutputType == ValueType.TEXT ? "string"
+                : node.kind.dataOutputType.name().toLowerCase(java.util.Locale.ROOT);
+        return "_cl_item(" + listAccess(node) + ", " + index + ", " + quoteLua(type) + ")";
+    }
+
+    private void emitTable(StringBuilder code, DataExpressions expressions, Node action, String indent) {
+        String list = listAccess(action);
+        Kind family = action.kind.catalogKind();
+        if (family == Kind.TABLE_CREATE) {
+            code.append(indent).append("_cl_lists[").append(quoteLua(action.text)).append("] = {}\n");
+        } else if (family == Kind.TABLE_APPEND_NUMBER) {
+            String value = expressions.input(action, 0);
+            code.append(indent).append("table.insert(").append(list).append(", ").append(value).append(")\n");
+        } else if (family == Kind.TABLE_SET_NUMBER) {
+            String index = expressions.input(action, 0);
+            String value = expressions.input(action, 1);
+            code.append(indent).append(list).append("[_cl_index(").append(list).append(", ")
+                    .append(index).append(")] = ").append(value).append('\n');
+        } else if (family == Kind.TABLE_REMOVE) {
+            String index = expressions.input(action, 0);
+            code.append(indent).append("table.remove(").append(list).append(", _cl_index(")
+                    .append(list).append(", ").append(index).append("))\n");
+        }
     }
 
     /** Resource creation is explicit and idempotent per name for the game's lifetime. */
@@ -1259,7 +1349,9 @@ final class NodeGraph {
             }
             if (node.kind.isExternal()) return externalAccess(node.text);
             if (node.kind.category == Category.GRAPHICS) return node.kind.title + "()";
-            if (node.kind.operator == null) return literalLua(node.kind.parameterType, node.text);
+            if (node.kind == Kind.TABLE_LENGTH) return "(#" + listAccess(node) + ")";
+            if (node.kind.operator == null && !node.kind.isTableRead())
+                return literalLua(node.kind.parameterType, node.text);
             int index = nodes.indexOf(node);
             if (lazy) return lazyOutput(node, index);
             String name = "_cl_values[" + (index + 1) + "]";
@@ -1271,7 +1363,8 @@ final class NodeGraph {
                     tableCreated = true;
                 }
                 code.append(indent).append(name).append(" = ");
-                if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
+                if (node.kind.isTableRead()) code.append(listRead(node, left));
+                else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
                 else code.append("(").append(left).append(") ").append(node.kind.operator)
                         .append(" (").append(right).append(")");
                 code.append('\n');
@@ -1296,7 +1389,8 @@ final class NodeGraph {
                 code.append(indent).append(function).append(" = function()\n")
                         .append(indent).append("    if not _cl_calc.ready").append(key).append(" then\n")
                         .append(indent).append("        _cl_calc.values").append(key).append(" = ");
-                if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
+                if (node.kind.isTableRead()) code.append(listRead(node, left));
+                else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
                 else code.append("(").append(left).append(") ").append(node.kind.operator)
                         .append(" (").append(right).append(")");
                 code.append('\n').append(indent).append("        _cl_calc.ready").append(key).append(" = true\n")
