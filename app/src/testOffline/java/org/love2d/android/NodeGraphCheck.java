@@ -595,6 +595,25 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkPhysicsContact() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node update = g.add(NodeGraph.Kind.UPDATE, 0, 0);
+        NodeGraph.Node step = g.add(NodeGraph.Kind.PHYSICS_STEP, 0, 0);
+        NodeGraph.Node velocity = g.add(NodeGraph.Kind.PHYSICS_VELOCITY, 0, 0);
+        NodeGraph.Node impulse = g.add(NodeGraph.Kind.PHYSICS_IMPULSE, 0, 0);
+        NodeGraph.Node touching = g.add(NodeGraph.Kind.PHYSICS_TOUCHING, 0, 0);
+        NodeGraph.Node and = g.add(NodeGraph.Kind.AND, 0, 0);
+        NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(update, step) && g.connect(step, velocity) && g.connect(velocity, impulse)
+                && g.connect(impulse, print) && g.connectData(touching, and, 1)
+                && g.connectData(and, print), "Contact fixture");
+        String lua = g.preview().code;
+        require(g.usesLazyExpressions() && lua.contains("_cl_body(\"body\"):setLinearVelocity(0, 0)")
+                && lua.contains("_cl_body(\"body\"):applyLinearImpulse(0, -100)")
+                && lua.contains("_cl_body(\"body\"):isTouching(_cl_body(\"ground\"))")
+                && lua.contains("(false) and (_cl_calc[5]())"), "Lazy contact and movement Lua");
+    }
+
     private static void checkPhysicsAndAnimation() {
         NodeGraph g = new NodeGraph();
         NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
@@ -634,6 +653,7 @@ public final class NodeGraphCheck {
 
     public static void main(String[] args) {
         checkPhysicsAndAnimation();
+        checkPhysicsContact();
         checkLists();
         checkListExpressionCache();
         checkMedia();

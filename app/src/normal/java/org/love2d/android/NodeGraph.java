@@ -1327,7 +1327,7 @@ final class NodeGraph {
                 .append("    return assert(_cl_animations[name], \"Animation not created: \" .. name)\nend\n")
                 .append("local function _cl_create_animation(name, sheet, w, h, count, fps)\n")
                 .append("    if _cl_animations[name] then return end\n")
-                .append("    assert(w >= 1 and h >= 1 and w % 1 == 0 and h % 1 == 0 and count >= 1 and count <= 1024 and count % 1 == 0 and fps > 0, \"Invalid animation parameters\")\n")
+                .append("    assert(w >= 1 and h >= 1 and w % 1 == 0 and h % 1 == 0 and count >= 1 and count <= 1024 and count % 1 == 0 and fps > 0 and fps < math.huge, \"Invalid animation parameters\")\n")
                 .append("    local image = assert(_cl_media[\"image:\" .. sheet], \"Image not loaded: \" .. sheet)\n")
                 .append("    local iw, ih = image:getDimensions()\n")
                 .append("    local cols, rows = math.floor(iw / w), math.floor(ih / h)\n")
@@ -1339,7 +1339,7 @@ final class NodeGraph {
                 .append("    _cl_animations[name] = {image = image, quads = quads, fps = fps, frame = 0}\nend\n")
                 .append("local function _cl_step_animation(name)\n")
                 .append("    local a = _cl_animation(name)\n")
-                .append("    a.frame = (a.frame + love.timer.getDelta() * a.fps) % #a.quads\nend\n")
+                .append("    a.frame = (a.frame + (love.timer.getDelta() % (#a.quads / a.fps)) * a.fps) % #a.quads\nend\n")
                 .append("local function _cl_draw_animation(name, x, y, angle, scale)\n")
                 .append("    local a = _cl_animation(name)\n")
                 .append("    love.graphics.draw(a.image, a.quads[math.floor(a.frame) + 1], x, y, math.rad(angle), scale)\nend\n");

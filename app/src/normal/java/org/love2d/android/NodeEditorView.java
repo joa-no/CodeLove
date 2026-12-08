@@ -1659,7 +1659,10 @@ final class NodeEditorView extends FrameLayout {
                 boolean multiline = !numeric && !named && !node.kind.isMedia()
                         && !node.kind.isPhysics() && !node.kind.isAnimation()
                         && node.kind.category != NodeGraph.Category.COMPARISON;
-                boolean chooseResource = named && ((node.kind.isMedia() && !node.kind.isMediaLoad())
+                boolean chooseReferenceInput = port >= 0
+                        && ("sheet".equals(node.kind.inputAt(port).name)
+                            || "otherBody".equals(node.kind.inputAt(port).name));
+                boolean chooseResource = chooseReferenceInput || named && ((node.kind.isMedia() && !node.kind.isMediaLoad())
                         || (node.kind.isTable() && node.kind != NodeGraph.Kind.TABLE_CREATE)
                         || (node.kind.isNamedPhysics() && node.kind != NodeGraph.Kind.PHYSICS_BODY)
                         || (node.kind.isAnimation() && node.kind != NodeGraph.Kind.ANIMATION_CREATE));
@@ -1692,8 +1695,11 @@ final class NodeEditorView extends FrameLayout {
                     value.setMaxLines(3);
                 }
                 if (chooseResource) {
-                    cell.addView(resourceNameRow(dialog, (android.widget.AutoCompleteTextView) value,
-                            existingNames(current, node, node.kind)), new LinearLayout.LayoutParams(-1, -2));
+                    java.util.Collection<String> names = existingNames(current, node, node.kind);
+                    if (chooseReferenceInput && "sheet".equals(node.kind.inputAt(port).name))
+                        names = existingNames(current, node, NodeGraph.Kind.IMAGE_DRAW);
+                    cell.addView(resourceNameRow(dialog, (android.widget.AutoCompleteTextView) value, names),
+                            new LinearLayout.LayoutParams(-1, -2));
                 } else cell.addView(value, new LinearLayout.LayoutParams(-1, -2));
                 value.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
