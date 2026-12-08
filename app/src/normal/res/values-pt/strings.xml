@@ -577,4 +577,24 @@
     <string name="cl_node_toggle_variable">Alternar</string>
     <string name="cl_node_change_amount">Quantidade</string>
     <string name="cl_node_help_variable_change">Aumente ou diminua uma variável numérica por uma quantidade ou inverta uma variável booleana. Um número não definido começa em 0 e um booleano não definido começa em falso.</string>
+    <string name="cl_node_category_images">Imagens</string>
+    <string name="cl_node_category_audio">Áudio</string>
+    <string name="cl_node_image_load">Carregar imagem</string>
+    <string name="cl_node_image_draw">Desenhar imagem</string>
+    <string name="cl_node_audio_load">Carregar áudio</string>
+    <string name="cl_node_audio_control">Controle de áudio</string>
+    <string name="cl_node_audio_play">Reproduzir</string>
+    <string name="cl_node_audio_pause">Pausar</string>
+    <string name="cl_node_audio_stop">Parar</string>
+    <string name="cl_node_audio_loop">Repetição do áudio</string>
+    <string name="cl_node_audio_volume">Volume do áudio</string>
+    <string name="cl_node_media_path">Caminho do arquivo no projeto</string>
+    <string name="cl_node_media_name">Nome do recurso</string>
+    <string name="cl_node_media_angle">Ângulo (graus)</string>
+    <string name="cl_node_media_scale">Escala</string>
+    <string name="cl_node_media_stream">Streaming (música)</string>
+    <string name="cl_node_media_loop">Repetir</string>
+    <string name="cl_node_media_volume">Volume (0–1)</string>
+    <string name="cl_node_help_images">Carregue uma imagem pelo caminho relativo ao projeto, normalmente em love.load. Desenhe a imagem com o mesmo nome em love.draw; escala 1 mantém o tamanho original. Carregar o mesmo nome novamente não substitui o recurso.</string>
+    <string name="cl_node_help_audio">Carregue o áudio pelo caminho relativo ao projeto, normalmente em love.load. Ative o streaming para músicas e desative para efeitos curtos. Use o mesmo nome para reproduzir, pausar, parar, definir repetição ou volume. Carregar o mesmo nome novamente não substitui o recurso.</string>
 </resources>

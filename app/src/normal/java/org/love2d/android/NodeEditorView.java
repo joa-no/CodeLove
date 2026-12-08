@@ -488,8 +488,10 @@ final class NodeEditorView extends FrameLayout {
             return Workspace.isLightTheme() ? 0xFF975130 : 0xFFE6AC8C;
         if (category == NodeGraph.Category.EXTERNAL)
             return Workspace.isLightTheme() ? 0xFF3167A2 : 0xFF8CB8EF;
-        if (category == NodeGraph.Category.GRAPHICS)
+        if (category == NodeGraph.Category.GRAPHICS || category == NodeGraph.Category.IMAGES)
             return Workspace.isLightTheme() ? 0xFF9A446B : 0xFFEAA5C5;
+        if (category == NodeGraph.Category.AUDIO)
+            return Workspace.isLightTheme() ? 0xFF266D75 : 0xFF83CDD2;
         return category == NodeGraph.Category.VALUES ? dataColor()
                 : categoryColor(category != NodeGraph.Category.EVENTS);
     }
@@ -499,6 +501,7 @@ final class NodeEditorView extends FrameLayout {
             case SET_NUMBER: return activity.getString(R.string.cl_node_define_variable);
             case GET_NUMBER: return activity.getString(R.string.cl_node_read_variable);
             case INCREASE_VARIABLE: return activity.getString(R.string.cl_node_change_variable);
+            case AUDIO_PLAY: return activity.getString(R.string.cl_node_audio_control);
             case ADD: return activity.getString(R.string.cl_node_math_operation);
             case EQUAL: return activity.getString(R.string.cl_node_comparison);
             default: return variantLabel(kind);
@@ -506,7 +509,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private String nodeTitle(NodeGraph.Kind kind) {
-        if (kind.isVariableChange()) return variantLabel(kind);
+        if (kind.isVariableChange() || kind.isAudioControl()) return variantLabel(kind);
         if (kind.category == NodeGraph.Category.MATH || kind.category == NodeGraph.Category.COMPARISON)
             return familyTitle(kind) + " (" + kind.operator + ")";
         return familyTitle(kind);
@@ -563,6 +566,14 @@ final class NodeEditorView extends FrameLayout {
             case GRAPHICS_PRINT: return activity.getString(R.string.cl_node_graphics_print);
             case GRAPHICS_WIDTH: return activity.getString(R.string.cl_node_graphics_width);
             case GRAPHICS_HEIGHT: return activity.getString(R.string.cl_node_graphics_height);
+            case IMAGE_LOAD: return activity.getString(R.string.cl_node_image_load);
+            case IMAGE_DRAW: return activity.getString(R.string.cl_node_image_draw);
+            case AUDIO_LOAD: return activity.getString(R.string.cl_node_audio_load);
+            case AUDIO_PLAY: return activity.getString(R.string.cl_node_audio_play);
+            case AUDIO_PAUSE: return activity.getString(R.string.cl_node_audio_pause);
+            case AUDIO_STOP: return activity.getString(R.string.cl_node_audio_stop);
+            case AUDIO_LOOP: return activity.getString(R.string.cl_node_audio_loop);
+            case AUDIO_VOLUME: return activity.getString(R.string.cl_node_audio_volume);
             default: return kind.title;
         }
     }
@@ -587,6 +598,8 @@ final class NodeEditorView extends FrameLayout {
             case DEBUG: return R.string.cl_node_category_debug;
             case EXTERNAL: return R.string.cl_node_category_external;
             case GRAPHICS: return R.string.cl_node_category_graphics;
+            case IMAGES: return R.string.cl_node_category_images;
+            case AUDIO: return R.string.cl_node_category_audio;
             default: throw new IllegalArgumentException("Unknown node category");
         }
     }
@@ -836,6 +849,12 @@ final class NodeEditorView extends FrameLayout {
         switch (name) {
             case "value": return activity.getString(R.string.cl_node_value_input);
             case "amount": return activity.getString(R.string.cl_node_change_amount);
+            case "path": return activity.getString(R.string.cl_node_media_path);
+            case "angle": return activity.getString(R.string.cl_node_media_angle);
+            case "scale": return activity.getString(R.string.cl_node_media_scale);
+            case "stream": return activity.getString(R.string.cl_node_media_stream);
+            case "loop": return activity.getString(R.string.cl_node_media_loop);
+            case "volume": return activity.getString(R.string.cl_node_media_volume);
             case "A":
             case "B":
                 if (node.kind.category == NodeGraph.Category.COMPARISON
@@ -960,6 +979,8 @@ final class NodeEditorView extends FrameLayout {
             case FLOW: detail = kind == NodeGraph.Kind.FOR ? R.string.cl_node_help_for : R.string.cl_node_help_condition; break;
             case EXTERNAL: detail = R.string.cl_node_context_external; break;
             case GRAPHICS: detail = R.string.cl_node_help_graphics; break;
+            case IMAGES: detail = R.string.cl_node_help_images; break;
+            case AUDIO: detail = R.string.cl_node_help_audio; break;
             default: detail = R.string.cl_node_help_debug;
         }
         StringBuilder message = new StringBuilder(activity.getString(detail));
@@ -1008,8 +1029,9 @@ final class NodeEditorView extends FrameLayout {
     private void showVariantParameters(NodeGraph current, NodeGraph.Node node) {
         final NodeGraph.Kind originalKind = node.kind;
         final String originalName = node.text();
-        final boolean named = originalKind.isVariable();
+        final boolean named = originalKind.hasNamedParameter();
         final boolean change = originalKind.isVariableChange();
+        final boolean transport = originalKind.isAudioControl();
         final int count = originalKind.inputCount();
         final String[] originalInputs = new String[count];
         final NodeGraph.Node[] originalSources = new NodeGraph.Node[count];
@@ -1065,7 +1087,7 @@ final class NodeEditorView extends FrameLayout {
         final android.widget.AutoCompleteTextView variableField;
         final TextView variableList;
         if (named) {
-            TextView label = catalogText(activity.getString(R.string.cl_node_variable_name), 12, Workspace.COLOR_MUTED);
+            TextView label = catalogText(activity.getString(parameterNameLabel(originalKind)), 12, Workspace.COLOR_MUTED);
             panel.addView(label, 3);
             variableField = new android.widget.AutoCompleteTextView(activity);
             styleVariantField(variableField, NodeGraph.ValueType.TEXT, originalName, NodeGraph.MAX_VARIABLE_NAME_LENGTH);
@@ -1111,8 +1133,10 @@ final class NodeEditorView extends FrameLayout {
             if (variableField != null) {
                 java.util.TreeSet<String> names = new java.util.TreeSet<>();
                 for (NodeGraph.Node candidate : current.nodes())
-                    if (candidate != node && candidate.kind.isVariable() && candidate.kind.input
-                            && candidate.kind.variableType() == kind.variableType()) names.add(candidate.text());
+                    if (candidate != node && (transport
+                            ? candidate.kind == NodeGraph.Kind.AUDIO_LOAD
+                            : candidate.kind.isVariable() && candidate.kind.input
+                                && candidate.kind.variableType() == kind.variableType())) names.add(candidate.text());
                 android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
                         activity, android.R.layout.simple_dropdown_item_1line, new java.util.ArrayList<>(names)) {
                     @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
@@ -1210,7 +1234,7 @@ final class NodeEditorView extends FrameLayout {
         renderChoices[0] = () -> {
             choices.removeAllViews();
             equalityTypes.removeAllViews();
-            variantTitle.setText(change
+            variantTitle.setText(transport ? variantLabel(chosen[0]) : change
                     ? variantLabel(chosen[0]) + " · " + valueTypeLabel(chosen[0].variableType())
                     : named ? valueTypeLabel(chosen[0].variableType()) : variantLabel(chosen[0]));
             boolean blocked = false;
@@ -1236,10 +1260,10 @@ final class NodeEditorView extends FrameLayout {
                     choices.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
                 boolean active = named ? kind == chosen[0] : kind.operator.equals(chosen[0].operator);
-                String label = change ? variantLabel(kind)
+                String label = change || transport ? variantLabel(kind)
                         : named ? valueTypeLabel(kind.variableType()) : kind.operator;
                 addVariantChoice(row, label,
-                        named && !change ? valueTypeLabel(kind.variableType()) : variantLabel(kind), active,
+                        named && !change && !transport ? valueTypeLabel(kind.variableType()) : variantLabel(kind), active,
                         current.canChangeVariant(node, kind), () -> changeVariant.accept(kind));
             }
             if (chosen[0].isEquality()) {
@@ -1537,7 +1561,8 @@ final class NodeEditorView extends FrameLayout {
                 });
                 cell.addView(choices, new LinearLayout.LayoutParams(-1, -2));
             } else {
-                boolean multiline = !numeric && !named && node.kind.category != NodeGraph.Category.COMPARISON;
+                boolean multiline = !numeric && !named && !node.kind.isMedia()
+                        && node.kind.category != NodeGraph.Category.COMPARISON;
                 EditText value = numeric ? new ScrubNumberField() : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
@@ -1555,7 +1580,7 @@ final class NodeEditorView extends FrameLayout {
                             | (multiline ? android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
                 value.setImeOptions((multiline ? EditorInfo.IME_ACTION_NONE : EditorInfo.IME_ACTION_DONE)
                         | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-                int max = named ? node.kind.isVariable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
+                int max = named ? node.kind.isVariable() || node.kind.isMedia() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
                         : NodeGraph.MAX_REFERENCE_LENGTH : NodeGraph.MAX_TEXT_LENGTH;
                 value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
                 value.setContentDescription(labels[i]);
@@ -2303,6 +2328,7 @@ final class NodeEditorView extends FrameLayout {
 
     private int parameterNameLabel(NodeGraph.Kind kind) {
         if (kind == NodeGraph.Kind.REQUIRE_MODULE) return R.string.cl_node_module_name;
+        if (kind.isMedia()) return R.string.cl_node_media_name;
         return kind.isExternal() ? R.string.cl_node_external_reference : R.string.cl_node_variable_name;
     }
 
@@ -2708,7 +2734,7 @@ final class NodeEditorView extends FrameLayout {
             // their existing full parameter editor and are not flattened.
             field = new EditText(activity);
             styleVariantField(field, type, original, port < 0 && kind.hasNamedParameter()
-                    ? kind.isVariable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
+                    ? kind.isVariable() || kind.isMedia() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
                     : NodeGraph.MAX_TEXT_LENGTH);
             field.setContentDescription(label);
             field.addTextChangedListener(new TextWatcher() {

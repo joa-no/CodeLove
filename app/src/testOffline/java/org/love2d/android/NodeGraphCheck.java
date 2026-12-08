@@ -424,7 +424,7 @@ public final class NodeGraphCheck {
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
-        require(families == 5, "Exactly five configurable catalog families");
+        require(families == 6, "Exactly six configurable catalog families");
     }
 
     private static void checkConnectedCreation() {
@@ -482,7 +482,51 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkMedia() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node draw = g.add(NodeGraph.Kind.DRAW, 0, 0);
+        NodeGraph.Node image = g.add(NodeGraph.Kind.IMAGE_LOAD, 0, 0);
+        NodeGraph.Node render = g.add(NodeGraph.Kind.IMAGE_DRAW, 0, 0);
+        NodeGraph.Node sound = g.add(NodeGraph.Kind.AUDIO_LOAD, 0, 0);
+        NodeGraph.Node play = g.add(NodeGraph.Kind.AUDIO_PLAY, 0, 0);
+        NodeGraph.Node loop = g.add(NodeGraph.Kind.AUDIO_LOOP, 0, 0);
+        NodeGraph.Node volume = g.add(NodeGraph.Kind.AUDIO_VOLUME, 0, 0);
+        require(g.setText(image, "player") && g.setText(render, "player")
+                && g.setInputText(image, 0, "sprites/player.png")
+                && g.setInputText(sound, 0, "music/theme.ogg") && g.setInputText(sound, 1, "true")
+                && g.setInputText(render, 2, "90") && g.setInputText(volume, 0, "0.5")
+                && g.connect(load, image) && g.connect(image, sound) && g.connect(sound, loop)
+                && g.connect(loop, volume) && g.connect(volume, play) && g.connect(draw, render),
+                "Media graph");
+        String code = g.preview().code;
+        require(g.preview().isRunnable() && code.contains("local _cl_media = {}")
+                && code.contains("if not _cl_media[\"image:player\"] then")
+                && code.contains("love.graphics.newImage(\"sprites/player.png\")")
+                && code.contains("love.audio.newSource(\"music/theme.ogg\", (true) and \"stream\" or \"static\")")
+                && code.contains("love.graphics.draw(assert(_cl_media[\"image:player\"]")
+                && code.contains("math.rad(90), 1)") && code.contains(":setLooping(true)")
+                && code.contains(":setVolume(math.max(0, math.min(1, 0.5)))")
+                && code.contains(":play()"), "Media Lua: " + code);
+        g.markSaved();
+        require(!g.setInputText(image, 0, "../player.png")
+                && !g.setInputText(image, 0, "/player.png")
+                && !g.setInputText(volume, 0, "1.1") && !g.setText(sound, "bad name")
+                && !g.isDirty(), "Media input checks");
+        require(g.setVariantParameters(play, NodeGraph.Kind.AUDIO_PAUSE, "sound", new String[0])
+                && volume.next == play && g.preview().code.contains(":pause()"), "Pause variant");
+        require(g.setVariantParameters(play, NodeGraph.Kind.AUDIO_STOP, "sound", new String[0])
+                && g.preview().code.contains(":stop()"), "Stop variant");
+        try {
+            String raw = NodeGraphStore.encode(g);
+            NodeGraph restored = NodeGraphStore.decode(raw);
+            require(raw.equals(NodeGraphStore.encode(restored))
+                    && g.preview().code.equals(restored.preview().code), "Media round trip");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
+
     public static void main(String[] args) {
+        checkMedia();
         checkVariableChanges();
         checkConnectedCreation();
         checkConfigurableVariants();

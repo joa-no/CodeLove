@@ -9,7 +9,7 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
         boolean accepts(ValueType output) {
@@ -110,7 +110,22 @@ final class NodeGraph {
                 numeric("amount", "1")),
         DECREASE_VARIABLE("decrease_variable", null, Category.VARIABLES, ValueType.TEXT, null, null,
                 numeric("amount", "1")),
-        TOGGLE_VARIABLE("toggle_variable", null, Category.VARIABLES, ValueType.TEXT, null, null);
+        TOGGLE_VARIABLE("toggle_variable", null, Category.VARIABLES, ValueType.TEXT, null, null),
+
+        IMAGE_LOAD("love.graphics.newImage", null, Category.IMAGES, ValueType.TEXT, null, null,
+                new Input("path", ValueType.TEXT, "image.png")),
+        IMAGE_DRAW("love.graphics.draw", null, Category.IMAGES, ValueType.TEXT, null, null,
+                numeric("X", "0"), numeric("Y", "0"), numeric("angle", "0"), numeric("scale", "1")),
+        AUDIO_LOAD("love.audio.newSource", null, Category.AUDIO, ValueType.TEXT, null, null,
+                new Input("path", ValueType.TEXT, "sound.ogg"),
+                new Input("stream", ValueType.BOOLEAN, "false")),
+        AUDIO_PLAY("play", null, Category.AUDIO, ValueType.TEXT, null, null),
+        AUDIO_PAUSE("pause", null, Category.AUDIO, ValueType.TEXT, null, null),
+        AUDIO_STOP("stop", null, Category.AUDIO, ValueType.TEXT, null, null),
+        AUDIO_LOOP("setLooping", null, Category.AUDIO, ValueType.TEXT, null, null,
+                new Input("loop", ValueType.BOOLEAN, "true")),
+        AUDIO_VOLUME("setVolume", null, Category.AUDIO, ValueType.TEXT, null, null,
+                numeric("volume", "1"));
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -161,6 +176,7 @@ final class NodeGraph {
 
         /** Presentation families only: existing serialized Kind names and Lua semantics remain stable. */
         Kind catalogKind() {
+            if (isAudioControl()) return AUDIO_PLAY;
             if (isVariableChange()) return INCREASE_VARIABLE;
             if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
             if (category == Category.MATH) return ADD;
@@ -181,13 +197,17 @@ final class NodeGraph {
         }
 
         boolean isConfigurableVariant() {
-            return isVariable() || category == Category.MATH || category == Category.COMPARISON;
+            return isVariable() || category == Category.MATH || category == Category.COMPARISON
+                    || isAudioControl();
         }
 
         boolean isVariable() { return category == Category.VARIABLES; }
         boolean isVariableChange() {
             return this == INCREASE_VARIABLE || this == DECREASE_VARIABLE || this == TOGGLE_VARIABLE;
         }
+        boolean isMedia() { return category == Category.IMAGES || category == Category.AUDIO; }
+        boolean isMediaLoad() { return this == IMAGE_LOAD || this == AUDIO_LOAD; }
+        boolean isAudioControl() { return this == AUDIO_PLAY || this == AUDIO_PAUSE || this == AUDIO_STOP; }
         boolean isExternal() { return category == Category.EXTERNAL; }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
         boolean hasMathPreview() { return operator != null && inputCount() == 2
@@ -198,7 +218,7 @@ final class NodeGraph {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
                     || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
         }
-        boolean hasNamedParameter() { return isVariable() || isExternal(); }
+        boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia(); }
         ValueType variableType() {
             if (this == TOGGLE_VARIABLE) return ValueType.BOOLEAN;
             return input ? inputAt(0).type : dataOutputType;
@@ -350,7 +370,8 @@ final class NodeGraph {
             sources = new Node[kind.inputCount()];
             fallbacks = new String[kind.inputCount()];
             for (int i = 0; i < fallbacks.length; i++) fallbacks[i] = kind.inputAt(i).fallback;
-            text = kind.hasNamedParameter() ? kind == Kind.REQUIRE_MODULE ? "module"
+            text = kind.isMedia() ? kind.category == Category.IMAGES ? "image" : "sound"
+                    : kind.hasNamedParameter() ? kind == Kind.REQUIRE_MODULE ? "module"
                     : kind == Kind.CALL_FUNCTION || kind == Kind.CALL_FUNCTION_ARG ? "print"
                     : "value" : defaultValue(kind.parameterType);
         }
@@ -883,9 +904,23 @@ final class NodeGraph {
         if (port < -1 || port >= kind.inputCount()) return null;
         String valid = validatedText(port < 0 ? kind.parameterType : kind.inputAt(port).type, value);
         if (valid == null) return null;
-        if (port < 0 && kind.isVariable() && !VARIABLE_NAME.matcher(valid).matches()) return null;
+        if (port < 0 && (kind.isVariable() || kind.isMedia()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
         if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
+        if (port == 0 && kind.isMediaLoad() && !validMediaPath(valid)) return null;
+        if (port == 0 && kind == Kind.AUDIO_VOLUME) {
+            double volume = Double.parseDouble(valid);
+            if (volume < 0 || volume > 1) return null;
+        }
         return valid;
+    }
+
+    /** Literal paths refer to files in the virtual game filesystem, never host paths. */
+    private static boolean validMediaPath(String path) {
+        if (path.trim().isEmpty() || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0) return false;
+        for (int i = 0; i < path.length(); i++) if (Character.isISOControl(path.charAt(i))) return false;
+        for (String part : path.split("/", -1))
+            if (part.isEmpty() || part.equals(".") || part.equals("..")) return false;
+        return true;
     }
 
     /** Validate every field before applying a non-color parameter draft. */
@@ -1036,17 +1071,21 @@ final class NodeGraph {
     Preview preview() {
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
-        boolean variables = false;
+        boolean variables = false, media = false;
         for (Node node : nodes) {
             if (node.kind.input) disconnected++;
             if (node.kind.isVariable()) variables = true;
+            if (node.kind.isMedia()) media = true;
         }
         try {
             for (Kind kind : Kind.values()) {
                 if (!kind.isEvent()) continue;
                 for (Node node : nodes) {
                     if (node.kind != kind) continue;
-                    if (code.length() == 0 && variables) code.append("local _cl_variables = {}\n");
+                    if (code.length() == 0) {
+                        if (variables) code.append("local _cl_variables = {}\n");
+                        if (media) code.append("local _cl_media = {}\n");
+                    }
                     if (code.length() > 0) code.append('\n');
                     code.append("function ").append(kind.title)
                             .append('(').append(kind.callbackParameters).append(")\n");
@@ -1100,6 +1139,8 @@ final class NodeGraph {
                     code.append(arguments.get(i));
                 }
                 code.append(")\n");
+            } else if (action.kind.isMedia()) {
+                emitMedia(code, expressions, action, indent);
             } else if (action.kind.isExternal()) {
                 if (action.kind == Kind.REQUIRE_MODULE) {
                     code.append(indent).append("require(").append(quoteLua(action.text)).append(")\n");
@@ -1137,6 +1178,40 @@ final class NodeGraph {
             emittedActions++;
         }
         return emittedActions;
+    }
+
+    /** Resource creation is explicit and idempotent per name for the game's lifetime. */
+    private void emitMedia(StringBuilder code, DataExpressions expressions, Node action, String indent) {
+        Kind kind = action.kind;
+        String key = (kind.category == Category.IMAGES ? "image:" : "audio:") + action.text;
+        String access = "_cl_media[" + quoteLua(key) + "]";
+        if (kind.isMediaLoad()) {
+            String path = expressions.input(action, 0);
+            String argument = kind == Kind.AUDIO_LOAD
+                    ? ", (" + expressions.input(action, 1) + ") and \"stream\" or \"static\"" : "";
+            code.append(indent).append("if not ").append(access).append(" then\n")
+                    .append(indent).append("    ").append(access).append(" = ")
+                    .append(kind.title).append('(').append(path).append(argument).append(")\n")
+                    .append(indent).append("end\n");
+            return;
+        }
+        String resource = "assert(" + access + ", " + quoteLua("Resource not loaded: " + key) + ")";
+        if (kind == Kind.IMAGE_DRAW) {
+            String x = expressions.input(action, 0);
+            String y = expressions.input(action, 1);
+            String angle = expressions.input(action, 2);
+            String scale = expressions.input(action, 3);
+            code.append(indent).append("love.graphics.draw(").append(resource).append(", ")
+                    .append(x).append(", ").append(y).append(", math.rad(").append(angle)
+                    .append("), ").append(scale).append(")\n");
+        } else {
+            String argument = "";
+            if (kind == Kind.AUDIO_LOOP) argument = expressions.input(action, 0);
+            else if (kind == Kind.AUDIO_VOLUME)
+                argument = "math.max(0, math.min(1, " + expressions.input(action, 0) + "))";
+            code.append(indent).append(resource).append(':').append(kind.title)
+                    .append('(').append(argument).append(")\n");
+        }
     }
 
     private static String variableAccess(Node node) {

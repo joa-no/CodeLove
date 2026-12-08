@@ -577,4 +577,24 @@
     <string name="cl_node_toggle_variable">Toggle</string>
     <string name="cl_node_change_amount">Amount</string>
     <string name="cl_node_help_variable_change">Change a numeric variable by adding or subtracting an amount, or invert a boolean variable. An unset number starts at 0 and an unset boolean starts at false.</string>
+    <string name="cl_node_category_images">Images</string>
+    <string name="cl_node_category_audio">Audio</string>
+    <string name="cl_node_image_load">Load image</string>
+    <string name="cl_node_image_draw">Draw image</string>
+    <string name="cl_node_audio_load">Load audio</string>
+    <string name="cl_node_audio_control">Audio control</string>
+    <string name="cl_node_audio_play">Play audio</string>
+    <string name="cl_node_audio_pause">Pause audio</string>
+    <string name="cl_node_audio_stop">Stop audio</string>
+    <string name="cl_node_audio_loop">Audio looping</string>
+    <string name="cl_node_audio_volume">Audio volume</string>
+    <string name="cl_node_media_path">File path in project</string>
+    <string name="cl_node_media_name">Resource name</string>
+    <string name="cl_node_media_angle">Angle (degrees)</string>
+    <string name="cl_node_media_scale">Scale</string>
+    <string name="cl_node_media_stream">Streaming (music)</string>
+    <string name="cl_node_media_loop">Repeat</string>
+    <string name="cl_node_media_volume">Volume (0–1)</string>
+    <string name="cl_node_help_images">Load an image using its project-relative path, normally in love.load. Draw the loaded image by the same name in love.draw; scale 1 is the original size. Loading the same name again does not replace the resource.</string>
+    <string name="cl_node_help_audio">Load audio by its project-relative path, normally in love.load. Enable streaming for music and disable it for short effects. Use the same name to play, pause, stop, set looping or volume. Loading the same name again does not replace the resource.</string>
 </resources>
