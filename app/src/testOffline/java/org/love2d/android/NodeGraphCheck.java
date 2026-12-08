@@ -525,6 +525,41 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkListExpressionCache() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node create = g.add(NodeGraph.Kind.TABLE_CREATE, 0, 0);
+        NodeGraph.Node append = g.add(NodeGraph.Kind.TABLE_APPEND_NUMBER, 0, 0);
+        NodeGraph.Node read = g.add(NodeGraph.Kind.TABLE_GET_NUMBER, 0, 0);
+        NodeGraph.Node set = g.add(NodeGraph.Kind.TABLE_SET_NUMBER, 0, 0);
+        NodeGraph.Node first = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        NodeGraph.Node second = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(load, create) && g.connect(create, append) && g.connect(append, first)
+                && g.connect(first, set) && g.connect(set, second)
+                && g.connectData(read, first) && g.connectData(read, second), "List cache fixture");
+        String lua = g.preview().code;
+        require(lua.split(java.util.regex.Pattern.quote("_cl_item(_cl_list(\"items\"), 1, \"number\")"), -1).length == 3,
+                "Re-evaluate item after changing list");
+        g.markSaved();
+        require(!g.setVariantParameters(read, NodeGraph.Kind.TABLE_GET_TEXT, "items", new String[]{"0"})
+                && !g.isDirty(), "Reject invalid typed read draft");
+
+        NodeGraph lazy = new NodeGraph();
+        NodeGraph.Node root = lazy.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node and = lazy.add(NodeGraph.Kind.AND, 0, 0);
+        NodeGraph.Node item = lazy.add(NodeGraph.Kind.TABLE_GET_BOOLEAN, 0, 0);
+        NodeGraph.Node print = lazy.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(lazy.connect(root, print) && lazy.connectData(and, print)
+                && lazy.connectData(item, and, 1) && lazy.usesLazyExpressions(), "Lazy list read");
+        require(lazy.preview().code.contains("(false) and (_cl_calc[3]())"),
+                "Boolean short circuit guards list lookup");
+        try {
+            String raw = NodeGraphStore.encode(lazy);
+            require(raw.startsWith("CLNODE6\n") && NodeGraphStore.decode(raw).preview().code.equals(lazy.preview().code),
+                    "Lazy list read round trip");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
+
     private static void checkLists() {
         NodeGraph g = new NodeGraph();
         NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
@@ -562,6 +597,7 @@ public final class NodeGraphCheck {
 
     public static void main(String[] args) {
         checkLists();
+        checkListExpressionCache();
         checkMedia();
         checkVariableChanges();
         checkConnectedCreation();

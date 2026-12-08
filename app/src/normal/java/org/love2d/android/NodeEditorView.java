@@ -2946,8 +2946,12 @@ final class NodeEditorView extends FrameLayout {
     private final class GridCanvas extends View {
         static final float W = 132f, H = 60f, PORT_Y = 43f, DATA_STEP = 33f;
 
+        private boolean hasParameterRow(NodeGraph.Kind kind) {
+            return kind.input || kind.hasNamedParameter();
+        }
+
         private float dataY(NodeGraph.Node node, int port) {
-            return PORT_Y + DATA_STEP * (port + (node.kind.input ? 1 : 0));
+            return PORT_Y + DATA_STEP * (port + (hasParameterRow(node.kind) ? 1 : 0));
         }
 
         private float outputY(NodeGraph.Kind kind, int port) {
@@ -2960,7 +2964,7 @@ final class NodeEditorView extends FrameLayout {
             if (kind.isFlow()) return outputY(kind, 0) + 18f;
             int count = kind.inputCount();
             return count == 0 ? H : Math.max(H,
-                    PORT_Y + DATA_STEP * (count - 1 + (kind.input ? 1 : 0)) + 18f);
+                    PORT_Y + DATA_STEP * (count - 1 + (hasParameterRow(kind) ? 1 : 0)) + 18f);
         }
 
         private float height(NodeGraph.Node node) {
@@ -3161,7 +3165,7 @@ final class NodeEditorView extends FrameLayout {
             paint.setTypeface(Typeface.DEFAULT);
             paint.setColor(Workspace.COLOR_MUTED);
             paint.setTextSize(10.5f);
-            if (n.kind.inputCount() == 0 || n.kind.input) {
+            if (n.kind.inputCount() == 0 || hasParameterRow(n.kind)) {
                 String detail = n.kind.category == NodeGraph.Category.GRAPHICS && n.kind.isValue()
                         ? n.kind.title + "()"
                         : n.kind.isValue() || n.kind.hasNamedParameter() ? n.text()
