@@ -826,8 +826,15 @@ final class NodeParameterDialogs {
             }
             if (!knownTransform || (animation && (w <= 0 || h <= 0 || count <= 0 || fps <= 0)))
                 relative = null;
+            android.util.DisplayMetrics display = activity.getResources().getDisplayMetrics();
+            int viewportWidth = display.widthPixels;
+            int viewportHeight = display.heightPixels;
+            if (viewportWidth <= 0 || viewportHeight <= 0) {
+                viewportWidth = NodeGraph.GraphicViewport.WIDTH;
+                viewportHeight = NodeGraph.GraphicViewport.HEIGHT;
+            }
             preview.setDrawRequest(relative, w, h, count, fps, sequence,
-                    animation && sequence != null,
+                    animation && sequence != null, viewportWidth, viewportHeight,
                     previewNumber(transform[0], 0), previewNumber(transform[1], 0),
                     previewNumber(transform[2], 0), previewNumber(transform[3], 1), animation);
             return;

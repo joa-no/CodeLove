@@ -59,6 +59,8 @@ final class NodeAssetPreview extends LinearLayout {
     private Bitmap bitmap;
     private int sourceWidth, sourceHeight;
     private boolean drawPreview, drawAnimation;
+    private int drawViewportWidth = NodeGraph.GraphicViewport.WIDTH;
+    private int drawViewportHeight = NodeGraph.GraphicViewport.HEIGHT;
     private double drawX, drawY, drawAngle, drawScale = 1;
     private MediaPlayer player;
     private final Runnable loadImage = this::requestImage;
@@ -194,11 +196,16 @@ final class NodeAssetPreview extends LinearLayout {
         updateFrameControls();
     }
 
-    /** Render a resource in a fixed virtual viewport without executing graph code. */
+    /** Render a resource using the current device reference without executing graph code. */
     void setDrawRequest(String relative, int w, int h, int count, double speed, int[] selected,
-            boolean custom, double x, double y, double angle, double scale, boolean animation) {
+            boolean custom, int viewportWidth, int viewportHeight,
+            double x, double y, double angle, double scale, boolean animation) {
         drawPreview = true;
         drawAnimation = animation;
+        drawViewportWidth = NodeGraph.GraphicViewport.validDimension(viewportWidth)
+                ? viewportWidth : NodeGraph.GraphicViewport.WIDTH;
+        drawViewportHeight = NodeGraph.GraphicViewport.validDimension(viewportHeight)
+                ? viewportHeight : NodeGraph.GraphicViewport.HEIGHT;
         drawX = previewValue(x, 0);
         drawY = previewValue(y, 0);
         drawAngle = previewValue(angle, 0);
@@ -392,8 +399,7 @@ final class NodeAssetPreview extends LinearLayout {
         if (bitmap == null || !validFrames()) status.setText(R.string.cl_node_graphic_unavailable);
         else status.setText(sourceWidth + " × " + sourceHeight + " px"
                 + (frames > 0 ? " · " + frames : "")
-                + (drawPreview ? " · " + NodeGraph.GraphicViewport.WIDTH + " × "
-                        + NodeGraph.GraphicViewport.HEIGHT : ""));
+                + (drawPreview ? " · " + drawViewportWidth + " × " + drawViewportHeight : ""));
     }
 
     private void releaseImage() {
@@ -604,15 +610,14 @@ final class NodeAssetPreview extends LinearLayout {
             out.set(x, y, x + w, y + h);
         }
 
-        /** LÖVE draw calls use the top-left origin; the preview shares the 800×600 graphics reference. */
+        /** LÖVE draw calls use the top-left origin and the current device screen reference. */
         private void drawOnVirtualScreen(Canvas canvas, Bitmap image) {
-            fit(target, NodeGraph.GraphicViewport.WIDTH, NodeGraph.GraphicViewport.HEIGHT,
-                    dp(4), getHeight() - dp(4));
+            fit(target, drawViewportWidth, drawViewportHeight, dp(4), getHeight() - dp(4));
             if (target.isEmpty()) return;
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Workspace.COLOR_PANEL);
             canvas.drawRect(target, paint);
-            float unitScale = target.width() / NodeGraph.GraphicViewport.WIDTH;
+            float unitScale = target.width() / drawViewportWidth;
             float x = target.left + (float) (drawX * unitScale);
             float y = target.top + (float) (drawY * unitScale);
             double magnitude = Math.min(10000, Math.abs(drawScale));
