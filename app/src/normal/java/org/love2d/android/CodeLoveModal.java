@@ -282,7 +282,7 @@ final class CodeLoveModal {
                 View swatch = new View(activity) {
                     private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                     @Override protected void onDraw(android.graphics.Canvas c) {
-                        NodeEditorView.drawColorSwatch(c, paint, dp(activity, 4), dp(activity, 4),
+                        NodeEditorPresentation.drawColorSwatch(c, paint, dp(activity, 4), dp(activity, 4),
                                 getWidth() - dp(activity, 4), getHeight() - dp(activity, 4), 0xFF33B366);
                     }
                 };
