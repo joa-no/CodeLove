@@ -52,6 +52,7 @@ final class NodeEditorView extends FrameLayout {
     private boolean lastDirty;
     private boolean loadFailed;
     private Dialog catalogDialog;
+    private android.widget.PopupWindow inlineEditor;
     private final LinearLayout toolbar;
     private final ScrollView toolbarScroll;
     private final GridCanvas grid;
@@ -359,6 +360,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     void clearSession() {
+        dismissInlineEditor();
         graphs.clear();
         bindings.clear();
         graphStorage = null;
@@ -415,6 +417,7 @@ final class NodeEditorView extends FrameLayout {
 
     void setLandscapeAvailable(boolean available) {
         if (landscapeAvailable == available) return;
+        if (!available) dismissInlineEditor();
         landscapeAvailable = available;
         refreshContent();
     }
@@ -817,7 +820,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private boolean canOpenNodeDialog() {
-        return landscapeAvailable && graph != null && catalogDialog == null && isShown()
+        return landscapeAvailable && graph != null && catalogDialog == null && inlineEditor == null && isShown()
                 && !activity.isFinishing() && !activity.isDestroyed();
     }
 
@@ -2603,6 +2606,141 @@ final class NodeEditorView extends FrameLayout {
         refreshContent();
     }
 
+    private void dismissInlineEditor() {
+        if (inlineEditor != null) inlineEditor.dismiss();
+        inlineEditor = null;
+    }
+
+    /** A small editor anchored over the tapped parameter; full Parameters stays available. */
+    private void editInline(NodeGraph current, NodeGraph.Node node, int port, float px, float py) {
+        if (graph != current || !canOpenNodeDialog() || !current.nodes().contains(node)) return;
+        final NodeGraph.Kind kind = node.kind;
+        if (port < -1 || port >= kind.inputCount() || (port < 0 && kind.parameterType == null)
+                || (port >= 0 && node.dataSource(port) != null) || kind.isColor()) return;
+        final String original = port < 0 ? node.text() : node.inputText(port);
+        final NodeGraph.ValueType type = port < 0 ? kind.parameterType : kind.inputAt(port).type;
+        final String[] draft = {original};
+        LinearLayout panel = dialogPanel();
+        panel.setPadding(dp(8), dp(6), dp(8), dp(6));
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        panel.addView(row);
+        String label = port < 0 ? activity.getString(kind.hasNamedParameter()
+                ? parameterNameLabel(kind) : R.string.cl_node_value_input) : inputLabel(node, port);
+        TextView title = catalogText(label, 12, Workspace.COLOR_MUTED);
+        panel.addView(title, 0);
+        EditText field = null;
+        TextView error = catalogText("", 11, Workspace.COLOR_DANGER);
+        error.setText(R.string.cl_node_invalid_parameter);
+        error.setVisibility(View.GONE);
+        final android.widget.PopupWindow popup = new android.widget.PopupWindow(panel,
+                dp(252), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(dp(8));
+        popup.setInputMethodMode(android.widget.PopupWindow.INPUT_METHOD_NEEDED);
+        popup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        popup.setOnDismissListener(() -> { if (inlineEditor == popup) inlineEditor = null; });
+        WorkspaceIconView ok = new WorkspaceIconView(activity, WorkspaceIconView.CHECK, Workspace.COLOR_FOLDER);
+        WorkspaceIconView close = new WorkspaceIconView(activity, WorkspaceIconView.CLOSE, Workspace.COLOR_MUTED);
+        FrameLayout accept = iconControl(ok), cancel = iconControl(close);
+        labelControl(accept, R.string.cl_node_apply_parameter);
+        labelControl(cancel, android.R.string.cancel);
+        Runnable validate = () -> {
+            boolean valid = NodeGraph.validatedParameter(kind, port, draft[0]) != null;
+            accept.setEnabled(valid);
+            accept.setAlpha(valid ? 1f : .45f);
+            error.setVisibility(valid ? View.GONE : View.VISIBLE);
+        };
+        Runnable apply = () -> {
+            if (graph != current || !isShown() || !current.nodes().contains(node) || node.kind != kind
+                    || (port >= 0 && node.dataSource(port) != null)
+                    || !original.equals(port < 0 ? node.text() : node.inputText(port))) {
+                popup.dismiss();
+                return;
+            }
+            boolean saved = port < 0 ? current.setText(node, draft[0])
+                    : current.setInputText(node, port, draft[0]);
+            if (!saved) { validate.run(); return; }
+            popup.dismiss();
+            refreshContent();
+        };
+        if (type == NodeGraph.ValueType.BOOLEAN) {
+            android.widget.RadioGroup choices = new android.widget.RadioGroup(activity);
+            choices.setOrientation(LinearLayout.HORIZONTAL);
+            int yes = View.generateViewId(), no = View.generateViewId();
+            for (boolean value : new boolean[]{true, false}) {
+                android.widget.RadioButton option = new android.widget.RadioButton(activity);
+                option.setId(value ? yes : no);
+                option.setText(Boolean.toString(value));
+                option.setTextSize(12);
+                option.setTextColor(Workspace.COLOR_TEXT);
+                option.setButtonTintList(null);
+                option.setButtonDrawable(booleanRadioIndicator());
+                choices.addView(option, new android.widget.RadioGroup.LayoutParams(0, dp(40), 1f));
+            }
+            choices.check("true".equals(original) ? yes : no);
+            choices.setOnCheckedChangeListener((group, id) -> {
+                if (id != -1) { draft[0] = id == yes ? "true" : "false"; validate.run(); }
+            });
+            row.addView(choices, new LinearLayout.LayoutParams(0, -2, 1f));
+        } else {
+            // A quick field is deliberately single-line. Multiline values keep
+            // their existing full parameter editor and are not flattened.
+            if (original.indexOf('\n') >= 0 || original.indexOf('\r') >= 0) return;
+            field = new EditText(activity);
+            styleVariantField(field, type, original, port < 0 && kind.hasNamedParameter()
+                    ? kind.isVariable() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
+                    : NodeGraph.MAX_TEXT_LENGTH);
+            field.setContentDescription(label);
+            field.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    draft[0] = type == NodeGraph.ValueType.NUMBER ? s.toString().replace(',', '.') : s.toString();
+                    validate.run();
+                }
+                @Override public void afterTextChanged(Editable e) {}
+            });
+            field.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+                if (accept.isEnabled()) apply.run();
+                return true;
+            });
+            row.addView(field, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        accept.setOnClickListener(v -> apply.run());
+        cancel.setOnClickListener(v -> popup.dismiss());
+        row.addView(accept, new LinearLayout.LayoutParams(dp(36), dp(44)));
+        row.addView(cancel, new LinearLayout.LayoutParams(dp(36), dp(44)));
+        panel.addView(error);
+        validate.run();
+
+        int[] location = new int[2];
+        grid.getLocationOnScreen(location);
+        android.graphics.Rect visible = new android.graphics.Rect();
+        grid.getWindowVisibleDisplayFrame(visible);
+        int width = Math.max(1, Math.min(dp(252), visible.width() - dp(12)));
+        popup.setWidth(width);
+        int left = Math.max(visible.left + dp(6),
+                Math.min(location[0] + (int) px, visible.right - width - dp(6)));
+        int top = Math.max(visible.top + dp(6),
+                Math.min(location[1] + (int) py - dp(26), visible.bottom - dp(100)));
+        inlineEditor = popup;
+        popup.showAtLocation(grid, Gravity.TOP | Gravity.LEFT, left, top);
+        if (field != null) {
+            EditText input = field;
+            input.requestFocus();
+            input.selectAll();
+            input.post(() -> {
+                if (inlineEditor != popup || !popup.isShowing()) return;
+                android.view.inputmethod.InputMethodManager ime =
+                        (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (ime != null) ime.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            });
+        }
+    }
+
     private void addNode(NodeGraph.Kind kind) {
         float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
         float nodeHeight = grid.height(kind);
@@ -2625,6 +2763,7 @@ final class NodeEditorView extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         if (catalogDialog != null) catalogDialog.dismiss();
+        dismissInlineEditor();
         super.onDetachedFromWindow();
     }
 
@@ -2728,7 +2867,7 @@ final class NodeEditorView extends FrameLayout {
         private final RectF rect = new RectF();
         private final ScaleGestureDetector pinch;
         private float zoom = 1f, offsetX, offsetY, lastX, lastY, startX, startY;
-        private boolean panning, connecting, moved, multiTouch;
+        private boolean panning, connecting, moved, multiTouch, editingTap;
         private NodeGraph.Node drag;
         private NodeGraph.Annotation dragAnnotation;
         private List<NodeGraph.Node> dragMembers = java.util.Collections.emptyList();
@@ -2762,12 +2901,13 @@ final class NodeEditorView extends FrameLayout {
         }
 
         void reset() {
+            dismissInlineEditor();
             zoom = 1f;
             offsetX = offsetY = 0f;
             drag = null;
             dragAnnotation = null;
             dragMembers = java.util.Collections.emptyList();
-            panning = connecting = moved = multiTouch = false;
+            panning = connecting = moved = multiTouch = editingTap = false;
             updateZoom();
             invalidate();
         }
@@ -2921,6 +3061,8 @@ final class NodeEditorView extends FrameLayout {
                 c.drawText(detail.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
                         x + 11, y + 43, paint);
                 c.restore();
+                if (n == selected && n.kind.parameterType != null && n.kind != NodeGraph.Kind.PRINT
+                        && !n.kind.isColor()) drawEditableMarker(c, x + W - 10, y + 42);
             }
             for (int i = 0; i < n.kind.inputCount(); i++) {
                 NodeGraph.Node source = n.dataSource(i);
@@ -2936,6 +3078,8 @@ final class NodeEditorView extends FrameLayout {
                 c.drawText(label.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
                         x + 11, y + rowY, paint);
                 c.restore();
+                if (n == selected && source == null && !n.kind.isColor())
+                    drawEditableMarker(c, x + W - 10, y + rowY - 2);
                 port(c, x, y + rowY, source != null, false, dataColor());
             }
             if (n.kind.input)
@@ -2992,6 +3136,26 @@ final class NodeEditorView extends FrameLayout {
             }
         }
 
+
+        private int hitEditableParameter(NodeGraph.Node node, float x, float y) {
+            if (node.kind.isColor() || x < node.x + 12 || x > node.x + W - 12) return -2;
+            for (int i = 0; i < node.kind.inputCount(); i++)
+                if (node.dataSource(i) == null && Math.abs(y - node.y - dataY(node, i)) <= 12f)
+                    return i;
+            if (node.kind.parameterType != null && node.kind != NodeGraph.Kind.PRINT
+                    && Math.abs(y - node.y - PORT_Y) <= 12f) return -1;
+            return -2;
+        }
+
+        private void drawEditableMarker(Canvas canvas, float x, float y) {
+            paint.setColor(Workspace.COLOR_FOLDER);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1f);
+            canvas.drawLine(x - 5, y + 2, x, y - 3, paint);
+            canvas.drawLine(x - 5, y + 2, x - 5, y + 4, paint);
+            canvas.drawLine(x - 5, y + 4, x - 3, y + 4, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
 
         private InputHit hitInput(float x, float y) {
             if (graph == null || pending == null) return null;
@@ -3053,7 +3217,7 @@ final class NodeEditorView extends FrameLayout {
                 case MotionEvent.ACTION_DOWN:
                     getParent().requestDisallowInterceptTouchEvent(true);
                     startX = lastX = x; startY = lastY = y;
-                    panning = connecting = moved = multiTouch = false;
+                    panning = connecting = moved = multiTouch = editingTap = false;
                     drag = null;
                     dragAnnotation = null;
                     dragMembers = java.util.Collections.emptyList();
@@ -3069,7 +3233,9 @@ final class NodeEditorView extends FrameLayout {
                         connecting = true;
                     } else {
                         pending = null;
+                        NodeGraph.Node previouslySelected = selected;
                         selected = drag = note == null ? hitNode(wx, wy) : null;
+                        editingTap = drag != null && drag == previouslySelected;
                         if (drag == null) {
                             selectedAnnotation = dragAnnotation = note != null ? note : hitAnnotation(wx, wy, true);
                             if (dragAnnotation != null) dragMembers = graph.members(dragAnnotation);
@@ -3090,7 +3256,7 @@ final class NodeEditorView extends FrameLayout {
                     if (!multiTouch && e.getPointerCount() == 1 && !pinch.isInProgress()) {
                         float dx = x - lastX, dy = y - lastY;
                         if (Math.abs(x - startX) + Math.abs(y - startY) > dp(4)) moved = true;
-                        if (!connecting && drag != null) {
+                        if (!connecting && drag != null && moved) {
                             graph.move(drag, drag.x + dx / scale(), drag.y + dy / scale());
                             if (!lastDirty && graph.isDirty()) updateSaveState();
                         }
@@ -3105,6 +3271,15 @@ final class NodeEditorView extends FrameLayout {
                     }
                     break;
                 case MotionEvent.ACTION_UP:
+                    if (!connecting && editingTap && !moved && !multiTouch && drag != null) {
+                        NodeGraph.Node node = drag;
+                        int port = hitEditableParameter(node, worldX(x), worldY(y));
+                        if (port != -2) {
+                            NodeGraph current = graph;
+                            float left = node.x * scale() + offsetX + dp(8);
+                            post(() -> editInline(current, node, port, left, y));
+                        }
+                    }
                     if (connecting) {
                         InputHit target = hitInput(worldX(x), worldY(y));
                         if (target != null) finishConnection(target);
