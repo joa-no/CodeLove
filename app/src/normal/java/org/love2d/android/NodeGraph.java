@@ -98,7 +98,13 @@ final class NodeGraph {
                 new Input("condition", ValueType.BOOLEAN, "false")),
         IF_ELSE("if/else", null, Category.FLOW, null, null, null,
                 new Input("condition", ValueType.BOOLEAN, "false")),
-        FOR("for", null, Category.FLOW, null, null, null, numeric("count", "10"));
+        FOR("for", null, Category.FLOW, null, null, null, numeric("count", "10")),
+        // Preserve legacy EQUAL/NOT_EQUAL (ANY with text fallbacks). New variants
+        // provide typed literal comparisons without needing separate value nodes.
+        EQUAL_NUMBER("equal_number", Category.COMPARISON, "==", ValueType.NUMBER),
+        NOT_EQUAL_NUMBER("not_equal_number", Category.COMPARISON, "~=", ValueType.NUMBER),
+        EQUAL_BOOLEAN("equal_boolean", Category.COMPARISON, "==", ValueType.BOOLEAN),
+        NOT_EQUAL_BOOLEAN("not_equal_boolean", Category.COMPARISON, "~=", ValueType.BOOLEAN);
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -153,6 +159,18 @@ final class NodeGraph {
             if (category == Category.MATH) return ADD;
             if (category == Category.COMPARISON) return EQUAL;
             return this;
+        }
+
+        boolean isEquality() {
+            return category == Category.COMPARISON && ("==".equals(operator) || "~=".equals(operator));
+        }
+
+        Kind equalityVariant(ValueType type) {
+            if (!isEquality()) return this;
+            boolean equal = "==".equals(operator);
+            if (type == ValueType.NUMBER) return equal ? EQUAL_NUMBER : NOT_EQUAL_NUMBER;
+            if (type == ValueType.BOOLEAN) return equal ? EQUAL_BOOLEAN : NOT_EQUAL_BOOLEAN;
+            return equal ? EQUAL : NOT_EQUAL;
         }
 
         boolean isConfigurableVariant() {
@@ -279,11 +297,11 @@ final class NodeGraph {
             if (kind == Kind.NOT) result = !Boolean.parseBoolean(values[0]);
             else if (kind == Kind.AND) result = Boolean.parseBoolean(values[0]) && Boolean.parseBoolean(values[1]);
             else if (kind == Kind.OR) result = Boolean.parseBoolean(values[0]) || Boolean.parseBoolean(values[1]);
-            else if (kind == Kind.EQUAL || kind == Kind.NOT_EQUAL) {
+            else if (kind.isEquality()) {
                 boolean equal = types[0] == types[1] && (types[0] == ValueType.NUMBER
                         ? Double.parseDouble(values[0]) == Double.parseDouble(values[1])
                         : values[0].equals(values[1]));
-                result = kind == Kind.EQUAL ? equal : !equal;
+                result = "==".equals(kind.operator) ? equal : !equal;
             } else {
                 double a = Double.parseDouble(values[0]), b = Double.parseDouble(values[1]);
                 switch (kind) {

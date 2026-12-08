@@ -414,6 +414,13 @@ public final class NodeGraphCheck {
             require(NodeGraphStore.encode(decoded).equals(encoded)
                     && decoded.preview().code.equals(g.preview().code), "Legacy kind serialization round trip");
         } catch (java.io.IOException e) { throw new AssertionError(e); }
+        NodeGraph.Node equal = g.add(NodeGraph.Kind.EQUAL_NUMBER, 60, 60);
+        require(g.setVariantParameters(equal, NodeGraph.Kind.EQUAL_NUMBER, null, new String[]{"10", "10.0"})
+                && "true".equals(equal.previewBoolean(new String[]{"10", "10.0"})), "Numeric equality");
+        require(g.setVariantParameters(equal, NodeGraph.Kind.NOT_EQUAL_BOOLEAN, null, new String[]{"true", "false"})
+                && "true".equals(equal.previewBoolean(new String[]{"true", "false"})), "Boolean inequality");
+        require(g.setVariantParameters(equal, NodeGraph.Kind.EQUAL, null, new String[]{"10", "10.0"})
+                && "false".equals(equal.previewBoolean(new String[]{"10", "10.0"})), "Legacy text equality");
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;

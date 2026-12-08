@@ -565,4 +565,7 @@
     <string name="cl_node_read_variable">Read variable</string>
     <string name="cl_node_math_operation">Math operation</string>
     <string name="cl_node_comparison">Comparison</string>
+    <string name="cl_node_existing_variables">Existing variables</string>
+    <string name="cl_node_operand_type">Value type</string>
+    <string name="cl_node_math_short">Math (%1$s)</string>
 </resources>
