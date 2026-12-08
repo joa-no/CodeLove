@@ -1099,7 +1099,8 @@ final class NodeEditorView extends FrameLayout {
             variableList = catalogText("⌄", 20, Workspace.COLOR_FOLDER);
             variableList.setGravity(Gravity.CENTER);
             variableList.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            variableList.setContentDescription(activity.getString(R.string.cl_node_existing_variables));
+            variableList.setContentDescription(activity.getString(transport
+                    ? R.string.cl_node_existing_resources : R.string.cl_node_existing_variables));
             variableList.setFocusable(true);
             variableList.setOnClickListener(v -> {
                 variableField.requestFocus();
@@ -1131,24 +1132,8 @@ final class NodeEditorView extends FrameLayout {
             fieldsBox.removeAllViews();
             NodeGraph.Kind kind = chosen[0];
             if (variableField != null) {
-                java.util.TreeSet<String> names = new java.util.TreeSet<>();
-                for (NodeGraph.Node candidate : current.nodes())
-                    if (candidate != node && (transport
-                            ? candidate.kind == NodeGraph.Kind.AUDIO_LOAD
-                            : candidate.kind.isVariable() && candidate.kind.input
-                                && candidate.kind.variableType() == kind.variableType())) names.add(candidate.text());
-                android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
-                        activity, android.R.layout.simple_dropdown_item_1line, new java.util.ArrayList<>(names)) {
-                    @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
-                        TextView text = (TextView) super.getView(position, recycled, parent);
-                        text.setTextColor(Workspace.COLOR_TEXT);
-                        text.setBackgroundColor(Workspace.COLOR_PANEL);
-                        return text;
-                    }
-                };
-                variableField.dismissDropDown();
-                variableField.setDropDownBackgroundDrawable(surface(Workspace.COLOR_PANEL, 8));
-                variableField.setAdapter(adapter);
+                java.util.TreeSet<String> names = existingNames(current, node, kind);
+                updateNameSuggestions(variableField, names);
                 variableList.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
             }
             for (int i = 0; i < kind.inputCount(); i++) {
@@ -1295,6 +1280,65 @@ final class NodeEditorView extends FrameLayout {
         renderChoices[0].run();
         renderFields.run();
         openAdaptiveParameters(dialog, panel, heading, new View[0], new EditText[0], null);
+    }
+
+    private java.util.TreeSet<String> existingNames(NodeGraph current, NodeGraph.Node excluded,
+            NodeGraph.Kind kind) {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>();
+        for (NodeGraph.Node candidate : current.nodes()) {
+            if (candidate == excluded) continue;
+            if (kind.isMedia()) {
+                if (candidate.kind.isMediaLoad() && candidate.kind.category == kind.category)
+                    names.add(candidate.text());
+            } else if (kind.isVariable() && candidate.kind.isVariable() && candidate.kind.input
+                    && candidate.kind.variableType() == kind.variableType()) names.add(candidate.text());
+        }
+        return names;
+    }
+
+    private void updateNameSuggestions(android.widget.AutoCompleteTextView field,
+            java.util.Collection<String> names) {
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
+                activity, android.R.layout.simple_dropdown_item_1line, new java.util.ArrayList<>(names)) {
+            @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
+                TextView text = (TextView) super.getView(position, recycled, parent);
+                text.setTextColor(Workspace.COLOR_TEXT);
+                text.setBackgroundColor(Workspace.COLOR_PANEL);
+                return text;
+            }
+        };
+        field.dismissDropDown();
+        field.setThreshold(1);
+        field.setDropDownBackgroundDrawable(surface(Workspace.COLOR_PANEL, 8));
+        field.setAdapter(adapter);
+    }
+
+    private LinearLayout resourceNameRow(Dialog dialog, android.widget.AutoCompleteTextView field,
+            java.util.Collection<String> names) {
+        updateNameSuggestions(field, names);
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(field, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (!names.isEmpty()) {
+            TextView button = catalogText("⌄", 20, Workspace.COLOR_FOLDER);
+            button.setGravity(Gravity.CENTER);
+            button.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            button.setContentDescription(activity.getString(R.string.cl_node_existing_resources));
+            button.setFocusable(true);
+            button.setOnClickListener(v -> {
+                field.requestFocus();
+                android.widget.ListAdapter adapter = field.getAdapter();
+                if (adapter instanceof android.widget.Filterable)
+                    ((android.widget.Filterable) adapter).getFilter().filter(null, count -> {
+                        if (dialog.isShowing() && field.getAdapter() == adapter && count > 0)
+                            field.showDropDown();
+                    });
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(44), dp(44));
+            params.leftMargin = dp(4);
+            row.addView(button, params);
+        }
+        return row;
     }
 
     private void addVariantChoice(LinearLayout row, String label, String description,
@@ -1563,7 +1607,9 @@ final class NodeEditorView extends FrameLayout {
             } else {
                 boolean multiline = !numeric && !named && !node.kind.isMedia()
                         && node.kind.category != NodeGraph.Category.COMPARISON;
-                EditText value = numeric ? new ScrubNumberField() : new EditText(activity);
+                boolean chooseResource = named && node.kind.isMedia() && !node.kind.isMediaLoad();
+                EditText value = numeric ? new ScrubNumberField() : chooseResource
+                        ? new android.widget.AutoCompleteTextView(activity) : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
@@ -1590,7 +1636,10 @@ final class NodeEditorView extends FrameLayout {
                     value.setMinLines(2);
                     value.setMaxLines(3);
                 }
-                cell.addView(value, new LinearLayout.LayoutParams(-1, -2));
+                if (chooseResource) {
+                    cell.addView(resourceNameRow(dialog, (android.widget.AutoCompleteTextView) value,
+                            existingNames(current, node, node.kind)), new LinearLayout.LayoutParams(-1, -2));
+                } else cell.addView(value, new LinearLayout.LayoutParams(-1, -2));
                 value.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
                     @Override public void onTextChanged(CharSequence text, int start, int before, int count) {

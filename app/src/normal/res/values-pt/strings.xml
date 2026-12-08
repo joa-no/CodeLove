@@ -597,4 +597,5 @@
     <string name="cl_node_media_volume">Volume (0–1)</string>
     <string name="cl_node_help_images">Carregue uma imagem pelo caminho relativo ao projeto, normalmente em love.load. Desenhe a imagem com o mesmo nome em love.draw; escala 1 mantém o tamanho original. Carregar o mesmo nome novamente não substitui o recurso.</string>
     <string name="cl_node_help_audio">Carregue o áudio pelo caminho relativo ao projeto, normalmente em love.load. Ative o streaming para músicas e desative para efeitos curtos. Use o mesmo nome para reproduzir, pausar, parar, definir repetição ou volume. Carregar o mesmo nome novamente não substitui o recurso.</string>
+    <string name="cl_node_existing_resources">Recursos existentes</string>
 </resources>
