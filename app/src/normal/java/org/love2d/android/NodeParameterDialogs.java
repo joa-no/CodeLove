@@ -625,12 +625,14 @@ final class NodeParameterDialogs {
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
                 value.setTextColor(Workspace.COLOR_TEXT);
-                value.setGravity(numeric ? Gravity.CENTER : (compactMedia && !multiline ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.START);
+                value.setGravity(numeric || frameField ? Gravity.CENTER : (compactMedia && !multiline ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.START);
                 int horizontalPadding = value instanceof NodeScrubNumberField ? 23 : 10;
                 value.setPadding(ui.dp(horizontalPadding), ui.dp(6), ui.dp(horizontalPadding), ui.dp(6));
                 value.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
                 ui.applyParameterSelectionAppearance(value);
-                value.setRawInputType(numeric
+                // The frame count and ordered sequence share the existing numeric IME.
+                // Keep the text key listener so repeated comma separators are accepted.
+                value.setRawInputType(numeric || frameField
                         ? android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                             | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
                         : android.text.InputType.TYPE_CLASS_TEXT
@@ -639,7 +641,19 @@ final class NodeParameterDialogs {
                         | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
                 int max = named ? node.kind.isVariable() || node.kind.isMedia() || node.kind.isTable() || node.kind.isNamedPhysics() || node.kind.isAnimation() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH
                         : NodeGraph.MAX_REFERENCE_LENGTH : NodeGraph.MAX_TEXT_LENGTH;
-                value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
+                android.text.InputFilter lengthFilter = new android.text.InputFilter.LengthFilter(max);
+                if (frameField) {
+                    android.text.InputFilter sequenceFilter = (source, start, end, dest, dstart, dend) -> {
+                        if (draftKind[0] != NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE) return null;
+                        for (int j = start; j < end; j++) {
+                            char ch = source.charAt(j);
+                            if ((ch < '0' || ch > '9') && ch != ',')
+                                return dest.subSequence(dstart, dend);
+                        }
+                        return null;
+                    };
+                    value.setFilters(new android.text.InputFilter[]{sequenceFilter, lengthFilter});
+                } else value.setFilters(new android.text.InputFilter[]{lengthFilter});
                 value.setContentDescription(labels[i]);
                 value.setText(original[i]);
                 value.setMinHeight(ui.dp(compactMedia ? 40 : 48));
@@ -698,8 +712,8 @@ final class NodeParameterDialogs {
                 fieldLabels[frameIndex].setText(labelId);
                 EditText field = fields[frameIndex];
                 field.setContentDescription(labels[frameIndex]);
-                field.setRawInputType(selected ? android.text.InputType.TYPE_CLASS_TEXT
-                        : android.text.InputType.TYPE_CLASS_NUMBER);
+                // Both modes already use the same numeric keyboard. The draft kind
+                // controls whether commas are preserved or normalized by the watcher.
                 field.setText(value);
                 validate.run();
             });
