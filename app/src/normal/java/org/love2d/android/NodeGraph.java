@@ -638,6 +638,36 @@ final class NodeGraph {
         return copy;
     }
 
+    /** Returns the first compatible input of a new node, or -2 when unavailable.
+     * -1 represents an execution input; data inputs use their actual index. */
+    int newConnectionInput(Node source, int output, Kind kind) {
+        if (source == null || !nodes.contains(source) || kind == null || nodes.size() >= MAX_NODES)
+            return -2;
+        if (source.kind.isValue()) {
+            if (output != 0) return -2;
+            for (int i = 0; i < kind.inputCount(); i++)
+                if (kind.inputAt(i).type.accepts(source.kind.dataOutputType)) return i;
+        } else if (output >= 0 && output < source.kind.executionOutputCount()
+                && source.executionTarget(output) == null && kind.input) return -1;
+        return -2;
+    }
+
+    /** One atomic edit: a cancelled or invalid suggestion never creates a loose node. */
+    Node addConnected(Node source, int output, Kind kind, int input, float x, float y) {
+        if (newConnectionInput(source, output, kind) == -2
+                || !validPosition(x) || !validPosition(y)) return null;
+        if (source.kind.isValue()) {
+            if (input < 0 || input >= kind.inputCount()
+                    || !kind.inputAt(input).type.accepts(source.kind.dataOutputType)) return null;
+        } else if (input != -1) return null;
+        Node node = new Node(kind, x, y);
+        if (source.kind.isValue()) node.sources[input] = source;
+        else source.setExecutionTarget(output, node);
+        nodes.add(node);
+        codeChanged();
+        return node;
+    }
+
     boolean connect(Node from, Node to) { return connect(from, to, 0); }
 
     boolean connect(Node from, Node to, int port) {

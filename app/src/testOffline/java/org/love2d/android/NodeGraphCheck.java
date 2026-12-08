@@ -427,7 +427,27 @@ public final class NodeGraphCheck {
         require(families == 4, "Exactly four catalog families");
     }
 
+    private static void checkConnectedCreation() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node root = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        g.markSaved();
+        require(g.newConnectionInput(root, 0, NodeGraph.Kind.PRINT) == -1
+                && g.newConnectionInput(number, 0, NodeGraph.Kind.ADD) == 0
+                && g.newConnectionInput(number, 0, NodeGraph.Kind.SET_TEXT) == -2, "Compatible suggestions");
+        require(g.addConnected(number, 0, NodeGraph.Kind.ADD, 2, 0, 0) == null
+                && g.nodes().size() == 2 && !g.isDirty(), "Invalid suggestion stays atomic");
+        NodeGraph.Node sum = g.addConnected(number, 0, NodeGraph.Kind.ADD, 1, 10, 10);
+        require(sum != null && sum.dataSource(1) == number && sum.dataSource(0) == null, "Chosen data port");
+        NodeGraph.Node print = g.addConnected(root, 0, NodeGraph.Kind.PRINT, -1, 20, 20);
+        require(print != null && root.next == print, "Execution link");
+        g.markSaved();
+        require(g.addConnected(root, 0, NodeGraph.Kind.PRINT, -1, 30, 30) == null
+                && !g.isDirty() && g.nodes().size() == 4, "Occupied execution output remains intact");
+    }
+
     public static void main(String[] args) {
+        checkConnectedCreation();
         checkConfigurableVariants();
         checkPlacementAndArrangementBounds();
         checkOrganization();

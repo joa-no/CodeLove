@@ -584,8 +584,20 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private void showCatalog() {
-        if (!landscapeAvailable || graph == null || catalogDialog != null
-                || activity.isFinishing() || activity.isDestroyed()) return;
+        showCatalog(null, 0, 0, 0);
+    }
+
+    private NodeGraph.Kind compatibleCatalogVariant(NodeGraph current, NodeGraph.Node source,
+            int output, NodeGraph.Kind family) {
+        NodeGraph.Kind preferred = family == NodeGraph.Kind.EQUAL ? NodeGraph.Kind.EQUAL_NUMBER : family;
+        if (source == null || current.newConnectionInput(source, output, preferred) != -2) return preferred;
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values())
+            if (kind.catalogKind() == family && current.newConnectionInput(source, output, kind) != -2) return kind;
+        return null;
+    }
+
+    private void showCatalog(NodeGraph.Node source, int output, float dropX, float dropY) {
+        if (!canOpenNodeDialog()) return;
         final NodeGraph current = graph;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         catalogDialog = dialog;
@@ -617,6 +629,12 @@ final class NodeEditorView extends FrameLayout {
         close.setOnClickListener(v -> dialog.dismiss());
         searchRow.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
         panel.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
+        if (source != null) {
+            TextView context = catalogText(activity.getString(R.string.cl_node_compatible_catalog),
+                    12, Workspace.COLOR_FOLDER);
+            context.setPadding(dp(4), dp(3), dp(4), dp(6));
+            panel.addView(context);
+        }
         search.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId != EditorInfo.IME_ACTION_DONE) return false;
             android.view.inputmethod.InputMethodManager ime =
@@ -643,7 +661,8 @@ final class NodeEditorView extends FrameLayout {
                 String category = activity.getString(catalogCategoryLabel(group));
                 java.util.ArrayList<NodeGraph.Kind> matches = new java.util.ArrayList<>();
                 for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
-                    if (kind.category != group || kind.catalogKind() != kind) continue;
+                    if (kind.category != group || kind.catalogKind() != kind
+                            || compatibleCatalogVariant(current, source, output, kind) == null) continue;
                     boolean matched = familyTitle(kind).toLowerCase(Locale.ROOT).contains(query)
                             || category.toLowerCase(Locale.ROOT).contains(query);
                     if (!matched) for (NodeGraph.Kind variant : NodeGraph.Kind.values()) {
@@ -657,7 +676,7 @@ final class NodeEditorView extends FrameLayout {
                 }
                 if (matches.isEmpty()) continue;
                 any = true;
-                boolean open = !query.isEmpty() || expanded.contains(group);
+                boolean open = source != null || !query.isEmpty() || expanded.contains(group);
                 LinearLayout section = new LinearLayout(activity);
                 section.setOrientation(LinearLayout.VERTICAL);
                 LinearLayout header = new LinearLayout(activity);
@@ -689,8 +708,8 @@ final class NodeEditorView extends FrameLayout {
                 children.setVisibility(open ? View.VISIBLE : View.GONE);
                 section.addView(children, new LinearLayout.LayoutParams(-1, -2));
                 list.addView(section, new LinearLayout.LayoutParams(-1, -2));
-                header.setFocusable(query.isEmpty());
-                if (query.isEmpty()) header.setOnClickListener(v -> {
+                header.setFocusable(source == null && query.isEmpty());
+                if (source == null && query.isEmpty()) header.setOnClickListener(v -> {
                     boolean nextOpen = !expanded.contains(group);
                     if (nextOpen) expanded.add(group); else expanded.remove(group);
                     children.setVisibility(nextOpen ? View.VISIBLE : View.GONE);
@@ -713,8 +732,11 @@ final class NodeEditorView extends FrameLayout {
                     row.setFocusable(true);
                     row.setOnClickListener(view -> {
                         dialog.dismiss();
-                        if (graph == current && landscapeAvailable && isShown())
-                            addNode(kind == NodeGraph.Kind.EQUAL ? NodeGraph.Kind.EQUAL_NUMBER : kind);
+                        if (graph != current || !landscapeAvailable || !isShown()) return;
+                        NodeGraph.Kind chosen = compatibleCatalogVariant(current, source, output, kind);
+                        if (chosen == null) return;
+                        if (source == null) addNode(chosen);
+                        else chooseConnectedInput(current, source, output, chosen, dropX, dropY);
                     });
                     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(40));
                     p.bottomMargin = dp(4);
@@ -2516,6 +2538,71 @@ final class NodeEditorView extends FrameLayout {
         refreshContent();
     }
 
+    private void chooseConnectedInput(NodeGraph current, NodeGraph.Node source, int output,
+            NodeGraph.Kind kind, float x, float y) {
+        int first = current.newConnectionInput(source, output, kind);
+        if (first == -2) return;
+        if (first == -1) {
+            addConnectedNode(current, source, output, kind, first, x, y);
+            return;
+        }
+        java.util.ArrayList<Integer> ports = new java.util.ArrayList<>();
+        for (int i = 0; i < kind.inputCount(); i++)
+            if (kind.inputAt(i).type.accepts(source.kind.dataOutputType)) ports.add(i);
+        if (ports.size() == 1) {
+            addConnectedNode(current, source, output, kind, first, x, y);
+            return;
+        }
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
+                activity.getString(R.string.cl_node_choose_input), android.R.string.cancel, -1, 0, false);
+        heading.close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(heading);
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        NodeGraph.Node example = new NodeGraph.Node(kind, 0, 0);
+        for (int port : ports) {
+            TextView item = catalogText(inputLabel(example, port), 14, Workspace.COLOR_TEXT);
+            item.setPadding(dp(12), 0, dp(12), 0);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setBackground(surface(Workspace.COLOR_FIELD, 8));
+            item.setFocusable(true);
+            item.setOnClickListener(v -> {
+                dialog.dismiss();
+                addConnectedNode(current, source, output, kind, port, x, y);
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(42));
+            params.bottomMargin = dp(4);
+            list.addView(item, params);
+        }
+        scroll.addView(list);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
+        openNodeDialog(dialog, panel, 340, WindowManager.LayoutParams.WRAP_CONTENT, null);
+    }
+
+    private void addConnectedNode(NodeGraph current, NodeGraph.Node source, int output,
+            NodeGraph.Kind kind, int input, float x, float y) {
+        if (graph != current || !canOpenNodeDialog()) return;
+        float height = grid.height(kind);
+        // Place the new node at the released cable, not over an existing card.
+        float top = current.freeNodeY(x, y - GridCanvas.PORT_Y, GridCanvas.W, height, grid::height);
+        if (Float.isNaN(top)) {
+            CodeLoveNotice.show(activity, R.string.cl_node_placement_unavailable);
+            return;
+        }
+        NodeGraph.Node node = current.addConnected(source, output, kind, input, x, top);
+        if (node == null) CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
+        else {
+            selected = node;
+            selectedAnnotation = null;
+            pending = null;
+            grid.center(node);
+        }
+        refreshContent();
+    }
+
     private void addNode(NodeGraph.Kind kind) {
         float x = grid.worldX(grid.getWidth() * 0.5f) - GridCanvas.W / 2f;
         float nodeHeight = grid.height(kind);
@@ -3021,7 +3108,20 @@ final class NodeEditorView extends FrameLayout {
                     if (connecting) {
                         InputHit target = hitInput(worldX(x), worldY(y));
                         if (target != null) finishConnection(target);
-                        else if (moved) pending = null;
+                        else if (moved) {
+                            NodeGraph.Node source = pending;
+                            int output = pendingOutput;
+                            float wx = worldX(x), wy = worldY(y);
+                            pending = null;
+                            if (source != null && x >= 0 && y >= 0 && x < getWidth() && y < getHeight()
+                                    && hitNode(wx, wy) == null && hitAnnotation(wx, wy, false) == null) {
+                                final NodeGraph current = graph;
+                                post(() -> {
+                                    if (graph == current && canOpenNodeDialog())
+                                        showCatalog(source, output, wx, wy);
+                                });
+                            }
+                        }
                     }
                     drag = null;
                     dragAnnotation = null;

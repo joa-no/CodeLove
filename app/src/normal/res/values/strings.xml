@@ -569,4 +569,6 @@
     <string name="cl_node_operand_type">Value type</string>
     <string name="cl_node_math_short">Math (%1$s)</string>
     <string name="cl_node_variant_connected">Some options are unavailable because of existing connections.</string>
+    <string name="cl_node_compatible_catalog">Compatible nodes</string>
+    <string name="cl_node_choose_input">Choose input</string>
 </resources>
