@@ -64,7 +64,7 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 
 CodeLove works directly with your selected project folder.
 
-The experimental Node Editor uses CodeLove-specific diagram metadata in the project's `.codelove/` directory. Keep that directory with your project when making backups. Node-owned Lua is read-only in the regular editor; ordinary Lua remains editable there and is not automatically converted into a diagram. The experimental mode is not recommended as the primary editor. Exported games do not include the root diagram metadata directory. See [development and validation](docs/development.md#experimental-node-editor-140) for implementation details and limitations.
+The experimental Node Editor uses CodeLove-specific diagram metadata in the project's `.codelove/` directory. Keep that directory with your project when making backups. Node-owned Lua is read-only in the regular editor; ordinary Lua remains editable there and is not automatically converted into a diagram. The experimental mode is not recommended as the primary editor. Exported games do not include the root diagram metadata directory. See the Node Editor user guide in [English](docs/node-editor/README.md), [Português](docs/node-editor/pt-BR.md) or [Español](docs/node-editor/es.md), and [development and validation](docs/development.md#experimental-node-editor-140) for implementation details and limitations.
 
 ## Community
 
