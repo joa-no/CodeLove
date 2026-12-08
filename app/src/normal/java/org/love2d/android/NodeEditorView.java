@@ -1703,6 +1703,10 @@ final class NodeEditorView extends FrameLayout {
             physicsPreview.setBackground(surface(Workspace.COLOR_FIELD, 8));
             physicsPreview.addView(physics, new LinearLayout.LayoutParams(-1, dp(128)));
         }
+        NodeAssetPreview assetPreview = node.kind.isMediaLoad() || node.kind == NodeGraph.Kind.ANIMATION_CREATE
+                ? new NodeAssetPreview(activity, graphStorage, node.kind == NodeGraph.Kind.AUDIO_LOAD,
+                        () -> graph == current && catalogDialog == dialog && dialog.isShowing()
+                                && isShown() && landscapeAvailable) : null;
         LinearLayout resultPanel = node.kind.hasMathPreview() || node.kind.hasBooleanPreview()
                 ? new LinearLayout(activity) : null;
         TextView resultValue = resultPanel == null ? null : catalogText("", 16, Workspace.COLOR_FOLDER);
@@ -1738,6 +1742,8 @@ final class NodeEditorView extends FrameLayout {
             heading.primary.setEnabled((editable || (reference != null && reference.isChanged()))
                     && problem == null);
             if (physics != null) physics.setValues(draft);
+            if (assetPreview != null) updateAssetPreview(assetPreview, current, node, draft, sources,
+                    separate ? 1 : 0);
             if (resultValue != null) {
                 String result = node.kind.hasBooleanPreview() ? node.previewBoolean(draft) : node.previewMath(draft);
                 resultValue.setText(result == null
@@ -1820,7 +1826,11 @@ final class NodeEditorView extends FrameLayout {
                 for (boolean selected : new boolean[]{true, false}) {
                     android.widget.RadioButton option = new android.widget.RadioButton(activity);
                     option.setId(selected ? trueId : falseId);
-                    option.setText(Boolean.toString(selected));
+                    if (node.kind == NodeGraph.Kind.AUDIO_LOAD && port == 1) {
+                        option.setText(selected ? R.string.cl_node_media_stream_option : R.string.cl_node_media_static_option);
+                    } else if (node.kind == NodeGraph.Kind.PHYSICS_BODY && port == 4) {
+                        option.setText(selected ? R.string.cl_node_body_dynamic_option : R.string.cl_node_body_static_option);
+                    } else option.setText(Boolean.toString(selected));
                     option.setTextSize(14);
                     option.setTextColor(Workspace.COLOR_TEXT);
                     option.setButtonTintList(null);
@@ -1932,7 +1942,42 @@ final class NodeEditorView extends FrameLayout {
         });
         validate.run();
         openAdaptiveParameters(dialog, panel, heading, cells, fields,
-                graphicPreview != null ? graphicPreview : physicsPreview);
+                graphicPreview != null ? graphicPreview : physicsPreview != null ? physicsPreview : assetPreview);
+    }
+
+    /** Resolve only unconnected literal inputs; a preview never executes a graph. */
+    private void updateAssetPreview(NodeAssetPreview preview, NodeGraph current, NodeGraph.Node node,
+            String[] draft, NodeGraph.Node[] sources, int offset) {
+        String relative = null;
+        int w = 0, h = 0, count = 0;
+        double fps = 0;
+        if (node.kind.isMediaLoad()) {
+            if (sources[offset] == null)
+                relative = NodeGraph.validatedParameter(node.kind, 0, draft[offset]);
+        } else {
+            boolean known = true;
+            for (int i = 0; i < node.kind.inputCount(); i++) {
+                if (sources[offset + i] != null
+                        || NodeGraph.validatedParameter(node.kind, i, draft[offset + i]) == null) known = false;
+            }
+            if (known) {
+                NodeGraph.Node load = null;
+                for (NodeGraph.Node candidate : current.nodes()) {
+                    if (candidate.kind != NodeGraph.Kind.IMAGE_LOAD || !candidate.text().equals(draft[offset]))
+                        continue;
+                    if (load != null) { load = null; break; } // Ambiguous runtime name.
+                    load = candidate;
+                }
+                if (load != null && load.dataSource(0) == null) {
+                    relative = NodeGraph.validatedParameter(load.kind, 0, load.inputText(0));
+                    w = (int) Double.parseDouble(draft[offset + 1]);
+                    h = (int) Double.parseDouble(draft[offset + 2]);
+                    count = (int) Double.parseDouble(draft[offset + 3]);
+                    fps = Double.parseDouble(draft[offset + 4]);
+                }
+            }
+        }
+        preview.setRequest(relative, w, h, count, fps);
     }
 
     private static boolean hasPhysicsParameterPreview(NodeGraph.Kind kind) {

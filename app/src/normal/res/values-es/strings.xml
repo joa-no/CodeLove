@@ -592,7 +592,7 @@
     <string name="cl_node_media_name">Nombre del recurso</string>
     <string name="cl_node_media_angle">Ángulo (grados)</string>
     <string name="cl_node_media_scale">Escala</string>
-    <string name="cl_node_media_stream">Streaming (música)</string>
+    <string name="cl_node_media_stream">Modo de audio</string>
     <string name="cl_node_media_loop">Repetir</string>
     <string name="cl_node_media_volume">Volumen (0–1)</string>
     <string name="cl_node_help_images">Carga una imagen con su ruta relativa al proyecto, normalmente en love.load. Dibuja la imagen con el mismo nombre en love.draw; escala 1 mantiene el tamaño original. Cargar el mismo nombre de nuevo no reemplaza el recurso.</string>
@@ -624,9 +624,9 @@
     <string name="cl_node_animation_draw">Dibujar animación</string>
     <string name="cl_node_physics_gravity_x">Gravedad X</string>
     <string name="cl_node_physics_gravity_y">Gravedad Y</string>
-    <string name="cl_node_physics_dynamic">Dinámico (se mueve)</string>
+    <string name="cl_node_physics_dynamic">Tipo de cuerpo</string>
     <string name="cl_node_physics_other">Nombre del otro cuerpo</string>
-    <string name="cl_node_animation_sheet">Nombre de la imagen cargada</string>
+    <string name="cl_node_animation_sheet">Imagen cargada</string>
     <string name="cl_node_animation_frame_width">Ancho del fotograma</string>
     <string name="cl_node_animation_frame_height">Alto del fotograma</string>
     <string name="cl_node_animation_frames">Cantidad de fotogramas</string>
@@ -639,4 +639,10 @@
     <string name="cl_node_asset_loading">Cargando archivos…</string>
     <string name="cl_node_asset_error">No se pudo listar esta carpeta.</string>
     <string name="cl_node_asset_empty">No hay archivos compatibles en esta carpeta.</string>
+    <string name="cl_node_asset_preview">Vista previa</string>
+    <string name="cl_node_asset_preview_note">Vista previa de Android; la compatibilidad del juego puede ser diferente.</string>
+    <string name="cl_node_media_stream_option">Música (Stream)</string>
+    <string name="cl_node_media_static_option">Efecto sonoro (Static)</string>
+    <string name="cl_node_body_dynamic_option">Dinámico (se mueve)</string>
+    <string name="cl_node_body_static_option">Estático (fijo)</string>
 </resources>

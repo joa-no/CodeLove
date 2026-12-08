@@ -592,7 +592,7 @@
     <string name="cl_node_media_name">Nome do recurso</string>
     <string name="cl_node_media_angle">Ângulo (graus)</string>
     <string name="cl_node_media_scale">Escala</string>
-    <string name="cl_node_media_stream">Streaming (música)</string>
+    <string name="cl_node_media_stream">Modo de áudio</string>
     <string name="cl_node_media_loop">Repetir</string>
     <string name="cl_node_media_volume">Volume (0–1)</string>
     <string name="cl_node_help_images">Carregue uma imagem pelo caminho relativo ao projeto, normalmente em love.load. Desenhe a imagem com o mesmo nome em love.draw; escala 1 mantém o tamanho original. Carregar o mesmo nome novamente não substitui o recurso.</string>
@@ -624,9 +624,9 @@
     <string name="cl_node_animation_draw">Desenhar animação</string>
     <string name="cl_node_physics_gravity_x">Gravidade X</string>
     <string name="cl_node_physics_gravity_y">Gravidade Y</string>
-    <string name="cl_node_physics_dynamic">Dinâmico (se move)</string>
+    <string name="cl_node_physics_dynamic">Tipo de corpo</string>
     <string name="cl_node_physics_other">Nome do outro corpo</string>
-    <string name="cl_node_animation_sheet">Nome da imagem carregada</string>
+    <string name="cl_node_animation_sheet">Imagem carregada</string>
     <string name="cl_node_animation_frame_width">Largura do quadro</string>
     <string name="cl_node_animation_frame_height">Altura do quadro</string>
     <string name="cl_node_animation_frames">Quantidade de quadros</string>
@@ -639,4 +639,10 @@
     <string name="cl_node_asset_loading">Carregando arquivos…</string>
     <string name="cl_node_asset_error">Não foi possível listar esta pasta.</string>
     <string name="cl_node_asset_empty">Nenhum arquivo compatível nesta pasta.</string>
+    <string name="cl_node_asset_preview">Prévia</string>
+    <string name="cl_node_asset_preview_note">Prévia do Android; a compatibilidade no jogo pode ser diferente.</string>
+    <string name="cl_node_media_stream_option">Música (Stream)</string>
+    <string name="cl_node_media_static_option">Efeito sonoro (Static)</string>
+    <string name="cl_node_body_dynamic_option">Dinâmico (se move)</string>
+    <string name="cl_node_body_static_option">Estático (fixo)</string>
 </resources>

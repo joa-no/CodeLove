@@ -592,7 +592,7 @@
     <string name="cl_node_media_name">Resource name</string>
     <string name="cl_node_media_angle">Angle (degrees)</string>
     <string name="cl_node_media_scale">Scale</string>
-    <string name="cl_node_media_stream">Streaming (music)</string>
+    <string name="cl_node_media_stream">Audio mode</string>
     <string name="cl_node_media_loop">Repeat</string>
     <string name="cl_node_media_volume">Volume (0–1)</string>
     <string name="cl_node_help_images">Load an image using its project-relative path, normally in love.load. Draw the loaded image by the same name in love.draw; scale 1 is the original size. Loading the same name again does not replace the resource.</string>
@@ -624,9 +624,9 @@
     <string name="cl_node_animation_draw">Draw animation</string>
     <string name="cl_node_physics_gravity_x">Gravity X</string>
     <string name="cl_node_physics_gravity_y">Gravity Y</string>
-    <string name="cl_node_physics_dynamic">Dynamic (moves)</string>
+    <string name="cl_node_physics_dynamic">Body type</string>
     <string name="cl_node_physics_other">Other body name</string>
-    <string name="cl_node_animation_sheet">Loaded image name</string>
+    <string name="cl_node_animation_sheet">Loaded image</string>
     <string name="cl_node_animation_frame_width">Frame width</string>
     <string name="cl_node_animation_frame_height">Frame height</string>
     <string name="cl_node_animation_frames">Frame count</string>
@@ -639,4 +639,10 @@
     <string name="cl_node_asset_loading">Loading files…</string>
     <string name="cl_node_asset_error">Could not list this folder.</string>
     <string name="cl_node_asset_empty">No matching files in this folder.</string>
+    <string name="cl_node_asset_preview">Preview</string>
+    <string name="cl_node_asset_preview_note">Android preview only; game support may differ.</string>
+    <string name="cl_node_media_stream_option">Music (Stream)</string>
+    <string name="cl_node_media_static_option">Sound effect (Static)</string>
+    <string name="cl_node_body_dynamic_option">Dynamic (moves)</string>
+    <string name="cl_node_body_static_option">Static (fixed)</string>
 </resources>
