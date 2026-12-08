@@ -407,7 +407,7 @@ final class NodeParameterDialogs {
             draft[i] = original[i];
             sources[i] = port < 0 ? null : node.dataSource(port);
         }
-        LinearLayout graphicPreview = node.kind.hasShapePreview() ? new LinearLayout(activity) : null;
+        LinearLayout graphicPreview = node.kind.hasShapePreview() || drawMedia ? new LinearLayout(activity) : null;
         TextView previewStatus = graphicPreview == null ? null : ui.catalogText("", 11, Workspace.COLOR_MUTED);
         TextView viewportStatus = graphicPreview == null ? null : ui.catalogText("", 11, Workspace.COLOR_MUTED);
         NodeGraphicPreview graphic = graphicPreview == null ? null : new NodeGraphicPreview(activity, node);
@@ -457,10 +457,19 @@ final class NodeParameterDialogs {
             physicsPreview.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
             physicsPreview.addView(physics, new LinearLayout.LayoutParams(-1, ui.dp(128)));
         }
+        final Runnable[] refreshGraphic = {null};
         NodeAssetPreview assetPreview = node.kind.isMediaLoad() || animationCreator || drawMedia
                 ? new NodeAssetPreview(activity, editor.currentStorage(), node.kind == NodeGraph.Kind.AUDIO_LOAD,
                         () -> editor.currentGraph() == current && editor.isCurrentDialog(dialog) && dialog.isShowing()
                                 && editor.isShown() && editor.isLandscapeAvailable(), slider -> styleColorSlider(slider, Workspace.COLOR_FOLDER)) : null;
+        if (drawMedia && assetPreview != null) {
+            // Keep the SAF decoder attached to the dialog, but show its bitmap only in NodeGraphicPreview.
+            assetPreview.setVisibility(View.GONE);
+            assetPreview.setPreviewChangedListener(() -> {
+                if (refreshGraphic[0] != null) refreshGraphic[0].run();
+            });
+            panel.addView(assetPreview, new LinearLayout.LayoutParams(-1, -2));
+        }
         LinearLayout resultPanel = node.kind.hasMathPreview() || node.kind.hasBooleanPreview()
                 ? new LinearLayout(activity) : null;
         TextView resultValue = resultPanel == null ? null : ui.catalogText("", 16, Workspace.COLOR_FOLDER);
@@ -508,40 +517,65 @@ final class NodeParameterDialogs {
                         + ": " + resultValue.getText());
             }
             if (graphic != null) {
-                String[] values = node.previewGraphics(java.util.Arrays.copyOfRange(draft,
-                        separate ? 1 : 0, draft.length));
                 graphic.setReference(reference.width(), reference.height());
                 previewStatus.setText(activity.getString(R.string.cl_node_graphic_preview,
                         reference.width(), reference.height()));
                 previewStatus.setContentDescription(activity.getString(R.string.cl_node_reference_note)
                         + " " + previewStatus.getText());
-                boolean known = values != null;
-                // Reserve the same area even for invalid drafts; the viewport must not zoom.
-                previewDetails.setVisibility(known ? View.VISIBLE : View.INVISIBLE);
-                graphic.setValues(values);
-                viewportStatus.setText(graphic.statusResource());
-                if (known) {
-                    boolean text = node.kind == NodeGraph.Kind.GRAPHICS_PRINT;
-                    boolean line = node.kind == NodeGraph.Kind.GRAPHICS_LINE;
-                    positionLabel.setText(line ? R.string.cl_node_graphic_start
-                            : node.kind == NodeGraph.Kind.PHYSICS_BODY ? R.string.cl_node_graphic_center
-                            : R.string.cl_node_graphic_position);
-                    positionValue.setText(values[text ? 1 : 0] + ", " + values[text ? 2 : 1]);
-                    dimensionLabel.setVisibility(text ? View.GONE : View.VISIBLE);
-                    dimensionValue.setVisibility(text ? View.GONE : View.VISIBLE);
-                    if (line) {
-                        dimensionLabel.setText(R.string.cl_node_graphic_end);
-                        dimensionValue.setText(values[2] + ", " + values[3]);
-                    } else if (node.kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
-                        dimensionLabel.setText(R.string.cl_node_graphics_radius_input);
-                        dimensionValue.setText(values[2]);
-                    } else if (!text) {
+                if (drawMedia) {
+                    String[] transform = new String[4];
+                    boolean known = true;
+                    for (int i = 0; i < transform.length; i++) {
+                        NodeGraph.Node source = sources[offset + i];
+                        String raw = source == null ? draft[offset + i]
+                                : source.kind == NodeGraph.Kind.NUMBER ? source.text() : null;
+                        transform[i] = raw == null ? null : NodeGraph.validatedParameter(draftKind[0], i, raw);
+                        if (transform[i] == null) known = false;
+                    }
+                    graphic.setMediaPreview(assetPreview, known ? transform : null,
+                            draftKind[0] == NodeGraph.Kind.ANIMATION_DRAW);
+                    boolean available = known && graphic.mediaWidth() > 0 && graphic.mediaHeight() > 0;
+                    previewDetails.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
+                    viewportStatus.setText(graphic.statusResource());
+                    if (available) {
+                        positionLabel.setText(R.string.cl_node_graphic_position);
+                        positionValue.setText(transform[0] + ", " + transform[1]);
+                        dimensionLabel.setVisibility(View.VISIBLE);
+                        dimensionValue.setVisibility(View.VISIBLE);
                         dimensionLabel.setText(R.string.cl_node_graphic_dimensions);
-                        dimensionValue.setText(values[2] + " × " + values[3]);
+                        dimensionValue.setText(graphic.mediaWidth() + " × " + graphic.mediaHeight());
+                    }
+                } else {
+                    String[] values = node.previewGraphics(java.util.Arrays.copyOfRange(draft,
+                            separate ? 1 : 0, draft.length));
+                    boolean known = values != null;
+                    previewDetails.setVisibility(known ? View.VISIBLE : View.INVISIBLE);
+                    graphic.setValues(values);
+                    viewportStatus.setText(graphic.statusResource());
+                    if (known) {
+                        boolean text = node.kind == NodeGraph.Kind.GRAPHICS_PRINT;
+                        boolean line = node.kind == NodeGraph.Kind.GRAPHICS_LINE;
+                        positionLabel.setText(line ? R.string.cl_node_graphic_start
+                                : node.kind == NodeGraph.Kind.PHYSICS_BODY ? R.string.cl_node_graphic_center
+                                : R.string.cl_node_graphic_position);
+                        positionValue.setText(values[text ? 1 : 0] + ", " + values[text ? 2 : 1]);
+                        dimensionLabel.setVisibility(text ? View.GONE : View.VISIBLE);
+                        dimensionValue.setVisibility(text ? View.GONE : View.VISIBLE);
+                        if (line) {
+                            dimensionLabel.setText(R.string.cl_node_graphic_end);
+                            dimensionValue.setText(values[2] + ", " + values[3]);
+                        } else if (node.kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
+                            dimensionLabel.setText(R.string.cl_node_graphics_radius_input);
+                            dimensionValue.setText(values[2]);
+                        } else if (!text) {
+                            dimensionLabel.setText(R.string.cl_node_graphic_dimensions);
+                            dimensionValue.setText(values[2] + " × " + values[3]);
+                        }
                     }
                 }
             }
         };
+        if (drawMedia) refreshGraphic[0] = validate;
 
         if (reference != null) reference.changed = validate;
         LinearLayout row = null;
@@ -826,17 +860,7 @@ final class NodeParameterDialogs {
             }
             if (!knownTransform || (animation && (w <= 0 || h <= 0 || count <= 0 || fps <= 0)))
                 relative = null;
-            android.util.DisplayMetrics display = activity.getResources().getDisplayMetrics();
-            int viewportWidth = display.widthPixels;
-            int viewportHeight = display.heightPixels;
-            if (viewportWidth <= 0 || viewportHeight <= 0) {
-                viewportWidth = NodeGraph.GraphicViewport.WIDTH;
-                viewportHeight = NodeGraph.GraphicViewport.HEIGHT;
-            }
-            preview.setDrawRequest(relative, w, h, count, fps, sequence,
-                    animation && sequence != null, viewportWidth, viewportHeight,
-                    previewNumber(transform[0], 0), previewNumber(transform[1], 0),
-                    previewNumber(transform[2], 0), previewNumber(transform[3], 1), animation);
+            preview.setRequest(relative, w, h, count, fps, sequence, animation && sequence != null);
             return;
         }
         if (kind.isMediaLoad()) {
@@ -871,15 +895,6 @@ final class NodeParameterDialogs {
         preview.setRequest(relative, w, h, count, fps, sequence, kind == NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE);
     }
 
-    private static double previewNumber(String value, double fallback) {
-        if (value == null) return fallback;
-        try {
-            double parsed = Double.parseDouble(value);
-            return Double.isFinite(parsed) ? parsed : fallback;
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
-    }
 
     private static boolean hasPhysicsParameterPreview(NodeGraph.Kind kind) {
         return kind == NodeGraph.Kind.PHYSICS_WORLD

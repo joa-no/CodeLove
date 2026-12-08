@@ -4,8 +4,12 @@
 package org.love2d.android;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.os.SystemClock;
 import android.view.View;
 
 /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
@@ -19,6 +23,10 @@ final class NodeGraphicPreview extends View {
     private String[] values;
     private NodeGraph.GraphicViewport viewport;
     private NodeGraph.GraphicViewport.Visibility visibility;
+    private NodeAssetPreview assetPreview;
+    private double mediaX, mediaY, mediaAngle, mediaScale = 1;
+    private boolean mediaAnimation;
+    private int mediaWidth, mediaHeight;
     private int referenceWidth = NodeGraph.GraphicViewport.WIDTH;
     private int referenceHeight = NodeGraph.GraphicViewport.HEIGHT;
     private double viewHeight() { return (double) referenceHeight / referenceWidth; }
@@ -36,10 +44,73 @@ final class NodeGraphicPreview extends View {
 
     void setValues(String[] values) {
         this.values = values;
+        assetPreview = null;
         viewport = values == null ? null : new NodeGraph.GraphicViewport(kind, values, referenceWidth, referenceHeight);
         visibility = viewport == null ? NodeGraph.GraphicViewport.Visibility.UNAVAILABLE
                 : viewport.visibility();
         invalidate();
+    }
+
+    void setMediaPreview(NodeAssetPreview source, String[] transform, boolean animation) {
+        assetPreview = source;
+        values = transform;
+        viewport = null;
+        mediaAnimation = animation;
+        mediaWidth = mediaHeight = 0;
+        if (transform == null || source == null) {
+            visibility = NodeGraph.GraphicViewport.Visibility.UNAVAILABLE;
+            invalidate();
+            return;
+        }
+        try {
+            mediaX = bounded(Double.parseDouble(transform[0]));
+            mediaY = bounded(Double.parseDouble(transform[1]));
+            mediaAngle = bounded(Double.parseDouble(transform[2]));
+            mediaScale = bounded(Double.parseDouble(transform[3]));
+            Bitmap image = source.previewBitmap();
+            if (image == null || image.isRecycled() || !source.previewFramesValid()
+                    || (animation && (source.previewFrameCount() <= 0 || source.previewFps() <= 0))) {
+                visibility = NodeGraph.GraphicViewport.Visibility.UNAVAILABLE;
+            } else {
+                mediaWidth = animation ? source.previewFrameWidth() : source.previewSourceWidth();
+                mediaHeight = animation ? source.previewFrameHeight() : source.previewSourceHeight();
+                if (mediaWidth <= 0 || mediaHeight <= 0) {
+                    visibility = NodeGraph.GraphicViewport.Visibility.UNAVAILABLE;
+                } else {
+                    double w = mediaWidth * Math.abs(mediaScale);
+                    double h = mediaHeight * Math.abs(mediaScale);
+                    double radians = Math.toRadians(mediaAngle);
+                    double cos = Math.cos(radians), sin = Math.sin(radians);
+                    double[] xs = {0, w * cos, -h * sin, w * cos - h * sin};
+                    double[] ys = {0, w * sin, h * cos, w * sin + h * cos};
+                    double minX = mediaX, maxX = mediaX, minY = mediaY, maxY = mediaY;
+                    for (int i = 0; i < 4; i++) {
+                        minX = Math.min(minX, mediaX + xs[i]);
+                        maxX = Math.max(maxX, mediaX + xs[i]);
+                        minY = Math.min(minY, mediaY + ys[i]);
+                        maxY = Math.max(maxY, mediaY + ys[i]);
+                    }
+                    if (maxX <= 0 || maxY <= 0 || minX >= referenceWidth || minY >= referenceHeight) {
+                        visibility = NodeGraph.GraphicViewport.Visibility.OUTSIDE;
+                    } else if (minX >= 0 && minY >= 0
+                            && maxX <= referenceWidth && maxY <= referenceHeight) {
+                        visibility = NodeGraph.GraphicViewport.Visibility.INSIDE;
+                    } else {
+                        visibility = NodeGraph.GraphicViewport.Visibility.PARTIAL;
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            visibility = NodeGraph.GraphicViewport.Visibility.UNAVAILABLE;
+        }
+        invalidate();
+    }
+
+    int mediaWidth() { return mediaWidth; }
+    int mediaHeight() { return mediaHeight; }
+
+    private static double bounded(double value) {
+        return Double.isFinite(value) ? Math.max(-100000, Math.min(100000, value)) : 0;
     }
 
     int statusResource() {
@@ -84,7 +155,9 @@ final class NodeGraphicPreview extends View {
 
         canvas.save();
         canvas.clipRect(left, top, right, bottom);
-        if (viewport != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
+        if (assetPreview != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
+            drawMedia(canvas, left, top, scale);
+        } else if (viewport != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
             drawShape(canvas, left, top, scale);
         }
         canvas.restore();
@@ -102,6 +175,43 @@ final class NodeGraphicPreview extends View {
         String end = referenceWidth + "," + referenceHeight;
         float endLeft = Math.max(margin, right - brush.measureText(end));
         canvas.drawText(end, endLeft, bottom + dp(10), brush);
+    }
+
+    private void drawMedia(Canvas canvas, float left, float top, float scale) {
+        Bitmap image = assetPreview.previewBitmap();
+        if (image == null || image.isRecycled() || mediaWidth <= 0 || mediaHeight <= 0) return;
+        float x = left + (float) (mediaX * scale);
+        float y = top + (float) (mediaY * scale);
+        float magnitude = (float) Math.min(10000, Math.abs(mediaScale));
+        if (magnitude <= 0) return;
+        Rect source = new Rect(0, 0, image.getWidth(), image.getHeight());
+        if (mediaAnimation) {
+            int cols = assetPreview.previewSourceWidth() / assetPreview.previewFrameWidth();
+            int index = assetPreview.previewFrameAt((int) ((SystemClock.uptimeMillis()
+                    * assetPreview.previewFps() / 1000.0) % assetPreview.previewFrameCount()));
+            int col = index % cols, row = index / cols;
+            int sw = assetPreview.previewSourceWidth(), sh = assetPreview.previewSourceHeight();
+            int fw = assetPreview.previewFrameWidth(), fh = assetPreview.previewFrameHeight();
+            int x1 = (int) ((long) col * fw * image.getWidth() / sw);
+            int y1 = (int) ((long) row * fh * image.getHeight() / sh);
+            int x2 = (int) ((long) (col + 1) * fw * image.getWidth() / sw);
+            int y2 = (int) ((long) (row + 1) * fh * image.getHeight() / sh);
+            source.set(x1, y1, Math.min(image.getWidth(), Math.max(x1 + 1, x2)),
+                    Math.min(image.getHeight(), Math.max(y1 + 1, y2)));
+        }
+        float width = (float) Math.min(100000, mediaWidth * magnitude * scale);
+        float height = (float) Math.min(100000, mediaHeight * magnitude * scale);
+        RectF destination = new RectF(x, y, x + width, y + height);
+        canvas.save();
+        canvas.clipRect(left, top, left + scale, top + (float) viewHeight() * scale);
+        canvas.rotate((float) mediaAngle, x, y);
+        if (mediaScale < 0) canvas.scale(-1, -1, x, y);
+        brush.setStyle(Paint.Style.FILL);
+        brush.setFilterBitmap(false);
+        canvas.drawBitmap(image, source, destination, brush);
+        canvas.restore();
+        if (mediaAnimation && isShown() && hasWindowFocus()
+                && getWindowVisibility() == VISIBLE) postInvalidateDelayed(33);
     }
 
     private void drawShape(Canvas canvas, float left, float top, float scale) {

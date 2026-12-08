@@ -58,10 +58,7 @@ final class NodeAssetPreview extends LinearLayout {
     private boolean seeking;
     private Bitmap bitmap;
     private int sourceWidth, sourceHeight;
-    private boolean drawPreview, drawAnimation;
-    private int drawViewportWidth = NodeGraph.GraphicViewport.WIDTH;
-    private int drawViewportHeight = NodeGraph.GraphicViewport.HEIGHT;
-    private double drawX, drawY, drawAngle, drawScale = 1;
+    private Runnable previewChanged;
     private MediaPlayer player;
     private final Runnable loadImage = this::requestImage;
     private final Runnable loadAudio = this::prepareAudio;
@@ -196,27 +193,16 @@ final class NodeAssetPreview extends LinearLayout {
         updateFrameControls();
     }
 
-    /** Render a resource using the current device reference without executing graph code. */
-    void setDrawRequest(String relative, int w, int h, int count, double speed, int[] selected,
-            boolean custom, int viewportWidth, int viewportHeight,
-            double x, double y, double angle, double scale, boolean animation) {
-        drawPreview = true;
-        drawAnimation = animation;
-        drawViewportWidth = NodeGraph.GraphicViewport.validDimension(viewportWidth)
-                ? viewportWidth : NodeGraph.GraphicViewport.WIDTH;
-        drawViewportHeight = NodeGraph.GraphicViewport.validDimension(viewportHeight)
-                ? viewportHeight : NodeGraph.GraphicViewport.HEIGHT;
-        drawX = previewValue(x, 0);
-        drawY = previewValue(y, 0);
-        drawAngle = previewValue(angle, 0);
-        drawScale = previewValue(scale, 1);
-        setRequest(relative, w, h, count, speed, selected, custom);
-        if (sample != null) sample.invalidate();
-    }
-
-    private static double previewValue(double value, double fallback) {
-        return Double.isFinite(value) ? Math.max(-100000, Math.min(100000, value)) : fallback;
-    }
+    void setPreviewChangedListener(Runnable listener) { previewChanged = listener; }
+    Bitmap previewBitmap() { return bitmap; }
+    int previewSourceWidth() { return sourceWidth; }
+    int previewSourceHeight() { return sourceHeight; }
+    int previewFrameWidth() { return frameWidth; }
+    int previewFrameHeight() { return frameHeight; }
+    int previewFrameCount() { return frames; }
+    double previewFps() { return fps; }
+    int previewFrameAt(int index) { return frameAt(index); }
+    boolean previewFramesValid() { return bitmap != null && validFrames(); }
 
     private void updateFrameControls() {
         if (frameMode == null) return;
@@ -379,6 +365,7 @@ final class NodeAssetPreview extends LinearLayout {
                 showImageStatus();
                 updateFrameControls();
                 sample.invalidate();
+                if (previewChanged != null) previewChanged.run();
             });
         });
     }
@@ -398,8 +385,7 @@ final class NodeAssetPreview extends LinearLayout {
     private void showImageStatus() {
         if (bitmap == null || !validFrames()) status.setText(R.string.cl_node_graphic_unavailable);
         else status.setText(sourceWidth + " × " + sourceHeight + " px"
-                + (frames > 0 ? " · " + frames : "")
-                + (drawPreview ? " · " + drawViewportWidth + " × " + drawViewportHeight : ""));
+                + (frames > 0 ? " · " + frames : ""));
     }
 
     private void releaseImage() {
@@ -610,64 +596,12 @@ final class NodeAssetPreview extends LinearLayout {
             out.set(x, y, x + w, y + h);
         }
 
-        /** LÖVE draw calls use the top-left origin and the current device screen reference. */
-        private void drawOnVirtualScreen(Canvas canvas, Bitmap image) {
-            fit(target, drawViewportWidth, drawViewportHeight, dp(4), getHeight() - dp(4));
-            if (target.isEmpty()) return;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Workspace.COLOR_PANEL);
-            canvas.drawRect(target, paint);
-            float unitScale = target.width() / drawViewportWidth;
-            float x = target.left + (float) (drawX * unitScale);
-            float y = target.top + (float) (drawY * unitScale);
-            double magnitude = Math.min(10000, Math.abs(drawScale));
-            if (magnitude > 0 && validFrames()) {
-                boolean frame = drawAnimation && frames > 0;
-                Rect src = new Rect(0, 0, image.getWidth(), image.getHeight());
-                float logicalWidth = sourceWidth, logicalHeight = sourceHeight;
-                if (frame) {
-                    int index = frameAt((int) ((SystemClock.uptimeMillis() * fps / 1000.0) % frames));
-                    int cols = sourceWidth / frameWidth;
-                    int col = index % cols, row = index / cols;
-                    int left = (int) ((long) col * frameWidth * image.getWidth() / sourceWidth);
-                    int top = (int) ((long) row * frameHeight * image.getHeight() / sourceHeight);
-                    int right = (int) ((long) (col + 1) * frameWidth * image.getWidth() / sourceWidth);
-                    int bottom = (int) ((long) (row + 1) * frameHeight * image.getHeight() / sourceHeight);
-                    src.set(left, top, Math.min(image.getWidth(), Math.max(left + 1, right)),
-                            Math.min(image.getHeight(), Math.max(top + 1, bottom)));
-                    logicalWidth = frameWidth;
-                    logicalHeight = frameHeight;
-                }
-                float width = (float) Math.min(100000, logicalWidth * magnitude * unitScale);
-                float height = (float) Math.min(100000, logicalHeight * magnitude * unitScale);
-                RectF destination = new RectF(x, y, x + width, y + height);
-                canvas.save();
-                canvas.clipRect(target);
-                // Node parameters are degrees; love.graphics.draw receives radians.
-                canvas.rotate((float) drawAngle, x, y);
-                if (drawScale < 0) canvas.scale(-1, -1, x, y);
-                paint.setStyle(Paint.Style.FILL);
-                canvas.drawBitmap(image, src, destination, paint);
-                canvas.restore();
-            }
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(Workspace.COLOR_BORDER);
-            canvas.drawRect(target, paint);
-            if (drawAnimation && frames > 0 && isShown() && hasWindowFocus()
-                    && getWindowVisibility() == VISIBLE) postInvalidateDelayed(33);
-        }
-
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             canvas.drawColor(Workspace.COLOR_PANEL);
             Bitmap image = bitmap;
             sheetRect.setEmpty();
             if (image == null || image.isRecycled() || !validFrames() || getWidth() <= dp(8)) return;
-            if (drawPreview) {
-                drawOnVirtualScreen(canvas, image);
-                return;
-            }
             float split = frames > 0 ? getHeight() * .54f : getHeight();
             paint.setStyle(Paint.Style.FILL);
             fit(target, sourceWidth, sourceHeight, dp(3), split - dp(3));
