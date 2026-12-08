@@ -17,21 +17,15 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.net.Uri;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.ColorDrawable;
-import android.text.Editable;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -39,37 +33,21 @@ import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
-import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 
 public final class Workspace {
-    private static final String TAG = "CodeLove";
-    private static final int REQUEST_ADD_PROJECT_TREE = 4102;
-    private static final int REQUEST_IMPORT_LOVE_FILE = 4190;
-    private static final int REQUEST_IMPORT_LOVE_DESTINATION = 4191;
-    private Uri pendingLoveImport;
-    private String pendingLoveName;
-    private boolean importingLove;
-    private static final String PREF_WORKSPACE_ORIENTATION = "workspace_orientation";
-    private static final String PREF_APPEARANCE = "appearance_theme";
+    static final String TAG = "CodeLove";
+    static final String PREF_WORKSPACE_ORIENTATION = "workspace_orientation";
+    static final String PREF_APPEARANCE = "appearance_theme";
     private static final String PREF_ACCENT = "appearance_accent";
-    private static final String PREF_LANGUAGE = "workspace_language";
+    static final String PREF_LANGUAGE = "workspace_language";
     private static final String PREF_PANEL_FRACTION = "landscape_panel_fraction";
     private static volatile Workspace currentInstance;
 
@@ -166,25 +144,15 @@ public final class Workspace {
     private static final int PANEL_WIDTH_DP = 272;
     private static final int MARGIN_DP = 8;
     private static final int CONTROL_BUTTON_DP = 44;
-    private static final int ROW_HEIGHT_DP = 36;
-    private static final int LEVEL_WIDTH_DP = 16;
-    private static final int MAX_DEPTH = 12;
 
     private final Activity activity;
     private final RelativeLayout root;
     private final File gamesDir;   // pasta onde ficam os projetos (pode ser nula)
     private final int panelWidth;
     private final int margin;
-    private final Set<String> expanded = new HashSet<String>();
 
     private File activeProject = null; // identificador virtual do projeto aberto
     private volatile DirectSafStorage activeSafStorage = null; // fonte direta SAF, quando aplicavel
-    private File runtimeProject = null; // snapshot temporario usado somente pelo LOVE
-    private boolean playing = false;
-    private boolean preparingPlayback = false;
-    private boolean hostResumed;
-    private volatile long runtimePreparationGeneration;
-    private boolean checkingExportProject;
 
     private OverlayUi ui;
     private SharedPreferences prefs;
@@ -207,7 +175,6 @@ public final class Workspace {
     private View movePanelButton;
     private View projectExportButton;
     private View projectSettingsButton;
-    private Dialog settingsDialog;
     private LinearLayout placeholder;
     private boolean nodeMode;
     private int orientationBeforeNode;
@@ -220,14 +187,6 @@ public final class Workspace {
     private TextView projectTitle;
     private WorkspaceIconView saveIcon;
     private LinearLayout projectNotice;
-    private LinearLayout treeBox;
-    private final ArrayList<Row> visibleTreeRows = new ArrayList<Row>();
-    private final java.util.LinkedHashMap<String, Row> selectedRows = new java.util.LinkedHashMap<>();
-    private boolean fileSelectionMode, batchInProgress;
-    private LinearLayout normalFooter, selectionFooter;
-    private TextView selectionCount;
-    private View moveSelectionButton, deleteSelectionButton;
-    private EditText search;
 
     private boolean onLeft = true; // restaurado das preferencias no construtor
     private int insetLeft;
@@ -241,6 +200,11 @@ public final class Workspace {
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener imeLayoutListener =
         this::refreshImeOcclusion;
 
+    final WorkspaceSettings settings;
+    final WorkspaceFiles files;
+    final WorkspaceProjects projects;
+    final WorkspacePlayback playback;
+
     private Workspace(Activity activity, RelativeLayout root, File gamesDir) {
         this.activity = activity;
         this.root = root;
@@ -251,6 +215,10 @@ public final class Workspace {
         this.panelWidth = dp(PANEL_WIDTH_DP);
         this.landscapePanelFraction = prefs.getFloat(PREF_PANEL_FRACTION, -1f);
         this.margin = dp(MARGIN_DP);
+        settings = new WorkspaceSettings(this, activity, root, prefs);
+        files = new WorkspaceFiles(this, activity, root, gamesDir);
+        projects = new WorkspaceProjects(this, activity, root);
+        playback = new WorkspacePlayback(this, activity);
     }
 
     /** Aplica a orientacao salva antes de montar a interface do ambiente de trabalho. */
@@ -282,52 +250,13 @@ public final class Workspace {
         Workspace workspace = new Workspace(activity, layout, games);
         currentInstance = workspace;
         workspace.build();
-        workspace.importPreviouslyRegisteredProjects();
+        workspace.projects.importPreviouslyRegisteredProjects();
         workspace.restoreThemeSession();
-        workspace.showInitialOrientationChooser();
+        workspace.settings.showInitialOrientationChooser();
         workspace.root.post(() -> {
             if (!workspace.disposed && currentInstance == workspace)
                 workspace.editor.showRecoveryNotice(workspace.activeSafStorage);
         });
-    }
-
-    private void importPreviouslyRegisteredProjects() {
-        List<SafProjectManager.RegisteredProject> projects =
-            SafProjectManager.getRegisteredProjects(activity);
-        if (projects.isEmpty()) return;
-
-        // O projeto registrado e aberto diretamente pelo SAF. Nenhum arquivo e
-        // copiado para gamesDir. Se houver varios, o ultimo selecionado pelo
-        // usuario pode ser aberto novamente pelo seletor sem duplicacao local.
-        SafProjectManager.RegisteredProject project = projects.get(0);
-        final DirectSafStorage storage;
-        try {
-            if (!SafProjectManager.hasPersistedReadWritePermission(activity, project.treeUri)) {
-                throw new IOException("Saved project grant is unavailable");
-            }
-            storage = new DirectSafStorage(
-                activity, project.treeUri, project.documentId, project.displayName);
-            // A persisted URI grant is not proof that the directory still exists.
-            // Validate before attaching storage to the editor or preparing the runtime.
-            storage.list(storage.getRoot());
-        } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
-            Log.w(TAG, "Cannot restore saved SAF project", e);
-            // Do not erase the registration: a temporarily unavailable provider may
-            // return. Selecting another project replaces it through the normal flow.
-            showProjectNotice(activity.getString(R.string.cl_access_lost));
-            return;
-        }
-        activeSafStorage = storage;
-        activeProject = storage.getRoot();
-        expanded.add(activeProject.getAbsolutePath());
-        projectTitle.setText(storage.getDisplayName());
-        placeholder.setVisibility(View.GONE);
-        if (editor != null) editor.setStorage(storage);
-        // O painel foi criado antes de recuperar o projeto salvo.
-        // Reativa e atualiza o Play assim que o projeto SAF e restaurado.
-        updatePlayButton();
-        renderTree();
-        queueRuntimePreparation();
     }
 
     /** Restaura visual e abas na mesma posicao, sem animar a gaveta nem reler codigo. */
@@ -348,7 +277,7 @@ public final class Workspace {
             editor.restoreThemeTabs(session.tabs, activeSafStorage);
         }
         applyLayout();
-        renderTree();
+        files.renderTree();
         saveState();
     }
 
@@ -356,17 +285,13 @@ public final class Workspace {
     public static void onHostResume(Activity activity) {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity && !workspace.disposed) {
-            workspace.hostResumed = true;
-            if (workspace.playing) {
-                workspace.playing = false;
-                workspace.updatePlayButton();
-            }
+            workspace.playback.onResume();
             // Returning from any background activity can change window configuration.
             workspace.applyLayout();
-            if (!workspace.batchInProgress) {
-                workspace.clearFileSelection();
+            if (!workspace.files.isBatchInProgress()) {
+                workspace.files.clearFileSelection();
                 workspace.editor.reconcileExternalTabs();
-                workspace.renderTree();
+                workspace.files.renderTree();
                 workspace.saveState();
             }
         }
@@ -383,7 +308,7 @@ public final class Workspace {
         if (workspace == null || workspace.activity != activity || workspace.disposed
                 || !workspace.nodeMode) return false;
         if (workspace.ui != null && workspace.ui.isShowing()) workspace.ui.dismiss();
-        else if (workspace.fileSelectionMode) workspace.clearFileSelection();
+        else if (workspace.files.isSelectionMode()) workspace.files.clearFileSelection();
         else if (workspace.fileDrawerOpen) workspace.setDrawerOpen(false);
         else workspace.setNodeMode(false);
         return true;
@@ -392,8 +317,7 @@ public final class Workspace {
     public static void onHostPause(Activity activity) {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity && !workspace.disposed) {
-            workspace.hostResumed = false;
-            workspace.cancelPendingPlayback();
+            workspace.playback.onPause();
             workspace.editor.flushRecovery();
         }
     }
@@ -402,12 +326,12 @@ public final class Workspace {
         Workspace workspace = currentInstance;
         if (workspace != null && workspace.activity == activity) {
             workspace.disposed = true;
-            workspace.cancelPendingPlayback();
+            workspace.playback.cancelPendingPlayback();
             workspace.editor.disposeEditorHelpers();
             if (workspace.root.getViewTreeObserver().isAlive()) {
                 workspace.root.getViewTreeObserver().removeOnGlobalLayoutListener(workspace.imeLayoutListener);
             }
-            workspace.deleteRuntimeProject();
+            workspace.playback.deleteRuntimeProject();
             currentInstance = null;
         }
     }
@@ -415,7 +339,7 @@ public final class Workspace {
     static boolean canPromptForUpdate(Activity activity) {
         Workspace w = currentInstance;
         return w != null && w.activity == activity && !w.disposed
-            && !w.playing && !w.preparingPlayback && !w.importingLove && !w.batchInProgress
+            && !w.playback.isPlaying() && !w.playback.isPreparing() && !w.projects.isImporting() && !w.files.isBatchInProgress()
             && w.prefs.contains(PREF_WORKSPACE_ORIENTATION);
     }
 
@@ -429,12 +353,12 @@ public final class Workspace {
     public static final String EXTRA_RUNTIME_ONLY = "org.love2d.android.RUNTIME_ONLY";
     public static final String EXTRA_RUNTIME_PROJECT = "org.love2d.android.RUNTIME_PROJECT";
 
-    private int dp(int value) {
+    int dp(int value) {
         float density = activity.getResources().getDisplayMetrics().density;
         return Math.round(value * density);
     }
 
-    private GradientDrawable box(int color, int radiusDp, boolean border) {
+    GradientDrawable box(int color, int radiusDp, boolean border) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(radiusDp));
@@ -449,10 +373,7 @@ public final class Workspace {
     // ------------------------------------------------------------------
 
     private final ArrayList<Runnable> languageBindings = new ArrayList<Runnable>();
-    private TextView treeLanguageNote;
-    private int treeLanguageNoteRes;
-
-    private void bindLanguage(Runnable update) {
+    void bindLanguage(Runnable update) {
         languageBindings.add(update);
         update.run();
     }
@@ -460,20 +381,17 @@ public final class Workspace {
     private void refreshWorkspaceLanguage() {
         for (Runnable update : languageBindings) update.run();
         if (editor != null) editor.applyLanguage();
-        updateSelectionFooter();
-        if (treeLanguageNote != null) {
-            treeLanguageNote.setText(activity.getString(treeLanguageNoteRes));
-        }
+        files.refreshLanguage();
     }
 
     private final ArrayList<Runnable> appearanceBindings = new ArrayList<Runnable>();
 
-    private void bindAppearance(Runnable update) {
+    void bindAppearance(Runnable update) {
         appearanceBindings.add(update);
         update.run();
     }
 
-    private WorkspaceIconView appearanceIcon(int kind, java.util.function.IntSupplier color) {
+    WorkspaceIconView appearanceIcon(int kind, java.util.function.IntSupplier color) {
         WorkspaceIconView icon = new WorkspaceIconView(activity, kind, color.getAsInt());
         bindAppearance(() -> icon.setAppearanceColor(color.getAsInt()));
         return icon;
@@ -482,7 +400,7 @@ public final class Workspace {
     private void refreshWorkspaceAppearance() {
         for (Runnable update : appearanceBindings) update.run();
         if (editor != null) editor.applyAppearance();
-        if (treeBox != null) refreshTreeAppearance();
+        files.refreshAppearance();
     }
 
     private void build() {
@@ -503,84 +421,8 @@ public final class Workspace {
             ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
         dividerLp.setMargins(0, dp(10), 0, dp(10));
         panel.addView(divider, dividerLp);
+        files.populatePanel(panel);
 
-        panel.addView(buildSearch(), new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ScrollView scroll = new ScrollView(activity);
-        treeBox = new LinearLayout(activity);
-        treeBox.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(treeBox, new ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        scrollLp.setMargins(0, dp(10), 0, 0);
-        panel.addView(scroll, scrollLp);
-
-        // Rodape do painel: botoes de acao (perto dos dedos).
-        View footerDivider = new View(activity);
-        bindAppearance(() -> footerDivider.setBackgroundColor(COLOR_BORDER));
-        LinearLayout.LayoutParams footerDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        footerDividerLp.setMargins(0, dp(8), 0, dp(10));
-        panel.addView(footerDivider, footerDividerLp);
-
-        LinearLayout footer = new LinearLayout(activity);
-        normalFooter = footer;
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        View addFileButton = footerIconButton(WorkspaceIconView.PLUS, v -> showAddMenu(v));
-        bindLanguage(() -> setButtonHint(addFileButton, activity.getString(R.string.cl_create)));
-        footer.addView(addFileButton, footerButtonParams(true));
-        LinearLayout selectFiles = footerIconButton(WorkspaceIconView.CHECK, v -> beginFileSelection());
-        TextView selectLabel = new TextView(activity);
-        selectLabel.setSingleLine(true);
-        selectLabel.setEllipsize(TextUtils.TruncateAt.END);
-        selectLabel.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1,
-                android.util.TypedValue.COMPLEX_UNIT_SP);
-        selectLabel.setGravity(Gravity.CENTER);
-        bindAppearance(() -> selectLabel.setTextColor(COLOR_TEXT));
-        bindLanguage(() -> {
-            selectLabel.setText(R.string.cl_select_items);
-            setButtonHint(selectFiles, activity.getString(R.string.cl_select_items));
-        });
-        LinearLayout.LayoutParams selectLabelParams = new LinearLayout.LayoutParams(-2, -1);
-        selectLabelParams.leftMargin = dp(4);
-        selectFiles.addView(selectLabel, selectLabelParams);
-        footer.addView(selectFiles, footerButtonParams(false));
-        movePanelButton = footerGlyphButton("\u21C4", v -> {
-            onLeft = !onLeft;
-            applyLayout();
-            saveState();
-        });
-        bindLanguage(() -> setButtonHint(movePanelButton, activity.getString(R.string.cl_move_panel)));
-        footer.addView(movePanelButton, footerButtonParams(false));
-        panel.addView(footer, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
-
-        selectionFooter = new LinearLayout(activity);
-        selectionFooter.setOrientation(LinearLayout.VERTICAL);
-        selectionCount = new TextView(activity);
-        selectionCount.setTextSize(13);
-        selectionCount.setTypeface(Typeface.DEFAULT_BOLD);
-        bindAppearance(() -> selectionCount.setTextColor(COLOR_TEXT));
-        selectionCount.setPadding(dp(4), 0, dp(4), dp(6));
-        selectionFooter.addView(selectionCount);
-        LinearLayout selectionActions = new LinearLayout(activity);
-        View cancelSelection = footerIconButton(WorkspaceIconView.CLOSE, v -> clearFileSelection());
-        bindLanguage(() -> setButtonHint(cancelSelection, activity.getString(R.string.cl_cancel)));
-        selectionActions.addView(cancelSelection, footerButtonParams(true));
-        View selectVisible = footerIconButton(WorkspaceIconView.CHECK, v -> selectVisibleRows());
-        bindLanguage(() -> setButtonHint(selectVisible, activity.getString(R.string.cl_select_visible)));
-        selectionActions.addView(selectVisible, footerButtonParams(false));
-        moveSelectionButton = footerIconButton(WorkspaceIconView.FOLDER, v -> moveSelectedRows());
-        bindLanguage(() -> setButtonHint(moveSelectionButton, activity.getString(R.string.cl_move_to)));
-        selectionActions.addView(moveSelectionButton, footerButtonParams(false));
-        deleteSelectionButton = footerIconButton(WorkspaceIconView.NODE_DELETE, v -> deleteSelectedRows());
-        bindLanguage(() -> setButtonHint(deleteSelectionButton, activity.getString(R.string.cl_delete)));
-        selectionActions.addView(deleteSelectionButton, footerButtonParams(false));
-        selectionFooter.addView(selectionActions, new LinearLayout.LayoutParams(-1, dp(44)));
-        panel.addView(selectionFooter, new LinearLayout.LayoutParams(-1, -2));
-        updateSelectionFooter();
 
         // Play no topo do editor, inclusive com a area vazia e nenhum arquivo aberto.
         // A acao e a mesma do Play original, sem salvar arquivos automaticamente.
@@ -591,7 +433,7 @@ public final class Workspace {
         headerPlayButton.addView(headerPlayIcon,
             new LinearLayout.LayoutParams(dp(20), dp(20)));
         bindLanguage(() -> setButtonHint(headerPlayButton, activity.getString(R.string.cl_run_project)));
-        headerPlayButton.setOnClickListener(v -> togglePlayback());
+        headerPlayButton.setOnClickListener(v -> playback.togglePlayback());
 
         placeholder = buildPlaceholder();
 
@@ -606,18 +448,18 @@ public final class Workspace {
         editor = new CodeEditor(activity, ui, new CodeEditor.Listener() {
             @Override
             public void onEdited() {
-                cancelPendingPlayback();
+                playback.cancelPendingPlayback();
                 if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.SAVE);
             }
 
             @Override
             public void onSaved(File file) {
-                onFileSaved(file);
+                files.onFileSaved(file);
             }
 
             @Override
             public void onNodeMetadataChanged() {
-                renderTree();
+                files.renderTree();
             }
 
             @Override
@@ -626,7 +468,7 @@ public final class Workspace {
                 fileDrawerOpen = false;
                 drawerProgress = 0f;
                 applyLayout();
-                renderTree();
+                files.renderTree();
                 saveState();
             }
 
@@ -639,7 +481,7 @@ public final class Workspace {
             @Override
             public void onActiveTabChanged() {
                 applyLayout();
-                renderTree();
+                files.renderTree();
                 saveState();
             }
         });
@@ -697,7 +539,7 @@ public final class Workspace {
             }
         });
 
-        renderTree();
+        files.renderTree();
         applyLayout();
         updatePlayButton();
         root.requestApplyInsets();
@@ -754,7 +596,7 @@ public final class Workspace {
         bindLanguage(() -> setButtonHint(exportButton, activity.getString(R.string.cl_export_title)));
         exportButton.setClickable(true);
         exportButton.setFocusable(true);
-        exportButton.setOnClickListener(v -> showExportDialog());
+        exportButton.setOnClickListener(v -> projects.showExportDialog());
         LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
         header.addView(exportButton, exportLp);
@@ -769,7 +611,7 @@ public final class Workspace {
         bindLanguage(() -> setButtonHint(settingsButton, activity.getString(R.string.cl_settings)));
         settingsButton.setClickable(true);
         settingsButton.setFocusable(true);
-        settingsButton.setOnClickListener(v -> showSettings());
+        settingsButton.setOnClickListener(v -> settings.showSettings());
         LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(dp(40), dp(40));
         settingsLp.leftMargin = dp(5);
         header.addView(settingsButton, settingsLp);
@@ -778,650 +620,7 @@ public final class Workspace {
         return header;
     }
 
-    /** Configuracoes nativas com a identidade visual do CodeLove. */
-    private void showSettings() {
-        if (nodeMode || activity.isFinishing()) return;
-        if (settingsDialog != null && settingsDialog.isShowing()) return;
-
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(20));
-        content.setBackground(box(COLOR_PANEL, 18, false));
-
-        TextView brand = new TextView(activity);
-        brand.setText("CODELOVE");
-        brand.setTextColor(COLOR_FOLDER);
-        brand.setTextSize(11);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brand.setLetterSpacing(0.10f);
-        content.addView(brand);
-
-        LinearLayout heading = new LinearLayout(activity);
-        heading.setOrientation(LinearLayout.HORIZONTAL);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        headingLp.setMargins(0, dp(6), 0, dp(12));
-        content.addView(heading, headingLp);
-
-        TextView title = new TextView(activity);
-        title.setText(activity.getString(R.string.cl_settings));
-        title.setTextSize(20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(COLOR_TEXT);
-        heading.addView(title, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        View close = CodeLoveDialogHeader.closeAction(activity, R.string.cl_settings_close);
-        heading.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        TextView explanation = new TextView(activity);
-        explanation.setText(activity.getString(R.string.cl_settings_desc));
-        explanation.setTextColor(COLOR_MUTED);
-        explanation.setTextSize(13);
-        LinearLayout.LayoutParams explanationLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        explanationLp.setMargins(0, 0, 0, dp(14));
-        content.addView(explanation, explanationLp);
-
-        String appearance = prefs.getString(PREF_APPEARANCE, "dark");
-        String appearanceName = activity.getString("light".equals(appearance)
-            ? R.string.cl_theme_light
-            : ("auto".equals(appearance) ? R.string.cl_theme_auto_android
-                : R.string.cl_theme_dark));
-        LinearLayout appearanceRow = new LinearLayout(activity);
-        appearanceRow.setGravity(Gravity.CENTER_VERTICAL);
-        appearanceRow.addView(buildSettingsRow(
-            WorkspaceIconView.PALETTE, activity.getString(R.string.cl_appearance),
-            activity.getString(R.string.cl_theme_status, appearanceName),
-            v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                showAppearanceChooser();
-            }), new LinearLayout.LayoutParams(0, -2, 1f));
-
-        LinearLayout accentButton = new LinearLayout(activity);
-        accentButton.setGravity(Gravity.CENTER);
-        accentButton.setBackground(box(COLOR_FIELD, 12, true));
-        View swatch = new View(activity);
-        GradientDrawable swatchBackground = new GradientDrawable();
-        swatchBackground.setShape(GradientDrawable.OVAL);
-        swatchBackground.setColor(COLOR_FOLDER);
-        swatch.setBackground(swatchBackground);
-        accentButton.addView(swatch, new LinearLayout.LayoutParams(dp(26), dp(26)));
-        setButtonHint(accentButton, activity.getString(R.string.cl_accent_status,
-            activity.getString(activeAccent.label)));
-        accentButton.setClickable(true);
-        accentButton.setFocusable(true);
-        accentButton.setOnClickListener(v -> {
-            if (settingsDialog != null) settingsDialog.dismiss();
-            CodeLoveAccentChooser.show(activity, activeAccent, this::changeAccent);
-        });
-        LinearLayout.LayoutParams accentLp = new LinearLayout.LayoutParams(dp(52), dp(52));
-        accentLp.leftMargin = dp(8);
-        appearanceRow.addView(accentButton, accentLp);
-        content.addView(appearanceRow);
-
-        View appearanceDivider = new View(activity);
-        appearanceDivider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams appearanceDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        appearanceDividerLp.setMargins(0, dp(10), 0, dp(10));
-        content.addView(appearanceDivider, appearanceDividerLp);
-
-        String language = prefs.getString(PREF_LANGUAGE, "auto");
-        int languageNameId = "pt".equals(language) ? R.string.cl_language_pt
-            : "en".equals(language) ? R.string.cl_language_en
-            : "es".equals(language) ? R.string.cl_language_es
-            : R.string.cl_language_auto_android;
-        content.addView(buildSettingsRow(
-            WorkspaceIconView.LANGUAGE, activity.getString(R.string.cl_language),
-            activity.getString(R.string.cl_language_status,
-                activity.getString(languageNameId)),
-            v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                showLanguageChooser();
-            }));
-        View languageDivider = new View(activity);
-        languageDivider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams languageDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        languageDividerLp.setMargins(0, dp(10), 0, dp(10));
-        content.addView(languageDivider, languageDividerLp);
-
-        content.addView(buildSettingsRow(
-            WorkspaceIconView.ORIENTATION, activity.getString(R.string.cl_orientation),
-            activity.getString(R.string.cl_orientation_desc), v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                showOrientationChooser(true);
-            }));
-
-        View divider = new View(activity);
-        divider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        dividerLp.setMargins(0, dp(10), 0, dp(10));
-        content.addView(divider, dividerLp);
-
-        String renderer = RuntimeRenderer.selected(activity);
-        content.addView(buildSettingsRow(
-            WorkspaceIconView.RENDERER, activity.getString(R.string.cl_renderer),
-            activity.getString(R.string.cl_renderer_status,
-                RuntimeRenderer.VULKAN.equals(renderer) ? "Vulkan" : "OpenGL"),
-            v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                showRendererChooser();
-            }));
-        View rendererDivider = new View(activity);
-        rendererDivider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams rendererDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        rendererDividerLp.setMargins(0, dp(10), 0, dp(10));
-        content.addView(rendererDivider, rendererDividerLp);
-
-        String currentFolderName = activeSafStorage != null
-            ? activeSafStorage.getDisplayName() : null;
-        content.addView(buildSettingsRow(
-            WorkspaceIconView.FOLDER, activity.getString(R.string.cl_main_folder),
-            currentFolderName == null
-                ? activity.getString(R.string.cl_main_folder_choose)
-                : activity.getString(R.string.cl_main_folder_active, currentFolderName),
-            v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                addExistingProject();
-            }));
-
-        View folderDivider = new View(activity);
-        folderDivider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams folderDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        folderDividerLp.setMargins(0, dp(10), 0, dp(10));
-        content.addView(folderDivider, folderDividerLp);
-
-        content.addView(buildSettingsRow(
-            WorkspaceIconView.RELOAD, activity.getString(R.string.cl_update_check),
-            activity.getString(R.string.cl_update_current, BuildConfig.VERSION_NAME), v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                if (activity instanceof EditorActivity) ((EditorActivity) activity).checkForUpdates();
-            }));
-        View updateDivider = new View(activity);
-        updateDivider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams updateDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        updateDividerLp.setMargins(0, dp(10), 0, dp(10));
-        content.addView(updateDivider, updateDividerLp);
-
-        addSettingsFooter(content);
-
-        // Uma ScrollView evita cortes em celulares no modo horizontal.
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(false);
-        scroll.addView(content, new ScrollView.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        settingsDialog = dialog;
-        dialog.setContentView(scroll);
-        dialog.setCancelable(true);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.setOnDismissListener(d -> {
-            if (settingsDialog == dialog) settingsDialog = null;
-        });
-        close.setOnClickListener(v -> dialog.dismiss());
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                new ColorDrawable(android.graphics.Color.TRANSPARENT));
-            int availableWidth = activity.getResources().getDisplayMetrics().widthPixels - dp(32);
-            int dialogWidth = Math.max(dp(220), Math.min(dp(420), availableWidth));
-            dialog.getWindow().setLayout(dialogWidth,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    private void addSettingsFooter(LinearLayout content) {
-        LinearLayout social = new LinearLayout(activity);
-        social.setGravity(Gravity.CENTER);
-        social.setOrientation(LinearLayout.HORIZONTAL);
-        social.addView(settingsSocialButton(R.drawable.cl_social_discord, "Discord",
-            "https://discord.gg/YGR2f76urQ"), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout.LayoutParams githubParams = new LinearLayout.LayoutParams(dp(48), dp(48));
-        githubParams.leftMargin = dp(20);
-        social.addView(settingsSocialButton(R.drawable.cl_social_github, "GitHub",
-            "https://github.com/joa-no/CodeLove"), githubParams);
-        content.addView(social, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout legal = new LinearLayout(activity);
-        legal.setGravity(Gravity.CENTER);
-        legal.setOrientation(LinearLayout.HORIZONTAL);
-        TextView terms = settingsFooterLink(R.string.cl_settings_terms, () ->
-            openSettingsLink("https://github.com/joa-no/CodeLove/blob/66ef26cecb9dfc2f6e687f830d53668931eb68b1/TERMS.md"));
-        TextView credits = settingsFooterLink(R.string.cl_settings_licenses_credits, () -> {
-            if (settingsDialog != null) settingsDialog.dismiss();
-            showAbout();
-        });
-        legal.addView(terms, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView separator = new TextView(activity);
-        separator.setText("·");
-        separator.setTextColor(COLOR_MUTED);
-        separator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        legal.addView(separator, new LinearLayout.LayoutParams(-2, -2));
-        legal.addView(credits, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams legalParams = new LinearLayout.LayoutParams(-1, -2);
-        legalParams.topMargin = dp(4);
-        content.addView(legal, legalParams);
-
-        TextView version = new TextView(activity);
-        version.setText("CodeLove " + BuildConfig.VERSION_NAME);
-        version.setTextSize(12);
-        version.setTextColor(COLOR_MUTED);
-        version.setGravity(Gravity.CENTER);
-        content.addView(version, new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private View settingsSocialButton(int drawable, String name, String url) {
-        LinearLayout button = new LinearLayout(activity);
-        button.setGravity(Gravity.CENTER);
-        button.setBackground(box(COLOR_FIELD, 12, false));
-        android.widget.ImageView image = new android.widget.ImageView(activity);
-        image.setImageResource(drawable);
-        image.setColorFilter(COLOR_FOLDER);
-        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        button.addView(image, new LinearLayout.LayoutParams(dp(25), dp(25)));
-        setButtonHint(button, name);
-        button.setFocusable(true);
-        button.setOnClickListener(v -> openSettingsLink(url));
-        return button;
-    }
-
-    private TextView settingsFooterLink(int label, Runnable action) {
-        TextView link = new TextView(activity);
-        link.setText(label);
-        link.setTextSize(12);
-        link.setTextColor(COLOR_MUTED);
-        link.setGravity(Gravity.CENTER);
-        link.setMinHeight(dp(48));
-        link.setPadding(dp(4), dp(4), dp(4), dp(4));
-        link.setFocusable(true);
-        link.setOnClickListener(v -> action.run());
-        return link;
-    }
-
-    private void openSettingsLink(String url) {
-        try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (android.content.ActivityNotFoundException | SecurityException e) {
-            CodeLoveNotice.error(activity, R.string.cl_settings_link_failed);
-        }
-    }
-
-    private View buildSettingsRow(int iconKind, String name, String description,
-        View.OnClickListener action) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(12), dp(12), dp(12));
-        row.setBackground(box(COLOR_FIELD, 12, true));
-        row.setClickable(true);
-        row.setFocusable(true);
-        row.setContentDescription(name + ". " + description);
-        row.setOnClickListener(action);
-
-        row.addView(new WorkspaceIconView(activity, iconKind, COLOR_FOLDER),
-            new LinearLayout.LayoutParams(dp(22), dp(22)));
-
-        LinearLayout labels = new LinearLayout(activity);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams labelsLp = new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        labelsLp.setMargins(dp(12), 0, dp(10), 0);
-        row.addView(labels, labelsLp);
-
-        TextView heading = new TextView(activity);
-        heading.setText(name);
-        heading.setTextColor(COLOR_TEXT);
-        heading.setTextSize(15);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        labels.addView(heading);
-
-        TextView hint = new TextView(activity);
-        hint.setText(description);
-        hint.setTextColor(COLOR_MUTED);
-        hint.setTextSize(12);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.setMargins(0, dp(4), 0, 0);
-        labels.addView(hint, hintLp);
-
-        row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHEVRON_RIGHT, COLOR_MUTED),
-            new LinearLayout.LayoutParams(dp(18), dp(18)));
-        return row;
-    }
-
-    /** Select the renderer for the next integrated game execution. */
-    private void showRendererChooser() {
-        if (activity.isFinishing()) return;
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(20));
-        content.setBackground(box(COLOR_PANEL, 18, false));
-
-        TextView brand = new TextView(activity);
-        brand.setText("CODELOVE");
-        brand.setTextColor(COLOR_FOLDER);
-        brand.setTextSize(11);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        content.addView(brand);
-
-        TextView title = new TextView(activity);
-        title.setText(R.string.cl_renderer);
-        title.setTextColor(COLOR_TEXT);
-        title.setTextSize(20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
-        titleLp.setMargins(0, dp(8), 0, dp(12));
-        content.addView(title, titleLp);
-
-        String current = RuntimeRenderer.selected(activity);
-        boolean vulkanSupported = RuntimeRenderer.supportsVulkan(activity);
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        String[] values = {RuntimeRenderer.OPENGL, RuntimeRenderer.VULKAN};
-        String[] names = {"OpenGL", "Vulkan"};
-        int[] descriptions = {R.string.cl_renderer_opengl_desc,
-            vulkanSupported ? R.string.cl_renderer_vulkan_desc : R.string.cl_renderer_vulkan_unavailable};
-        for (int i = 0; i < values.length; i++) {
-            final String value = values[i];
-            final boolean selected = value.equals(current);
-            final boolean enabled = i == 0 || vulkanSupported;
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(12), dp(12), dp(12));
-            row.setBackground(box(selected ? COLOR_FIELD : COLOR_PANEL, 12, selected));
-            LinearLayout labels = new LinearLayout(activity);
-            labels.setOrientation(LinearLayout.VERTICAL);
-            TextView name = new TextView(activity);
-            name.setText(names[i]);
-            name.setTextColor(enabled ? COLOR_TEXT : COLOR_MUTED);
-            name.setTextSize(15);
-            name.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            labels.addView(name);
-            TextView description = new TextView(activity);
-            description.setText(descriptions[i]);
-            description.setTextColor(COLOR_MUTED);
-            description.setTextSize(12);
-            labels.addView(description);
-            row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
-            if (selected) {
-                row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER),
-                    new LinearLayout.LayoutParams(dp(20), dp(20)));
-            }
-            row.setEnabled(enabled);
-            row.setClickable(enabled);
-            row.setFocusable(enabled);
-            row.setContentDescription(names[i] + (selected ? activity.getString(R.string.cl_selected) : ""));
-            if (enabled) row.setOnClickListener(v -> {
-                RuntimeRenderer.select(activity, value);
-                dialog.dismiss();
-                showSettings();
-            });
-            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
-            if (i != 0) rowLp.topMargin = dp(8);
-            content.addView(row, rowLp);
-        }
-
-        TextView cancel = new TextView(activity);
-        cancel.setText(R.string.cl_cancel);
-        cancel.setTextColor(COLOR_MUTED);
-        cancel.setTextSize(13);
-        cancel.setGravity(Gravity.CENTER);
-        cancel.setPadding(dp(12), dp(10), dp(12), dp(10));
-        cancel.setBackground(box(COLOR_FIELD, 10, false));
-        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(-2, -2);
-        cancelLp.gravity = Gravity.END;
-        cancelLp.topMargin = dp(14);
-        content.addView(cancel, cancelLp);
-        cancel.setOnClickListener(v -> dialog.dismiss());
-
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-        dialog.setContentView(scroll);
-        dialog.setCancelable(true);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
-            int width = activity.getResources().getDisplayMetrics().widthPixels - dp(40);
-            dialog.getWindow().setLayout(Math.min(dp(420), width), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    /** Seleciona o tema, sem inserir controles inativos no painel principal. */
-    private void showAppearanceChooser() {
-        if (activity.isFinishing()) return;
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(20));
-        content.setBackground(box(COLOR_PANEL, 18, false));
-
-        TextView brand = new TextView(activity);
-        brand.setText("CODELOVE");
-        brand.setTextColor(COLOR_FOLDER);
-        brand.setTextSize(11);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        content.addView(brand);
-
-        TextView title = new TextView(activity);
-        title.setText(R.string.cl_appearance);
-        title.setTextColor(COLOR_TEXT);
-        title.setTextSize(20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleLp.setMargins(0, dp(8), 0, dp(12));
-        content.addView(title, titleLp);
-
-        String current = prefs.getString(PREF_APPEARANCE, "dark");
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        String[] values = {"auto", "dark", "light"};
-        String[] names = {activity.getString(R.string.cl_theme_auto),
-            activity.getString(R.string.cl_theme_dark),
-            activity.getString(R.string.cl_theme_light)};
-        String[] descriptions = {
-            activity.getString(R.string.cl_theme_auto_desc),
-            activity.getString(R.string.cl_theme_dark_desc),
-            activity.getString(R.string.cl_theme_light_desc)
-        };
-        for (int i = 0; i < values.length; i++) {
-            final String value = values[i];
-            final boolean selected = value.equals(current);
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(12), dp(12), dp(12));
-            row.setBackground(box(selected ? COLOR_FIELD : COLOR_PANEL,
-                12, selected));
-            LinearLayout labels = new LinearLayout(activity);
-            labels.setOrientation(LinearLayout.VERTICAL);
-            TextView name = new TextView(activity);
-            name.setText(names[i]);
-            name.setTextColor(COLOR_TEXT);
-            name.setTextSize(15);
-            name.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            labels.addView(name);
-            TextView description = new TextView(activity);
-            description.setText(descriptions[i]);
-            description.setTextColor(COLOR_MUTED);
-            description.setTextSize(12);
-            labels.addView(description);
-            row.addView(labels, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (selected) {
-                row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER),
-                    new LinearLayout.LayoutParams(dp(20), dp(20)));
-            }
-            row.setClickable(true);
-            row.setFocusable(true);
-            row.setContentDescription(names[i] + (selected ? activity.getString(R.string.cl_selected) : ""));
-            row.setOnClickListener(v -> {
-                dialog.dismiss();
-                changeAppearance(value);
-            });
-            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i != 0) rowLp.topMargin = dp(8);
-            content.addView(row, rowLp);
-        }
-
-        TextView cancel = new TextView(activity);
-        cancel.setText(activity.getString(R.string.cl_cancel));
-        cancel.setTextColor(COLOR_MUTED);
-        cancel.setTextSize(13);
-        cancel.setGravity(Gravity.CENTER);
-        cancel.setPadding(dp(12), dp(10), dp(12), dp(10));
-        cancel.setBackground(box(COLOR_FIELD, 10, false));
-        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cancelLp.gravity = Gravity.END;
-        cancelLp.topMargin = dp(14);
-        content.addView(cancel, cancelLp);
-        cancel.setOnClickListener(v -> dialog.dismiss());
-        dialog.setContentView(content);
-        dialog.setCancelable(true);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                new ColorDrawable(android.graphics.Color.TRANSPARENT));
-            int width = activity.getResources().getDisplayMetrics().widthPixels - dp(40);
-            dialog.getWindow().setLayout(Math.min(dp(420), width),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    /** Idioma do Android ou escolha manual. Sem alterar os comandos Lua. */
-    private void showLanguageChooser() {
-        if (activity.isFinishing()) return;
-
-        // The header and Cancel stay anchored; only the language options scroll.
-        LinearLayout panel = new LinearLayout(activity);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(box(COLOR_PANEL, 18, false));
-        panel.setClipToOutline(true);
-
-        LinearLayout header = new LinearLayout(activity);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(20), dp(18), dp(20), dp(8));
-
-        TextView brand = new TextView(activity);
-        brand.setText("CODELOVE");
-        brand.setTextColor(COLOR_FOLDER);
-        brand.setTextSize(11);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        header.addView(brand);
-
-        TextView title = new TextView(activity);
-        title.setText(activity.getString(R.string.cl_language));
-        title.setTextColor(COLOR_TEXT);
-        title.setTextSize(20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleLp.setMargins(0, dp(8), 0, dp(4));
-        header.addView(title, titleLp);
-        panel.addView(header, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout options = new LinearLayout(activity);
-        options.setOrientation(LinearLayout.VERTICAL);
-        options.setPadding(dp(20), dp(4), dp(20), dp(8));
-
-        String[] values = {"auto", "pt", "en", "es"};
-        int[] names = {R.string.cl_theme_auto, R.string.cl_language_pt,
-            R.string.cl_language_en, R.string.cl_language_es};
-        int[] descriptions = {R.string.cl_language_auto_desc, R.string.cl_language_pt_desc,
-            R.string.cl_language_en_desc, R.string.cl_language_es_desc};
-        String current = prefs.getString(PREF_LANGUAGE, "auto");
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        for (int i = 0; i < values.length; i++) {
-            final String value = values[i];
-            boolean selected = value.equals(current);
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(12), dp(12), dp(12));
-            row.setBackground(box(selected ? COLOR_FIELD : COLOR_PANEL, 12, selected));
-            LinearLayout labels = new LinearLayout(activity);
-            labels.setOrientation(LinearLayout.VERTICAL);
-            TextView name = new TextView(activity);
-            name.setText(activity.getString(names[i]));
-            name.setTextSize(15);
-            name.setTextColor(COLOR_TEXT);
-            name.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            labels.addView(name);
-            TextView description = new TextView(activity);
-            description.setText(activity.getString(descriptions[i]));
-            description.setTextColor(COLOR_MUTED);
-            description.setTextSize(12);
-            labels.addView(description);
-            row.addView(labels, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (selected) {
-                row.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER),
-                    new LinearLayout.LayoutParams(dp(20), dp(20)));
-            }
-            row.setClickable(true);
-            row.setFocusable(true);
-            row.setContentDescription(name.getText() +
-                (selected ? activity.getString(R.string.cl_selected) : ""));
-            row.setOnClickListener(v -> {
-                dialog.dismiss();
-                changeLanguage(value);
-            });
-            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i != 0) rowLp.topMargin = dp(8);
-            options.addView(row, rowLp);
-        }
-
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(false);
-        scroll.addView(options, new ScrollView.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        panel.addView(scroll, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        LinearLayout footer = new LinearLayout(activity);
-        footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        footer.setPadding(dp(20), dp(8), dp(20), dp(16));
-        TextView cancel = new TextView(activity);
-        cancel.setText(activity.getString(R.string.cl_cancel));
-        cancel.setTextColor(COLOR_MUTED);
-        cancel.setTextSize(13);
-        cancel.setGravity(Gravity.CENTER);
-        cancel.setPadding(dp(12), dp(10), dp(12), dp(10));
-        cancel.setBackground(box(COLOR_FIELD, 10, false));
-        cancel.setClickable(true);
-        cancel.setFocusable(true);
-        footer.addView(cancel, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        cancel.setOnClickListener(v -> dialog.dismiss());
-        panel.addView(footer, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        dialog.setContentView(panel);
-        dialog.setCancelable(true);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                new ColorDrawable(android.graphics.Color.TRANSPARENT));
-            int width = activity.getResources().getDisplayMetrics().widthPixels - dp(40);
-            int height = activity.getResources().getDisplayMetrics().heightPixels - dp(36);
-            dialog.getWindow().setLayout(Math.min(dp(420), width), Math.min(dp(450), height));
-        }
-    }
-
-    private void changeLanguage(String selected) {
+    void changeLanguage(String selected) {
         if (prefs.getString(PREF_LANGUAGE, "auto").equals(selected)) return;
         if (projectNotice == null && editor != null
                 && activity instanceof EditorActivity) {
@@ -1442,7 +641,7 @@ public final class Workspace {
         activity.recreate();
     }
 
-    private void changeAppearance(String selected) {
+    void changeAppearance(String selected) {
         String previous = prefs.getString(PREF_APPEARANCE, "dark");
         if (previous.equals(selected)) return;
 
@@ -1455,7 +654,7 @@ public final class Workspace {
         applyAppearancePreference(PREF_APPEARANCE, selected);
     }
 
-    private void changeAccent(CodeLoveAccent selected) {
+    void changeAccent(CodeLoveAccent selected) {
         if (selected == activeAccent) return;
         applyAppearancePreference(PREF_ACCENT, selected.id);
     }
@@ -1486,166 +685,7 @@ public final class Workspace {
         activity.recreate();
     }
 
-    private void showInitialOrientationChooser() {
-        root.post(() -> {
-            if (!prefs.contains(PREF_WORKSPACE_ORIENTATION) && !activity.isFinishing()) {
-                showOrientationChooser(false);
-            }
-        });
-    }
-
-    private void showOrientationChooser(boolean allowDismiss) {
-        if (activity.isFinishing()) return;
-        if (nodeMode) {
-            toast(activity.getString(R.string.cl_node_orientation_locked));
-            return;
-        }
-
-        // Janela desenhada com os mesmos componentes, cores e superficies do CodeLove.
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(16));
-        content.setBackground(box(COLOR_PANEL, 18, false));
-
-        TextView brand = new TextView(activity);
-        brand.setText("CODELOVE");
-        brand.setTextColor(COLOR_FOLDER);
-        brand.setTextSize(11);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brand.setLetterSpacing(0.10f);
-        content.addView(brand);
-
-        TextView title = new TextView(activity);
-        title.setText(activity.getString(R.string.cl_orientation));
-        title.setTextColor(COLOR_TEXT);
-        title.setTextSize(20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleParams.setMargins(0, dp(5), 0, dp(5));
-        content.addView(title, titleParams);
-
-        TextView explanation = new TextView(activity);
-        explanation.setText(activity.getString(R.string.cl_orientation_explanation));
-        explanation.setTextColor(COLOR_MUTED);
-        explanation.setTextSize(13);
-        explanation.setPadding(0, 0, 0, dp(16));
-        content.addView(explanation);
-
-        View portraitOption = buildOrientationOption(true);
-        LinearLayout.LayoutParams portraitParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        content.addView(portraitOption, portraitParams);
-
-        View divider = new View(activity);
-        divider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        dividerParams.setMargins(0, dp(12), 0, dp(12));
-        content.addView(divider, dividerParams);
-
-        View landscapeOption = buildOrientationOption(false);
-        content.addView(landscapeOption, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView cancel = null;
-        if (allowDismiss) {
-            cancel = new TextView(activity);
-            cancel.setText(activity.getString(R.string.cl_cancel));
-            cancel.setTextColor(COLOR_MUTED);
-            cancel.setTextSize(13);
-            cancel.setGravity(Gravity.CENTER);
-            cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
-            cancel.setBackground(box(COLOR_FIELD, 10, false));
-            cancel.setClickable(true);
-            cancel.setFocusable(true);
-            LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cancelParams.gravity = Gravity.END;
-            cancelParams.setMargins(0, dp(14), 0, 0);
-            content.addView(cancel, cancelParams);
-        }
-
-        // Usa Dialog simples em vez de AlertDialog: o AlertDialog envolve a view
-        // em painéis internos do tema Android, que podem manter uma moldura quadrada
-        // mesmo quando o background da janela é transparente.
-        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        dialog.setContentView(content);
-        dialog.setCancelable(allowDismiss);
-        dialog.setCanceledOnTouchOutside(allowDismiss);
-
-        content.findViewWithTag("orientation_portrait").setOnClickListener(v -> {
-            saveOrientationChoice(true);
-            dialog.dismiss();
-        });
-        content.findViewWithTag("orientation_landscape").setOnClickListener(v -> {
-            saveOrientationChoice(false);
-            dialog.dismiss();
-        });
-        if (cancel != null) {
-            cancel.setOnClickListener(v -> dialog.dismiss());
-        }
-
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(
-                new ColorDrawable(android.graphics.Color.TRANSPARENT));
-            int availableWidth = activity.getResources().getDisplayMetrics().widthPixels - dp(40);
-            dialog.getWindow().setLayout(Math.min(dp(420), availableWidth),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    private View buildOrientationOption(boolean portrait) {
-        LinearLayout option = new LinearLayout(activity);
-        option.setTag(portrait ? "orientation_portrait" : "orientation_landscape");
-        option.setOrientation(LinearLayout.HORIZONTAL);
-        option.setGravity(Gravity.CENTER_VERTICAL);
-        option.setPadding(dp(12), dp(12), dp(12), dp(12));
-        option.setBackground(box(COLOR_FIELD, 12, true));
-        option.setClickable(true);
-        option.setFocusable(true);
-
-        OrientationPreviewView preview = new OrientationPreviewView(activity, portrait);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(76), dp(76));
-        previewParams.setMargins(0, 0, dp(14), 0);
-        option.addView(preview, previewParams);
-
-        LinearLayout labels = new LinearLayout(activity);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        TextView title = new TextView(activity);
-        title.setText(portrait ? activity.getString(R.string.cl_portrait) : activity.getString(R.string.cl_landscape));
-        title.setTextColor(COLOR_TEXT);
-        title.setTextSize(16);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        labels.addView(title);
-
-        TextView description = new TextView(activity);
-        description.setText(portrait
-            ? activity.getString(R.string.cl_portrait_desc)
-            : activity.getString(R.string.cl_landscape_desc));
-        description.setTextColor(COLOR_MUTED);
-        description.setTextSize(12);
-        LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        descriptionParams.setMargins(0, dp(4), 0, 0);
-        labels.addView(description, descriptionParams);
-        option.addView(labels, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        return option;
-    }
-
-    private void saveOrientationChoice(boolean portrait) {
-        if (nodeMode) return;
-        String value = portrait ? "portrait" : "landscape";
-        prefs.edit().putString(PREF_WORKSPACE_ORIENTATION, value).apply();
-        activity.setRequestedOrientation(portrait
-            ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-        applyLayout();
-    }
-
-    private LinearLayout footerIconButton(int kind, View.OnClickListener listener) {
+    LinearLayout footerIconButton(int kind, View.OnClickListener listener) {
         LinearLayout button = new LinearLayout(activity);
         button.setGravity(Gravity.CENTER);
         bindAppearance(() -> button.setBackground(box(COLOR_FIELD, 12, false)));
@@ -1667,14 +707,14 @@ public final class Workspace {
     }
 
     /** Dica visual por toque longo e descricao para leitores de tela. */
-    private void setButtonHint(View button, String hint) {
+    void setButtonHint(View button, String hint) {
         button.setContentDescription(hint);
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             button.setTooltipText(hint);
         }
     }
 
-    private LinearLayout.LayoutParams footerButtonParams(boolean first) {
+    LinearLayout.LayoutParams footerButtonParams(boolean first) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         if (!first) {
@@ -1683,75 +723,11 @@ public final class Workspace {
         return lp;
     }
 
-    private void showAbout() {
-        ui.showAbout("joa-no", activity.getString(R.string.cl_credits_full),
-            new String[] {"CodeLove / Sora Editor", "GPL-3.0-only", "Runtime / zlib", "LÖVE / ENet / LuaHTTPS", activity.getString(R.string.cl_license_native), activity.getString(R.string.cl_license_jvm), activity.getString(R.string.cl_license_kotlin), "Android NDK / LLVM"},
-            new String[] {readAssetText("codelove-licenses.txt"),
-                readAssetText("codelove-own-license.txt"), readAssetText("runtime-own-license.txt"),
-                readAssetText("love-upstream-notices.txt"), readAssetText("native-license-notices.txt"),
-                readAssetText("jvm-dependency-notices.txt") + "\n\n" + readAssetText("jvm-source-notices.txt"), readAssetText("kotlin-third-party-notices.txt"),
-                readAssetText("ndk-runtime-notice.txt")});
-    }
-
-    /** Le um arquivo de texto de dentro do app (assets). */
-    private String readAssetText(String name) {
-        try (java.io.InputStream in = activity.getAssets().open(name)) {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return activity.getString(R.string.cl_license_fallback, name);
-        }
-    }
-
-    private View buildSearch() {
-        search = new EditText(activity);
-        bindLanguage(() -> search.setHint(activity.getString(R.string.cl_search_files)));
-        bindAppearance(() -> search.setHintTextColor(COLOR_MUTED));
-        bindAppearance(() -> search.setTextColor(COLOR_TEXT));
-        search.setTextSize(14);
-        search.setSingleLine(true);
-        bindAppearance(() -> search.setBackground(box(COLOR_FIELD, 12, true)));
-        search.setPadding(dp(12), dp(8), dp(12), dp(8));
-        // Sem a tela cheia de edicao do teclado na horizontal.
-        search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
-        search.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                renderTree();
-            }
-        });
-        search.setOnEditorActionListener((v, actionId, event) -> {
-            InputMethodManager imm =
-                (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
-            }
-            root.requestFocus();
-            return true;
-        });
-        return search;
-    }
-
-    // ------------------------------------------------------------------
-    // Posicao do painel, do botao e da area do jogo
     // ------------------------------------------------------------------
 
     /** Animacao unica para o menu e o toque externo. */
-    private void setDrawerOpen(boolean opened) {
-        if (!opened) clearFileSelection();
+    void setDrawerOpen(boolean opened) {
+        if (!opened) files.clearFileSelection();
         if (opened && !fileDrawerOpen) {
             InputMethodManager imm = (InputMethodManager)
                 activity.getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -1944,18 +920,18 @@ public final class Workspace {
                 ? R.string.cl_node_exit : R.string.cl_node_enter));
     }
 
-    private void setNodeMode(boolean enabled) {
+    void setNodeMode(boolean enabled) {
         setNodeMode(enabled, false);
     }
 
-    private void setNodeMode(boolean enabled, boolean warningAccepted) {
+    void setNodeMode(boolean enabled, boolean warningAccepted) {
         setNodeMode(enabled, warningAccepted, null);
     }
 
-    private void setNodeMode(boolean enabled, boolean warningAccepted, Runnable afterSwitch) {
+    void setNodeMode(boolean enabled, boolean warningAccepted, Runnable afterSwitch) {
         if (disposed || editor == null
                 || activity.isFinishing() || activity.isDestroyed()) return;
-        if (batchInProgress || playing || preparingPlayback || importingLove) return;
+        if (files.isBatchInProgress() || playback.isPlaying() || playback.isPreparing() || projects.isImporting()) return;
         if (nodeMode == enabled) {
             if (afterSwitch != null) afterSwitch.run();
             return;
@@ -1966,7 +942,7 @@ public final class Workspace {
         }
         if (enabled && !warningAccepted && !prefs.getBoolean("node_warning_ownership_dismissed", false)) {
             CodeLoveModal.nodeWarning(activity, remember -> {
-                if (disposed || nodeMode || playing || preparingPlayback || importingLove
+                if (disposed || nodeMode || playback.isPlaying() || playback.isPreparing() || projects.isImporting()
                         || activity.isFinishing() || activity.isDestroyed()) return;
                 if (remember) prefs.edit().putBoolean("node_warning_ownership_dismissed", true).apply();
                 setNodeMode(true, true, afterSwitch);
@@ -1977,13 +953,13 @@ public final class Workspace {
             CodeLoveModal.confirm(activity, activity.getString(R.string.cl_node_unsaved),
                     activity.getString(R.string.cl_node_discard_warning),
                     activity.getString(R.string.cl_node_discard_exit), () -> {
-                        if (!nodeMode || playing || preparingPlayback || importingLove) return;
+                        if (!nodeMode || playback.isPlaying() || playback.isPreparing() || projects.isImporting()) return;
                         editor.discardNodeChanges();
                         setNodeMode(false, true, afterSwitch);
                     }, () -> {});
             return;
         }
-        clearFileSelection();
+        files.clearFileSelection();
         cancelDrawerAnimation();
         fileDrawerOpen = false;
         drawerProgress = 0f;
@@ -2013,7 +989,7 @@ public final class Workspace {
         }
     }
 
-    private boolean isVerticalEditor() {
+    boolean isVerticalEditor() {
         // IME resizing can make a portrait content area wider than it is tall.
         // Use configuration, not the temporary dimensions of the editor.
         int orientation = activity instanceof EditorActivity
@@ -2024,7 +1000,7 @@ public final class Workspace {
         return "portrait".equals(prefs.getString(PREF_WORKSPACE_ORIENTATION, ""));
     }
 
-    private void applyLayout() {
+    void applyLayout() {
         if (disposed) return;
         boolean verticalMode = isVerticalEditor();
         boolean overlayDrawer = verticalMode || nodeMode;
@@ -2175,332 +1151,11 @@ public final class Workspace {
     // Arvore de arquivos
     // ------------------------------------------------------------------
 
-    private static final class Row {
-        final File file;
-        final int depth;
-        final boolean dir;
-        final boolean expanded;
-        final boolean hasNodeDiagram;
-        final String documentId;
-
-        Row(File file, int depth, boolean dir, boolean expanded) {
-            this(file, depth, dir, expanded, false, null);
-        }
-
-        Row(File file, int depth, boolean dir, boolean expanded, boolean hasNodeDiagram,
-                String documentId) {
-            this.file = file;
-            this.depth = depth;
-            this.dir = dir;
-            this.expanded = expanded;
-            this.hasNodeDiagram = hasNodeDiagram;
-            this.documentId = documentId;
-        }
-    }
-
-    private void renderTree() {
-        updateSelectionFooter();
-        treeBox.removeAllViews();
-        visibleTreeRows.clear();
-        treeLanguageNote = null;
-        treeLanguageNoteRes = 0;
-
-        File treeRoot = activeSafStorage != null
-            ? activeProject
-            : ((gamesDir != null && gamesDir.isDirectory()) ? gamesDir : activeProject);
-
-        if (treeRoot == null) {
-            TextView note = new TextView(activity);
-            treeLanguageNote = note;
-            treeLanguageNoteRes = R.string.cl_folder_unavailable;
-            note.setText(activity.getString(treeLanguageNoteRes));
-            note.setTextColor(COLOR_MUTED);
-            note.setTextSize(13);
-            note.setPadding(dp(4), dp(4), dp(4), dp(4));
-            treeBox.addView(note);
-            return;
-        }
-
-        String query = search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        ArrayList<Row> rows = new ArrayList<Row>();
-        collect(treeRoot, 0, query, rows);
-
-        if (rows.isEmpty()) {
-            TextView note = new TextView(activity);
-            treeLanguageNote = note;
-            treeLanguageNoteRes = query.isEmpty() ? R.string.cl_no_files : R.string.cl_no_results;
-            note.setText(activity.getString(treeLanguageNoteRes));
-            note.setTextColor(COLOR_MUTED);
-            note.setTextSize(13);
-            note.setPadding(dp(4), dp(4), dp(4), dp(4));
-            treeBox.addView(note);
-            return;
-        }
-
-        visibleTreeRows.addAll(rows);
-        appendVisibleTreeRows();
-    }
-
-    private void appendVisibleTreeRows() {
-        for (Row row : visibleTreeRows) {
-            treeBox.addView(buildRow(row), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_HEIGHT_DP)));
-        }
-    }
-
-    /** Refreshes only the rendered file list; never enumerates storage. */
-    private void refreshTreeAppearance() {
-        if (visibleTreeRows.isEmpty()) {
-            for (int i = 0; i < treeBox.getChildCount(); i++) {
-                View child = treeBox.getChildAt(i);
-                if (child instanceof TextView) ((TextView) child).setTextColor(COLOR_MUTED);
-            }
-            return;
-        }
-        treeBox.removeAllViews();
-        appendVisibleTreeRows();
-    }
-
-    /** Monta a lista de linhas visiveis, usando SAF direto quando o projeto externo esta aberto. */
-    private boolean collect(File dir, int depth, String query, ArrayList<Row> out) {
-        if (depth > MAX_DEPTH) return false;
-
-        if (activeSafStorage != null && activeSafStorage.contains(dir)) {
-            try {
-                List<DirectSafStorage.Entry> kids = activeSafStorage.list(dir);
-                java.util.Set<String> diagrams = null;
-                boolean any = false;
-                for (DirectSafStorage.Entry entry : kids) {
-                    if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
-                    File f = entry.file;
-                    boolean isDir = entry.directory;
-                    boolean nameMatch = query.isEmpty()
-                        || entry.name.toLowerCase(Locale.ROOT).contains(query);
-
-                    if (isDir) {
-                        if (query.isEmpty()) {
-                            boolean isOpen = expanded.contains(f.getAbsolutePath());
-                            out.add(new Row(f, depth, true, isOpen, false, entry.documentId));
-                            if (isOpen) collect(f, depth + 1, query, out);
-                            any = true;
-                        } else {
-                            int mark = out.size();
-                            out.add(new Row(f, depth, true, true, false, entry.documentId));
-                            boolean childMatch = collect(f, depth + 1, query, out);
-                            if (childMatch || nameMatch) any = true;
-                            else while (out.size() > mark) out.remove(out.size() - 1);
-                        }
-                    } else if (nameMatch) {
-                        boolean hasDiagram = false;
-                        if (entry.name.toLowerCase(Locale.ROOT).endsWith(".lua")) {
-                            if (diagrams == null) diagrams = activeSafStorage.nodeDiagramNames(dir);
-                            hasDiagram = diagrams.contains(entry.name);
-                        }
-                        out.add(new Row(f, depth, false, false, hasDiagram, entry.documentId));
-                        any = true;
-                    }
-                }
-                return any;
-            } catch (IOException e) {
-                showProjectNotice(activity.getString(R.string.cl_access_lost));
-                return false;
-            }
-        }
-
-        if (dir == null || !dir.isDirectory()) return false;
-        File[] kids = dir.listFiles();
-        if (kids == null) return false;
-
-        Arrays.sort(kids, new Comparator<File>() {
-            @Override public int compare(File a, File b) {
-                boolean da = a.isDirectory();
-                boolean db = b.isDirectory();
-                if (da != db) return da ? -1 : 1;
-                return a.getName().compareToIgnoreCase(b.getName());
-            }
-        });
-
-        boolean any = false;
-        for (File f : kids) {
-            boolean isDir = f.isDirectory();
-            boolean nameMatch = query.isEmpty()
-                || f.getName().toLowerCase(Locale.ROOT).contains(query);
-
-            if (isDir) {
-                if (query.isEmpty()) {
-                    boolean isOpen = expanded.contains(f.getAbsolutePath());
-                    out.add(new Row(f, depth, true, isOpen));
-                    if (isOpen) collect(f, depth + 1, query, out);
-                    any = true;
-                } else {
-                    int mark = out.size();
-                    out.add(new Row(f, depth, true, true));
-                    boolean childMatch = collect(f, depth + 1, query, out);
-                    if (childMatch || nameMatch) any = true;
-                    else while (out.size() > mark) out.remove(out.size() - 1);
-                }
-            } else if (nameMatch) {
-                out.add(new Row(f, depth, false, false));
-                any = true;
-            }
-        }
-        return any;
-    }
-
-    private View buildRow(final Row row) {
-        LinearLayout line = new LinearLayout(activity);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(4), 0, dp(4), 0);
-        boolean selected = (activeProject != null
-                && row.file.getAbsolutePath().equals(activeProject.getAbsolutePath()))
-            || (editor != null && editor.isOpen()
-                && row.file.getAbsolutePath().equals(editor.getFile().getAbsolutePath()));
-        boolean marked = fileSelectionMode && isRowSelected(row);
-        if (fileSelectionMode ? marked : selected) {
-            line.setBackground(box(marked ? actionBackground(COLOR_FOLDER) : COLOR_FIELD, 10, false));
-        }
-        if (fileSelectionMode) line.setSelected(marked);
-
-        // Linhas guia verticais, uma por nivel de profundidade.
-        for (int i = 0; i < row.depth; i++) {
-            line.addView(new GuideView(activity), new LinearLayout.LayoutParams(
-                dp(LEVEL_WIDTH_DP), ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-
-        // Seta de abrir/fechar (so para pastas).
-        if (row.dir) {
-            WorkspaceIconView arrow = new WorkspaceIconView(activity,
-                    row.expanded ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT, COLOR_MUTED);
-            if (fileSelectionMode) {
-                arrow.setOnClickListener(v -> {
-                    String path = row.file.getAbsolutePath();
-                    if (!expanded.remove(path)) expanded.add(path);
-                    renderTree();
-                });
-            }
-            line.addView(arrow, new LinearLayout.LayoutParams(dp(fileSelectionMode ? 28 : 14), dp(fileSelectionMode ? ROW_HEIGHT_DP : 14)));
-        } else {
-            line.addView(new View(activity), new LinearLayout.LayoutParams(dp(14), dp(14)));
-        }
-
-        // Pastas preservam o icone existente. Arquivos usam a mesma
-        // identificacao de linguagem exibida nas abas do editor.
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
-        iconLp.setMargins(dp(6), 0, dp(8), 0);
-        View fileIcon = row.dir
-            ? new WorkspaceIconView(activity, WorkspaceIconView.FOLDER, colorFor(row))
-            : new LanguageTabIcon(activity, row.file.getName());
-        line.addView(fileIcon, iconLp);
-
-        TextView label = new TextView(activity);
-        label.setText(row.file.getName());
-        label.setTextColor(COLOR_TEXT);
-        label.setTextSize(14);
-        label.setSingleLine(true);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        if (row.hasNodeDiagram) {
-            // Keep the marker adjacent to the filename; long names may shrink.
-            LinearLayout nameGroup = new LinearLayout(activity);
-            nameGroup.setOrientation(LinearLayout.HORIZONTAL);
-            nameGroup.setGravity(Gravity.CENTER_VERTICAL);
-            nameGroup.addView(label, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            WorkspaceIconView marker = new WorkspaceIconView(activity,
-                    WorkspaceIconView.NODE, COLOR_FOLDER);
-            marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LinearLayout.LayoutParams markerLp = new LinearLayout.LayoutParams(dp(14), dp(14));
-            markerLp.leftMargin = dp(6);
-            nameGroup.addView(marker, markerLp);
-            label.setContentDescription(row.file.getName() + ". "
-                    + activity.getString(R.string.cl_node_file_indicator));
-            line.addView(nameGroup, new LinearLayout.LayoutParams(
-                    fileSelectionMode ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, fileSelectionMode ? 1f : 0f));
-        } else {
-            line.addView(label, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
-
-        if (fileSelectionMode && selectableRow(row)) {
-            WorkspaceIconView check = new WorkspaceIconView(activity, WorkspaceIconView.CHECK, COLOR_FOLDER);
-            android.widget.FrameLayout indicator = new android.widget.FrameLayout(activity);
-            indicator.setBackground(box(marked ? actionBackground(COLOR_FOLDER) : COLOR_PANEL, 5, true));
-            if (marked) indicator.addView(check, new android.widget.FrameLayout.LayoutParams(
-                    dp(16), dp(16), Gravity.CENTER));
-            LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(22), dp(22));
-            indicatorParams.leftMargin = dp(6);
-            line.addView(indicator, indicatorParams);
-            line.setContentDescription(row.file.getName() + (marked
-                    ? activity.getString(R.string.cl_selected) : ""));
-        }
-        line.setOnClickListener(v -> {
-            if (fileSelectionMode) toggleSelectedRow(row);
-            else onRowClicked(row);
-        });
-        line.setOnLongClickListener(v -> {
-            if (fileSelectionMode) toggleSelectedRow(row);
-            else showRowMenu(row, v);
-            return true;
-        });
-        return line;
-    }
-
-    /** Pasta de projeto (filho direto da pasta de jogos) que contem este arquivo. */
-    private File projectOf(File file) {
-        if (activeSafStorage != null && activeSafStorage.contains(file)) {
-            return activeProject;
-        }
-        if (gamesDir == null) return null;
-        File current = file;
-        while (current != null) {
-            File parent = current.getParentFile();
-            if (parent != null && parent.getAbsolutePath().equals(gamesDir.getAbsolutePath())) {
-                return current;
-            }
-            current = parent;
-        }
-        return null;
-    }
-
-
-    private void onRowClicked(Row row) {
-        if (row.dir) {
-            String path = row.file.getAbsolutePath();
-            if (!expanded.remove(path)) {
-                expanded.add(path);
-            }
-        }
-
-        // Tocar em qualquer pasta ou arquivo de outro projeto abre esse projeto.
-        File project = projectOf(row.file);
-        if (project != null
-            && (activeProject == null
-                || !project.getAbsolutePath().equals(activeProject.getAbsolutePath()))) {
-            selectProject(project);
-            if (activeProject == null || !sameFile(activeProject, project)) return;
-            if (!row.dir) {
-                openInEditor(row.file);
-            }
-            return;
-        }
-
-        if (row.dir) {
-            renderTree();
-        } else {
-            openInEditor(row.file);
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Criar, renomear e apagar
-    // ------------------------------------------------------------------
-
-    private static boolean sameFile(File a, File b) {
+    static boolean sameFile(File a, File b) {
         return a.getAbsolutePath().equals(b.getAbsolutePath());
     }
 
-    private void toast(String message) {
+    void toast(String message) {
         CodeLoveNotice.show(activity, message);
     }
 
@@ -2509,7 +1164,7 @@ public final class Workspace {
      * O texto pode ter qualquer tamanho pratico: a area central rola quando
      * ultrapassa a altura disponivel do painel.
      */
-    private void showProjectNotice(String message) {
+    void showProjectNotice(String message) {
         showNotice(activity.getString(R.string.cl_project_add_failure), message);
     }
 
@@ -2571,7 +1226,7 @@ public final class Workspace {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
         retry.setOnClickListener(v -> {
             dismissProjectNotice();
-            addExistingProject();
+            projects.addExistingProject();
         });
         sheet.addView(actions);
 
@@ -2604,264 +1259,19 @@ public final class Workspace {
         });
     }
 
-    private void dismissProjectNotice() {
+    void dismissProjectNotice() {
         if (projectNotice != null) {
             root.removeView(projectNotice);
             projectNotice = null;
         }
     }
 
-    private void showAddMenu(View anchor) {
-        if (importingLove || batchInProgress) return;
-        if (activeProject == null || activeSafStorage == null) {
-            List<String> labels = Arrays.asList(
-                activity.getString(R.string.cl_select_main_folder),
-                activity.getString(R.string.cl_love_import));
-            List<Runnable> actions = Arrays.asList(this::addExistingProject, this::chooseLoveImport);
-            ui.showMenu(anchor, labels, actions, Arrays.asList(
-                    WorkspaceIconView.FOLDER, WorkspaceIconView.ANDROID));
-            return;
-        }
-
-        // O botao global cria na raiz; o menu de contexto cria dentro de uma pasta.
-        final File folder = activeProject;
-
-        List<String> labels = new ArrayList<String>();
-        List<Runnable> actions = new ArrayList<Runnable>();
-        List<Integer> icons = new ArrayList<>();
-        labels.add(activity.getString(R.string.cl_add_file_in, folder.getName()));
-        icons.add(WorkspaceIconView.CODE);
-        actions.add(() -> newFile(folder));
-        labels.add(activity.getString(R.string.cl_add_folder_in, folder.getName()));
-        icons.add(WorkspaceIconView.FOLDER);
-        actions.add(() -> newFolder(folder));
-        labels.add(activity.getString(R.string.cl_change_main_folder));
-        icons.add(WorkspaceIconView.RELOAD);
-        actions.add(this::addExistingProject);
-        labels.add(activity.getString(R.string.cl_love_import));
-        icons.add(WorkspaceIconView.ANDROID);
-        actions.add(this::chooseLoveImport);
-        final DirectSafStorage storage = activeSafStorage;
-        if (editor.hasPendingNodeRecovery(storage)) {
-            labels.add(activity.getString(R.string.cl_recovery_title));
-            icons.add(WorkspaceIconView.UNDO);
-            actions.add(() -> {
-                if (!disposed && activeSafStorage == storage) editor.showRecoveryNotice(storage);
-            });
-        }
-        ui.showMenu(anchor, labels, actions, icons);
-    }
-
-    /** Opens export from the Android button beside Settings. */
-    private void showExportDialog() {
-            final File project = activeProject;
-            final DirectSafStorage storage = activeSafStorage;
-            if (nodeMode || disposed || checkingExportProject) return;
-            if (project == null || storage == null) {
-                toast(activity.getString(R.string.cl_export_project_required));
-                return;
-            }
-            // A SAF folder can be selected without being a valid LÖVE project.
-            // Check its actual root, not the virtual File or the active editor tab.
-            checkingExportProject = true;
-            new Thread(() -> {
-                int error = 0;
-                try {
-                    boolean hasMain = false;
-                    for (DirectSafStorage.Entry entry : storage.list(storage.getRoot())) {
-                        if (!entry.directory && "main.lua".equals(entry.name)) {
-                            hasMain = true;
-                            break;
-                        }
-                    }
-                    if (!hasMain) error = R.string.cl_export_project_required;
-                } catch (IOException | RuntimeException ex) {
-                    Log.w(TAG, "Cannot verify export project", ex);
-                    error = R.string.cl_export_project_unreadable;
-                }
-                final int result = error;
-                activity.runOnUiThread(() -> {
-                    checkingExportProject = false;
-                    if (nodeMode || disposed || currentInstance != this || activity.isFinishing()
-                            || activity.isDestroyed()) return;
-                    if (activeSafStorage != storage || activeProject == null
-                            || !sameFile(activeProject, project)) return;
-                    if (result != 0) {
-                        toast(activity.getString(result));
-                        return;
-                    }
-                    openVerifiedExportDialog(project, storage);
-                });
-            }, "CodeLove-ExportPreflight").start();
-    }
-
-    private void openVerifiedExportDialog(File project, DirectSafStorage storage) {
-            if (nodeMode) return;
-            GameExportDialog.show(activity, project.getAbsolutePath(),
-                projectDisplayName(project), storage, (name, includeExportArtifacts) -> {
-                    if (nodeMode || disposed || activeSafStorage != storage || activeProject == null
-                            || !sameFile(activeProject, project)) {
-                        toast(activity.getString(R.string.cl_export_love_project_changed));
-                        return;
-                    }
-                    if (editor != null && editor.hasUnsavedTabs()) {
-                        toast(activity.getString(R.string.cl_export_love_save_first));
-                        return;
-                    }
-                    GameExportPackage.prepare(activity, storage, name, includeExportArtifacts);
-                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle, includeExportArtifacts) -> {
-                    if (nodeMode || disposed || activeSafStorage != storage || activeProject == null
-                            || !sameFile(activeProject, project)) {
-                        toast(activity.getString(R.string.cl_export_love_project_changed));
-                        return;
-                    }
-                    if (editor != null && editor.hasUnsavedTabs()) {
-                        toast(activity.getString(R.string.cl_export_love_save_first));
-                        return;
-                    }
-                    if (BuildConfig.FLAVOR.startsWith("embed")) return;
-                    try {
-                        Class<?> type = Class.forName("org.love2d.android.GameExportApk");
-                        java.lang.reflect.Method method = type.getDeclaredMethod(
-                            "prepare", Activity.class, DirectSafStorage.class,
-                            String.class, String.class, String.class, int.class, Uri.class, String.class,
-                            int.class, int.class, boolean.class, boolean.class);
-                        method.setAccessible(true);
-                        method.invoke(null, activity, storage, name, packageName,
-                            version, code, iconUri, architecture, orientation, permissions, bundle, includeExportArtifacts);
-                    } catch (ReflectiveOperationException e) {
-                        Log.e(TAG, "Offline Android export handler unavailable", e);
-                        CodeLoveNotice.error(activity, R.string.cl_locale_export_13);
-                    }
-                });
-    }
-
-    private void chooseLoveImport() {
-        if (disposed || importingLove || preparingPlayback || playing || LoveArchivePlayback.isBusy()) return;
-        if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        // Many providers report .love as a generic ZIP or binary document.
-        intent.setType("*/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            activity.startActivityForResult(intent, REQUEST_IMPORT_LOVE_FILE);
-        } catch (RuntimeException e) {
-            CodeLoveNotice.error(activity, R.string.cl_love_import_failed);
-        }
-    }
-
-    private void chooseLoveDestination(Uri source, String filename) {
-        if (disposed || importingLove || preparingPlayback || playing || LoveArchivePlayback.isBusy()) return;
-        if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
-        String name = LoveProjectImport.projectName(filename);
-        if (name == null) {
-            toast(activity.getString(R.string.cl_love_import_invalid_name));
-            return;
-        }
-        CodeLoveModal.confirm(activity, activity.getString(R.string.cl_love_import),
-            activity.getString(R.string.cl_love_import_destination, name),
-            activity.getString(R.string.cl_love_import_choose), () -> {
-                pendingLoveImport = source;
-                pendingLoveName = name;
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                    | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-                try {
-                    activity.startActivityForResult(intent, REQUEST_IMPORT_LOVE_DESTINATION);
-                } catch (RuntimeException e) {
-                    pendingLoveImport = null;
-                    pendingLoveName = null;
-                    CodeLoveNotice.error(activity, R.string.cl_choose_folder_failure);
-                }
-            }, () -> {});
-    }
-
-    private void handleLoveImportResult(int request, int result, Intent data) {
-        if (request == REQUEST_IMPORT_LOVE_FILE) {
-            if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;
-            Uri source = data.getData();
-            chooseLoveDestination(source, LoveArchivePlayback.displayName(activity, source));
-            return;
-        }
-        Uri source = pendingLoveImport;
-        String name = pendingLoveName;
-        pendingLoveImport = null;
-        pendingLoveName = null;
-        if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;
-        if (source == null || name == null || importingLove) {
-            CodeLoveNotice.error(activity, R.string.cl_love_import_failed);
-            return;
-        }
-        if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
-        Uri treeUri = data.getData();
-        int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        SafProjectManager.ProjectSelection selection = SafProjectManager.inspectProject(activity, treeUri);
-        if (!selection.isValid()) {
-            showProjectNotice(selection.error);
-            return;
-        }
-        int required = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-        if (flags != required && !SafProjectManager.hasPersistedReadWritePermission(activity, treeUri)) {
-            toast(activity.getString(R.string.cl_saf_permission));
-            return;
-        }
-        importingLove = true;
-        android.app.Dialog progress = CodeLoveModal.progress(activity,
-            activity.getString(R.string.cl_love_import), activity.getString(R.string.cl_love_import_working));
-        new Thread(() -> {
-            LoveProjectImport.Result imported = LoveProjectImport.extract(
-                activity, source, treeUri, selection.documentId, selection.displayName, name);
-            activity.runOnUiThread(() -> {
-                importingLove = false;
-                if (disposed || currentInstance != this || activity.isFinishing() || activity.isDestroyed()) return;
-                progress.dismiss();
-                if (imported.error != 0) {
-                    CodeLoveModal.message(activity, activity.getString(R.string.cl_love_import),
-                        activity.getString(imported.error), activity.getString(android.R.string.ok));
-                    return;
-                }
-                // Never discard unsaved editor text or switch before extraction succeeds.
-                if (!editorChangesAreSaved(R.string.cl_save_before_play)) {
-                    CodeLoveNotice.success(activity, R.string.cl_love_import_saved_only);
-                    return;
-                }
-                String error = SafProjectManager.register(activity, treeUri, flags,
-                    imported.documentId, imported.name);
-                if (error != null) {
-                    showProjectNotice(error + "\n" + activity.getString(R.string.cl_love_import_saved_only));
-                    return;
-                }
-                selectDirectProject(new DirectSafStorage(activity, treeUri,
-                    imported.documentId, imported.name));
-                dismissProjectNotice();
-                CodeLoveNotice.success(activity, R.string.cl_love_import_done);
-            });
-        }, "CodeLove-love-import").start();
-    }
-
-    private void addExistingProject() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-        try {
-            activity.startActivityForResult(intent, REQUEST_ADD_PROJECT_TREE);
-        } catch (Exception e) {
-            CodeLoveNotice.error(activity, R.string.cl_choose_folder_failure);
-            Log.e(TAG, "Falha ao abrir o seletor SAF", e);
-        }
-    }
-
     static void handleActivityResult(Activity activity, int requestCode,
                                      int resultCode, Intent data) {
-        if (requestCode == REQUEST_IMPORT_LOVE_FILE || requestCode == REQUEST_IMPORT_LOVE_DESTINATION) {
+        if (requestCode == WorkspaceProjects.REQUEST_IMPORT_LOVE_FILE || requestCode == WorkspaceProjects.REQUEST_IMPORT_LOVE_DESTINATION) {
             Workspace workspace = currentInstance;
             if (workspace != null && workspace.activity == activity && !workspace.disposed) {
-                workspace.handleLoveImportResult(requestCode, resultCode, data);
+                workspace.projects.handleLoveImportResult(requestCode, resultCode, data);
             }
             return;
         }
@@ -2894,7 +1304,7 @@ public final class Workspace {
                 Log.w(TAG, "APK result handler unavailable", e);
             }
         }
-        if (requestCode != REQUEST_ADD_PROJECT_TREE) return;
+        if (requestCode != WorkspaceProjects.REQUEST_ADD_PROJECT_TREE) return;
 
         Workspace workspace = currentInstance;
         if (workspace == null || workspace.activity != activity
@@ -2914,7 +1324,7 @@ public final class Workspace {
                 return;
             }
 
-            workspace.finishSafSelection(treeUri, grantedFlags, selection, null);
+            workspace.projects.finishSafSelection(treeUri, grantedFlags, selection, null);
         } catch (RuntimeException e) {
             Log.e(TAG, "Falha inesperada ao processar a pasta selecionada pelo SAF", e);
             workspace.showProjectNotice(
@@ -2922,867 +1332,10 @@ public final class Workspace {
         }
     }
 
-    /** A listing failure is not proof of deletion: the provider may recover. */
-    private boolean canListProject(DirectSafStorage storage) {
-        try {
-            storage.list(storage.getRoot());
-            return true;
-        } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
-            Log.w(TAG, "Cannot list SAF project", e);
-            return false;
-        }
-    }
-
-    /** The optional confirmed storage identifies exactly the unavailable session
-     * whose unsaved visual changes the user agreed to discard. */
-    private void finishSafSelection(Uri treeUri, int grantedFlags,
-                                    SafProjectManager.ProjectSelection selection,
-                                    DirectSafStorage confirmedDiscard) {
-        if (disposed || currentInstance != this || activity.isFinishing()
-                || activity.isDestroyed() || editor == null) return;
-        if (confirmedDiscard != null && activeSafStorage != confirmedDiscard) return;
-        try {
-            boolean sameProject = activeSafStorage != null
-                    && activeSafStorage.matchesProject(treeUri, selection.documentId);
-            boolean discardGraph = false;
-            if (!sameProject && (editor.hasUnsavedTabs() || editor.hasUnsavedNodeGraphs())) {
-                // Do not discard text drafts or bypass normal save guards for accessible projects.
-                if (editor.hasUnsavedTabs() || activeSafStorage == null
-                        || canListProject(activeSafStorage)) {
-                    editor.closeAllTabs();
-                    return;
-                }
-                if (confirmedDiscard == null) {
-                    final DirectSafStorage previous = activeSafStorage;
-                    CodeLoveModal.confirm(activity,
-                            activity.getString(R.string.cl_node_project_unavailable),
-                            activity.getString(R.string.cl_node_project_unavailable_detail),
-                            activity.getString(R.string.cl_node_project_discard_continue),
-                            () -> finishSafSelection(treeUri, grantedFlags, selection, previous),
-                            () -> {});
-                    return;
-                }
-                discardGraph = true;
-            }
-
-            DirectSafStorage destination = sameProject ? activeSafStorage
-                    : new DirectSafStorage(activity, treeUri, selection.documentId, selection.displayName);
-            // Validate the new folder while the picker grant is still available.
-            // Failure must not register a replacement or discard the old graph.
-            if (!sameProject && !canListProject(destination)) {
-                showProjectNotice(activity.getString(R.string.cl_access_lost));
-                return;
-            }
-
-            String error = SafProjectManager.register(activity, treeUri, grantedFlags,
-                    selection.documentId, selection.displayName);
-            if (error != null) {
-                showProjectNotice(error);
-                return;
-            }
-
-            if (sameProject) {
-                editor.reconcileExternalTabs();
-                renderTree();
-                saveState();
-            } else {
-                // Only discard after explicit consent and successful destination registration.
-                if (discardGraph) editor.discardNodeChanges();
-                selectDirectProject(destination);
-            }
-            dismissProjectNotice();
-            CodeLoveNotice.success(activity, R.string.cl_folder_selected);
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Cannot finish SAF project selection", e);
-            showProjectNotice(activity.getString(R.string.cl_android_folder_error));
-        }
-    }
-
-    private void showRowMenu(Row row, View anchor) {
-        final File file = row.file;
-        List<String> labels = new ArrayList<String>();
-        List<Runnable> actions = new ArrayList<Runnable>();
-        boolean externalProjectRoot = row.dir
-            && activeSafStorage != null
-            && sameFile(file, activeProject);
-        if (row.dir) {
-            labels.add(activity.getString(R.string.cl_add_file_here));
-            actions.add(() -> newFile(file));
-            labels.add(activity.getString(R.string.cl_add_folder_here));
-            actions.add(() -> newFolder(file));
-        }
-        // A raiz do projeto aberto nao pode ser renomeada/apagada pelo menu.
-        if (!externalProjectRoot) {
-            if (selectableRow(row)) {
-                labels.add(activity.getString(R.string.cl_select_items));
-                actions.add(() -> {
-                    fileSelectionMode = true;
-                    toggleSelectedRow(row);
-                });
-            }
-            labels.add(activity.getString(R.string.cl_rename));
-            actions.add(() -> rename(file));
-            labels.add(activity.getString(R.string.cl_delete));
-            actions.add(() -> delete(file));
-            if (activeProject != null && isInside(file, activeProject)) {
-                labels.add(activity.getString(R.string.cl_move_to));
-                actions.add(() -> showMoveDestinationMenu(row));
-            }
-        }
-        ui.showMenu(anchor, labels, actions);
-    }
-
-    private void beginFileSelection() {
-        if (batchInProgress || activeSafStorage == null) return;
-        fileSelectionMode = true;
-        updateSelectionFooter();
-        refreshTreeAppearance();
-    }
-
-    private boolean selectableRow(Row row) {
-        return activeSafStorage != null && activeProject != null && row.documentId != null
-                && !sameFile(row.file, activeProject) && isInside(row.file, activeProject)
-                && !isMoveMetadataPath(row.file);
-    }
-
-    private boolean isRowSelected(Row row) {
-        Row selected = selectedRows.get(row.file.getAbsolutePath());
-        return selected != null && java.util.Objects.equals(row.documentId, selected.documentId);
-    }
-
-    private void addSelectedRow(Row row) {
-        if (!selectableRow(row)) return;
-        for (Row selected : selectedRows.values()) {
-            if (selected.dir && !sameFile(row.file, selected.file)
-                    && isInside(row.file, selected.file)) return;
-        }
-        if (row.dir) selectedRows.values().removeIf(selected -> isInside(selected.file, row.file));
-        selectedRows.put(row.file.getAbsolutePath(), row);
-    }
-
-    private void toggleSelectedRow(Row row) {
-        if (!selectableRow(row) || batchInProgress) return;
-        if (isRowSelected(row)) selectedRows.remove(row.file.getAbsolutePath());
-        else addSelectedRow(row);
-        updateSelectionFooter();
-        refreshTreeAppearance();
-    }
-
-    private void selectVisibleRows() {
-        if (!fileSelectionMode || batchInProgress) return;
-        String query = search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        for (Row row : visibleTreeRows) {
-            // Search shows ancestor folders for context; bulk selection must not
-            // include their unrelated contents unless the folder itself matches.
-            if (query.isEmpty() || row.file.getName().toLowerCase(Locale.ROOT).contains(query))
-                addSelectedRow(row);
-        }
-        updateSelectionFooter();
-        refreshTreeAppearance();
-    }
-
-    private void clearFileSelection() {
-        if (!fileSelectionMode && selectedRows.isEmpty()) return;
-        fileSelectionMode = false;
-        selectedRows.clear();
-        updateSelectionFooter();
-        if (treeBox != null) refreshTreeAppearance();
-    }
-
-    private void updateSelectionFooter() {
-        if (selectionFooter == null) return;
-        normalFooter.setVisibility(fileSelectionMode ? View.GONE : View.VISIBLE);
-        selectionFooter.setVisibility(fileSelectionMode ? View.VISIBLE : View.GONE);
-        selectionCount.setText(activity.getString(R.string.cl_selection_count, selectedRows.size()));
-        boolean enabled = !selectedRows.isEmpty() && !batchInProgress;
-        for (View action : new View[]{moveSelectionButton, deleteSelectionButton}) {
-            action.setEnabled(enabled);
-            action.setAlpha(enabled ? 1f : 0.45f);
-        }
-    }
-
-    private boolean canStartBatch(DirectSafStorage storage) {
-        return !disposed && !batchInProgress && !importingLove && !checkingExportProject
-                && storage != null && activeSafStorage == storage;
-    }
-
-    private void deleteSelectedRows() {
-        DirectSafStorage storage = activeSafStorage;
-        if (!canStartBatch(storage) || selectedRows.isEmpty()) return;
-        List<Row> rows = new ArrayList<>(selectedRows.values());
-        StringBuilder message = new StringBuilder(activity.getString(
-                R.string.cl_confirm_delete_selection, rows.size()));
-        for (Row row : rows) {
-            message.append('\n').append(relativePath(storage.getRoot(), row.file));
-            if (row.dir) message.append('/');
-        }
-        ui.confirm(message.toString(), activity.getString(R.string.cl_delete),
-                () -> performFileBatch(storage, rows, null, null));
-    }
-
-    private void moveSelectedRows() {
-        DirectSafStorage storage = activeSafStorage;
-        if (!canStartBatch(storage) || selectedRows.isEmpty()) return;
-        List<Row> rows = new ArrayList<>(selectedRows.values());
-        List<File> targets = new ArrayList<>();
-        for (Row row : rows) targets.add(row.file);
-        showMoveDestinations(targets, (destination, id) -> performFileBatch(storage, rows, destination, id));
-    }
-
-    private void showMoveDestinationMenu(Row row) {
-        final DirectSafStorage storage = activeSafStorage;
-        showMoveDestinations(java.util.Collections.singletonList(row.file), (destination, id) -> {
-            if (storage != null) {
-                try {
-                    storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
-                    storage.verifyExplorerDocument(destination, id, true);
-                    for (DirectSafStorage.Entry entry : storage.list(destination)) {
-                        if (entry.name.equals(row.file.getName()))
-                            throw new IOException("Destination already contains item");
-                    }
-                } catch (IOException | RuntimeException error) {
-                    Log.w(TAG, "Move selection changed", error);
-                    CodeLoveNotice.error(activity, R.string.cl_cannot_move);
-                    renderTree();
-                    return;
-                }
-            }
-            moveItem(row.file, destination);
-        });
-    }
-
-    private void showMoveDestinations(List<File> targets, java.util.function.BiConsumer<File, String> action) {
-        final File project = activeProject;
-        final DirectSafStorage storage = activeSafStorage;
-        if (project == null || targets.isEmpty()) return;
-        for (File target : targets) {
-            if (sameFile(target, project) || !isInside(target, project) || isMoveMetadataPath(target)) return;
-        }
-        ArrayList<File> destinations = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
-        try {
-            collectMoveFolders(project, targets, destinations);
-            for (File destination : destinations) {
-                boolean alreadyThere = false;
-                for (File target : targets) {
-                    if (sameFile(destination, target.getParentFile())) {
-                        alreadyThere = true;
-                        break;
-                    }
-                }
-                if (alreadyThere) continue;
-                String id = storage == null ? null : storage.explorerDocumentId(destination);
-                String label = sameFile(destination, project)
-                        ? projectDisplayName(project) + " (" + activity.getString(R.string.cl_project_root) + ")"
-                        : relativePath(project, destination);
-                labels.add(label);
-                actions.add(() -> {
-                    if (!disposed && activeSafStorage == storage && activeProject != null
-                            && sameFile(project, activeProject)) action.accept(destination, id);
-                });
-            }
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot list move destinations", error);
-            CodeLoveNotice.error(activity, R.string.cl_cannot_move);
-            return;
-        }
-        if (labels.isEmpty()) {
-            toast(activity.getString(R.string.cl_no_move_targets));
-            return;
-        }
-        ui.showMoveMenu(activity.getString(R.string.cl_move_to), labels, actions);
-    }
-
-    /** Execute only confirmed document identities, with one tab preflight and one final refresh. */
-    private void performFileBatch(DirectSafStorage storage, List<Row> rows, File destination, String destinationId) {
-        if (!canStartBatch(storage) || rows.isEmpty()) return;
-        for (Row row : rows) {
-            if (!selectableRow(row) || !editor.closeTabsInside(row.file)) return;
-        }
-        final boolean move = destination != null;
-        cancelPendingPlayback();
-        playing = false;
-        batchInProgress = true;
-        clearFileSelection();
-        Dialog progress = CodeLoveModal.progress(activity, activity.getString(move
-                ? R.string.cl_move_to : R.string.cl_delete), activity.getString(R.string.cl_batch_working));
-        new Thread(() -> {
-            List<Row> completed = new ArrayList<>();
-            List<String> failed = new ArrayList<>();
-            List<String> cleanupFailed = new ArrayList<>();
-            boolean preflightPassed = false;
-            try {
-                synchronized (storage) {
-                    if (move) storage.verifyExplorerDocument(destination, destinationId, true);
-                    Set<String> names = new HashSet<>();
-                    if (move) for (DirectSafStorage.Entry entry : storage.list(destination)) names.add(entry.name);
-                    for (Row row : rows) {
-                        try {
-                            storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
-                            if (move && (isInside(destination, row.file)
-                                    || sameFile(destination, row.file.getParentFile())
-                                    || !names.add(row.file.getName())))
-                                throw new IOException("Conflicting move destination");
-                        } catch (IOException | RuntimeException error) {
-                            failed.add(relativePath(storage.getRoot(), row.file));
-                            Log.w(TAG, "Batch preflight failed", error);
-                        }
-                    }
-                }
-                preflightPassed = failed.isEmpty();
-            } catch (IOException | RuntimeException error) {
-                Log.w(TAG, "Batch destination unavailable", error);
-                failed.add(destination == null ? storage.getDisplayName()
-                        : relativePath(storage.getRoot(), destination));
-            }
-
-            if (preflightPassed) {
-                for (Row row : rows) {
-                    if (disposed || currentInstance != this || activeSafStorage != storage) break;
-                    try {
-                        synchronized (storage) {
-                            storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
-                            if (move) {
-                                storage.verifyExplorerDocument(destination, destinationId, true);
-                                for (DirectSafStorage.Entry entry : storage.list(destination)) {
-                                    if (entry.name.equals(row.file.getName()))
-                                        throw new IOException("Destination already contains item");
-                                }
-                                storage.move(row.file, destination);
-                            } else if (!storage.delete(row.file, () ->
-                                    cleanupFailed.add(relativePath(storage.getRoot(), row.file)))) {
-                                throw new IOException("Provider refused deletion");
-                            }
-                        }
-                        completed.add(row);
-                    } catch (IOException | RuntimeException error) {
-                        Log.w(TAG, "Batch file operation failed", error);
-                        failed.add(relativePath(storage.getRoot(), row.file));
-                    }
-                }
-            }
-            final boolean passed = preflightPassed;
-            activity.runOnUiThread(() -> {
-                batchInProgress = false;
-                if (disposed || currentInstance != this || activeSafStorage != storage
-                        || activity.isFinishing() || activity.isDestroyed()) return;
-                progress.dismiss();
-                for (Row row : completed) {
-                    if (move) updateExpandedAfterMove(row.file, new File(destination, row.file.getName()), destination);
-                    else expanded.removeIf(path -> isInside(new File(path), row.file));
-                }
-                editor.reconcileExternalTabs();
-                renderTree();
-                saveState();
-                updatePlayButton();
-                queueRuntimePreparation();
-                String detail = activity.getString(R.string.cl_batch_result_count, completed.size(), rows.size());
-                if (!passed) detail += "\n\n" + activity.getString(R.string.cl_batch_not_started);
-                if (!failed.isEmpty()) detail += "\n\n" + activity.getString(R.string.cl_batch_failed)
-                        + "\n" + android.text.TextUtils.join("\n", failed);
-                if (!cleanupFailed.isEmpty()) detail += "\n\n" + activity.getString(R.string.cl_node_delete_metadata_failed)
-                        + "\n" + android.text.TextUtils.join("\n", cleanupFailed);
-                CodeLoveModal.message(activity, activity.getString(move ? R.string.cl_move_to : R.string.cl_delete),
-                        detail, activity.getString(android.R.string.ok));
-            });
-        }, "CodeLove-FileBatch").start();
-    }
-
-    private boolean isMoveMetadataPath(File file) {
-        return isInside(file, new File(activeProject, NodeGraphStore.DIRECTORY));
-    }
-
-    private void collectMoveFolders(File directory, List<File> targets, List<File> out) throws IOException {
-        if (directory == null || !isInside(directory, activeProject)
-                || isMoveMetadataPath(directory)) return;
-        for (File target : targets) if (isInside(directory, target)) return;
-        out.add(directory);
-
-        if (out.size() >= 200) return;
-        if (activeSafStorage != null && activeSafStorage.contains(directory)) {
-            List<DirectSafStorage.Entry> children = activeSafStorage.list(directory);
-            for (DirectSafStorage.Entry entry : children) {
-                if (entry.directory) {
-                    collectMoveFolders(entry.file, targets, out);
-                    if (out.size() >= 200) return;
-                }
-            }
-        } else {
-            File[] children = directory.listFiles();
-            if (children == null) return;
-            Arrays.sort(children, new Comparator<File>() {
-                @Override public int compare(File a, File b) {
-                    return a.getName().compareToIgnoreCase(b.getName());
-                }
-            });
-            for (File child : children) {
-                if (child.isDirectory()) {
-                    collectMoveFolders(child, targets, out);
-                    if (out.size() >= 200) return;
-                }
-            }
-        }
-    }
-
-    private void moveItem(final File target, final File destination) {
-        if (activeProject == null || destination == null
-            || sameFile(target, activeProject) || sameFile(target, destination)
-            || !isInside(target, activeProject) || !isInside(destination, activeProject)
-            || isInside(destination, target)
-            || isMoveMetadataPath(destination)) {
-            toast(activity.getString(R.string.cl_invalid_destination));
-            return;
-        }
-
-        final File targetParent = target.getParentFile();
-        if (targetParent != null && sameFile(targetParent, destination)) {
-            toast(activity.getString(R.string.cl_already_there));
-            return;
-        }
-
-        final File editedFile = editor.isOpen() ? editor.getFile() : null;
-        final boolean editedInsideTarget = editedFile != null && isInside(editedFile, target);
-        if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
-
-        cancelPendingPlayback();
-        playing = false;
-
-        final String editedRelativePath = editedInsideTarget && editedFile != null
-            ? relativePath(target, editedFile) : null;
-
-        try {
-            File moved;
-            if (activeSafStorage != null && activeSafStorage.contains(target)) {
-                moved = activeSafStorage.move(target, destination).getAbsoluteFile();
-            } else {
-                moved = FileOps.move(target, destination);
-            }
-
-            if (moved == null) {
-                CodeLoveNotice.error(activity, R.string.cl_cannot_move);
-                return;
-            }
-
-            updateExpandedAfterMove(target, moved, destination);
-
-            if (activeSafStorage != null) {
-                queueRuntimePreparation();
-            }
-
-            renderTree();
-            if (editedInsideTarget && editedRelativePath != null) {
-                File reopened = new File(moved, editedRelativePath);
-                if (activeSafStorage != null) {
-                    refreshSafPath(moved);
-                }
-                openInEditor(reopened);
-            }
-            saveState();
-            toast(activity.getString(R.string.cl_locale_export_14));
-        } catch (IOException | RuntimeException e) {
-            Log.w(TAG, "File operation failed", e);
-            CodeLoveNotice.error(activity, R.string.cl_cannot_move);
-            renderTree();
-        }
-    }
-
-    private void updateExpandedAfterMove(File target, File moved, File destination) {
-        String oldPath = target.getAbsolutePath();
-        String newPath = moved.getAbsolutePath();
-        Set<String> next = new HashSet<>();
-        for (String path : expanded) {
-            if (path.equals(oldPath) || path.startsWith(oldPath + File.separator))
-                next.add(newPath + path.substring(oldPath.length()));
-            else next.add(path);
-        }
-        expanded.clear();
-        expanded.addAll(next);
-        expanded.add(destination.getAbsolutePath());
-    }
-
-    private String relativePath(File rootDir, File file) {
-        String rootPath = rootDir.getAbsolutePath();
-        String filePath = file.getAbsolutePath();
-        if (!isInside(file, rootDir) || sameFile(file, rootDir)) return "";
-        return filePath.substring(rootPath.length() + 1);
-    }
-
-    private void refreshSafPath(File directory) throws IOException {
-        if (activeSafStorage == null || directory == null
-            || !activeSafStorage.contains(directory)) return;
-        List<DirectSafStorage.Entry> children = activeSafStorage.list(directory);
-        for (DirectSafStorage.Entry child : children) {
-            if (child.directory) {
-                refreshSafPath(child.file);
-            }
-        }
-    }
-
-    private void newFile(final File folder) {
-        final DirectSafStorage storage = activeSafStorage;
-        if (storage == null || !storage.contains(folder)) {
-            newFileName(folder, false, storage, null);
-            return;
-        }
-        try {
-            final String folderId = storage.explorerDocumentId(folder);
-            ui.chooseFileEditor(
-                    () -> newFileName(folder, false, storage, folderId),
-                    () -> newFileName(folder, true, storage, folderId));
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "Cannot identify file destination", error);
-            CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-        }
-    }
-
-    private void newFileName(final File folder, boolean visual, DirectSafStorage storage, String folderId) {
-        ui.askText(activity.getString(R.string.cl_add_file_in, folder.getName()),
-            "", activity.getString(R.string.cl_create), true,
-            text -> {
-                String name = FileOps.withDefaultExtension(text);
-                if (!isSafeName(text) || !isSafeName(name))
-                    return activity.getString(R.string.cl_invalid_file_name);
-                if (visual && !name.toLowerCase(Locale.ROOT).endsWith(".lua"))
-                    return activity.getString(R.string.cl_create_node_lua_only);
-                if (storage != null && storage.contains(folder)) return null;
-                return FileOps.checkName(folder, name);
-            },
-            text -> {
-                String name = FileOps.withDefaultExtension(text);
-                Runnable create = () -> createEditorFile(folder, name, visual, storage, folderId);
-                // Reuse the normal mode-switch confirmations before creating anything.
-                setNodeMode(visual, false, create);
-            });
-    }
-
-    private void createEditorFile(File folder, String name, boolean visual, DirectSafStorage storage, String folderId) {
-        if (disposed || activeSafStorage != storage || nodeMode != visual) return;
-        cancelPendingPlayback();
-        File file;
-        if (storage != null && storage.contains(folder)) {
-            try {
-                synchronized (storage) {
-                    storage.verifyExplorerDocument(folder, folderId, true);
-                    file = (visual ? storage.createNodeFile(folder, name) : storage.createFile(folder, name)).file;
-                }
-            } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "File operation failed", e);
-                CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-                return;
-            }
-        } else {
-            if (visual) {
-                CodeLoveNotice.show(activity, R.string.cl_node_saf_required);
-                return;
-            }
-            file = FileOps.createFile(folder, name);
-        }
-        if (file == null) {
-            CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
-            return;
-        }
-        enterProjectOf(file);
-        expanded.add(folder.getAbsolutePath());
-        renderTree();
-        openInEditor(file);
-    }
-
-    private void newFolder(final File parent) {
-        ui.askText(activity.getString(R.string.cl_add_folder_in, parent.getName()),
-            "", activity.getString(R.string.cl_create), nodeMode,
-            text -> {
-                if (activeSafStorage != null && activeSafStorage.contains(parent)) {
-                    return isSafeName(text) ? null : activity.getString(R.string.cl_invalid_folder_name);
-                }
-                return translatedNameError(FileOps.checkName(parent, text));
-            },
-            text -> {
-                cancelPendingPlayback();
-                File folder;
-                if (activeSafStorage != null && activeSafStorage.contains(parent)) {
-                    try {
-                        folder = activeSafStorage.createDirectory(parent, text).file;
-                    } catch (IOException | RuntimeException e) {
-                        Log.w(TAG, "File operation failed", e);
-                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_folder);
-                        return;
-                    }
-                } else {
-                    folder = FileOps.createFolder(parent, text);
-                }
-                if (folder == null) {
-                    CodeLoveNotice.error(activity, R.string.cl_cannot_create_folder);
-                    return;
-                }
-                enterProjectOf(folder);
-                expanded.add(parent.getAbsolutePath());
-                expanded.add(folder.getAbsolutePath());
-                renderTree();
-            });
-    }
-
-    private void enterProjectOf(File file) {
-        File project = projectOf(file);
-        if (project != null && (activeProject == null || !sameFile(project, activeProject))) {
-            selectProject(project);
-        }
-    }
-
-    /** FileOps e Java puro; apenas os textos mostrados sao traduzidos. */
-    private String translatedNameError(String error) {
-        if (error == null) return null;
-        if (error.startsWith("Nome muito longo (maximo "))
-            return activity.getString(R.string.cl_fileops_long);
-        if (error.startsWith("O nome nao pode ter "))
-            return activity.getString(R.string.cl_fileops_chars);
-        if (error.equals("Digite um nome."))
-            return activity.getString(R.string.cl_fileops_enter);
-        if (error.equals("Esse nome nao e permitido."))
-            return activity.getString(R.string.cl_fileops_disallowed);
-        if (error.equals("O nome nao pode terminar com ponto ou espaco."))
-            return activity.getString(R.string.cl_fileops_ending);
-        if (error.equals("Nomes terminados em .tmp sao reservados."))
-            return activity.getString(R.string.cl_fileops_reserved);
-        if (error.equals("Ja existe um item com esse nome."))
-            return activity.getString(R.string.cl_fileops_exists);
-        return error;
-    }
-
-    private void rename(final File target) {
-        final File parent = target.getParentFile();
-        ui.askText(activity.getString(R.string.cl_rename), target.getName(), activity.getString(R.string.cl_rename), nodeMode,
-            text -> text.equals(target.getName()) ? null
-                : ((activeSafStorage != null && activeSafStorage.contains(target))
-                    ? (isSafeName(text) ? null : activity.getString(R.string.cl_invalid_name))
-                    : translatedNameError(FileOps.checkName(parent, text))),
-            text -> {
-                if (text.equals(target.getName())) return;
-                if (activeSafStorage != null && activeSafStorage.contains(target)) {
-                    doDirectRename(target, text);
-                } else {
-                    doRename(target, new File(parent, text));
-                }
-            });
-    }
-
-    private void doDirectRename(File target, String newName) {
-        boolean isActiveProject = activeProject != null && sameFile(target, activeProject);
-        File editedFile = editor.isOpen() ? editor.getFile() : null;
-        if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
-
-        cancelPendingPlayback();
-        try {
-            File dest = activeSafStorage.rename(target, newName).getAbsoluteFile();
-            String oldPath = target.getAbsolutePath();
-            String newPath = dest.getAbsolutePath();
-            Set<String> next = new HashSet<String>();
-            for (String path : expanded) {
-                if (path.equals(oldPath)) next.add(newPath);
-                else if (path.startsWith(oldPath + File.separator))
-                    next.add(newPath + path.substring(oldPath.length()));
-                else next.add(path);
-            }
-            expanded.clear();
-            expanded.addAll(next);
-
-            if (isActiveProject) {
-                activeProject = dest;
-                projectTitle.setText(activeSafStorage.getDisplayName());
-                queueRuntimePreparation();
-            }
-            renderTree();
-            if (editedFile != null && sameFile(editedFile, target)) openInEditor(dest);
-            saveState();
-        } catch (IOException | RuntimeException e) {
-            Log.w(TAG, "File operation failed", e);
-            CodeLoveNotice.error(activity, R.string.cl_cannot_rename);
-        }
-    }
-
-    private void doRename(File target, File dest) {
-        boolean isActiveProject = activeProject != null && sameFile(target, activeProject);
-        File editedFile = editor.isOpen() ? editor.getFile() : null;
-        if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
-
-        cancelPendingPlayback();
-        if (!target.renameTo(dest)) {
-            CodeLoveNotice.error(activity, R.string.cl_cannot_rename);
-            renderTree();
-            return;
-        }
-
-        String oldPath = target.getAbsolutePath();
-        String newPath = dest.getAbsolutePath();
-        Set<String> next = new HashSet<String>();
-        for (String path : expanded) {
-            if (path.equals(oldPath)) next.add(newPath);
-            else if (path.startsWith(oldPath + File.separator))
-                next.add(newPath + path.substring(oldPath.length()));
-            else next.add(path);
-        }
-        expanded.clear();
-        expanded.addAll(next);
-
-        if (isActiveProject) {
-            activeProject = dest;
-            projectTitle.setText(dest.getName());
-            playing = false;
-            updatePlayButton();
-        } else if (activeProject != null && isInside(target, activeProject)) {
-            playing = false;
-            updatePlayButton();
-        }
-
-        renderTree();
-        if (editedFile != null && sameFile(editedFile, target)) openInEditor(dest);
-        saveState();
-    }
-
-    private void delete(final File target) {
-        String what = "\"" + target.getName() + "\"";
-        boolean targetIsDirectory = activeSafStorage != null
-            && activeSafStorage.contains(target)
-            ? activeSafStorage.isDirectory(target)
-            : target.isDirectory();
-        String message = targetIsDirectory
-            ? activity.getString(R.string.cl_confirm_delete_folder, what)
-            : activity.getString(R.string.cl_confirm_delete_file, what);
-        ui.confirm(message, activity.getString(R.string.cl_delete), () -> doDelete(target));
-    }
-
-    private void doDelete(File target) {
-        boolean isActiveProject = activeProject != null && sameFile(target, activeProject);
-        if (editor.hasTabInside(target) && !editor.closeTabsInside(target)) return;
-
-        cancelPendingPlayback();
-        boolean ok;
-        if (activeSafStorage != null && activeSafStorage.contains(target)) {
-            ok = activeSafStorage.delete(target,
-                    () -> CodeLoveNotice.error(activity, R.string.cl_node_delete_metadata_failed));
-        } else {
-            ok = FileOps.deleteRecursive(target);
-        }
-        if (!ok) {
-            CodeLoveNotice.error(activity, R.string.cl_cannot_delete);
-            return;
-        }
-
-        expanded.remove(target.getAbsolutePath());
-
-        if (isActiveProject) {
-            deleteRuntimeProject();
-            activeProject = null;
-            activeSafStorage = null;
-            playing = false;
-            projectTitle.setText("CodeLove");
-            placeholder.setVisibility(View.VISIBLE);
-            updatePlayButton();
-            editor.setStorage(null);
-        } else if (activeProject != null && isInside(target, activeProject)) {
-            playing = false;
-            queueRuntimePreparation();
-            updatePlayButton();
-        }
-        renderTree();
-        saveState();
-    }
-
-    private boolean isSafeName(String name) {
-        return name != null && !name.trim().isEmpty()
-            && !name.equals(".") && !name.equals("..")
-            && name.indexOf('/') < 0 && name.indexOf('\\') < 0;
-    }
-
-    private void openInEditor(File file) {
-        if (LoveArchivePlayback.isLoveName(file.getName())) {
-            if (preparingPlayback || playing || disposed) return;
-            if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
-            try {
-                Uri uri = activeSafStorage != null && activeSafStorage.contains(file)
-                    ? activeSafStorage.uriForExternalView(file) : Uri.fromFile(file);
-                CodeLoveModal.choose(activity, file.getName(),
-                    activity.getString(R.string.cl_love_import_choice),
-                    activity.getString(R.string.cl_love_open_run),
-                    () -> LoveArchivePlayback.open(activity, uri, null, false),
-                    activity.getString(R.string.cl_love_import),
-                    () -> chooseLoveDestination(uri, file.getName()));
-            } catch (IOException | RuntimeException e) {
-                CodeLoveNotice.error(activity, R.string.cl_love_open_failed);
-            }
-            return;
-        }
-        String extension = android.webkit.MimeTypeMap.getFileExtensionFromUrl(
-            android.net.Uri.encode(file.getName()));
-        String mime = android.webkit.MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(extension.toLowerCase(java.util.Locale.ROOT));
-        if (mime != null && (mime.startsWith("image/") || mime.startsWith("audio/"))) {
-            openExternalMedia(file, mime);
-            return;
-        }
-        if (EditorTextCodec.isNonTextFilename(file.getName())
-                || (mime != null && (mime.startsWith("video/") || mime.startsWith("font/")))) {
-            CodeLoveNotice.show(activity, R.string.cl_file_not_text_editable);
-            return;
-        }
-        editor.setStorage(activeSafStorage != null && activeSafStorage.contains(file)
-            ? activeSafStorage : null);
-        try {
-            if (editor.open(file)) {
-                setDrawerOpen(false);
-                if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.SAVE);
-                applyLayout();
-                renderTree();
-                saveState();
-            } else if (!editor.hasUnsavedChanges()) {
-                CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
-            }
-        } catch (EditorTextCodec.InvalidEncodingException error) {
-            CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
-        }
-    }
-
-    private void openExternalMedia(File file, String mime) {
-        try {
-            Uri uri;
-            if (activeSafStorage != null && activeSafStorage.contains(file)) {
-                uri = activeSafStorage.uriForExternalView(file);
-            } else {
-                File root = activity.getExternalFilesDir(null);
-                if (root == null) throw new IOException("Storage unavailable");
-                String base = root.getCanonicalPath() + File.separator;
-                String path = file.getCanonicalPath();
-                if (!path.startsWith(base)) throw new IOException("Outside provider root");
-                uri = android.provider.DocumentsContract.buildDocumentUri(
-                    activity.getPackageName() + ".documents", "root:" + path.substring(base.length()));
-            }
-            Intent view = new Intent(Intent.ACTION_VIEW);
-            view.setDataAndType(uri, mime);
-            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            view.setClipData(android.content.ClipData.newRawUri(file.getName(), uri));
-            activity.startActivity(view);
-        } catch (android.content.ActivityNotFoundException e) {
-            CodeLoveNotice.error(activity, R.string.cl_external_media_no_app);
-        } catch (Exception e) {
-            CodeLoveNotice.error(activity, R.string.cl_external_media_failed);
-        }
-    }
-
-    private static boolean isInside(File file, File dir) {
+    static boolean isInside(File file, File dir) {
         String f = file.getAbsolutePath();
         String d = dir.getAbsolutePath();
         return f.equals(d) || f.startsWith(d + File.separator);
-    }
-
-    private void onFileSaved(File file) {
-        if (activeProject != null && isInside(file, activeProject)) {
-            cancelPendingPlayback();
-            playing = false;
-            if (activeSafStorage != null) {
-                queueRuntimePreparation();
-            }
-            updatePlayButton();
-        }
     }
 
     private void saveCurrentFile() {
@@ -3790,60 +1343,8 @@ public final class Workspace {
         if (saveIcon != null) saveIcon.setKind(WorkspaceIconView.CHECK);
     }
 
-    private String projectDisplayName(File project) {
-        if (activeSafStorage != null && activeSafStorage.contains(project)) {
-            return activeSafStorage.getDisplayName();
-        }
-        return project == null ? "CodeLove" : project.getName();
-    }
-
-    private void selectDirectProject(DirectSafStorage storage) {
-        selectProjectInternal(storage.getRoot(), storage);
-        root.post(() -> {
-            if (!disposed && currentInstance == this && activeSafStorage == storage)
-                editor.showRecoveryNotice(storage);
-        });
-    }
-
-    private void selectProject(File project) {
-        selectProjectInternal(project, null);
-    }
-
-    private void selectProjectInternal(File project, DirectSafStorage storage) {
-        boolean changingProject = activeProject == null
-            || !sameFile(activeProject, project)
-            || activeSafStorage != storage;
-        if (editor != null && changingProject && (editor.isOpen() || editor.hasUnsavedNodeGraphs())
-                && !editor.closeAllTabs()) {
-            return;
-        }
-
-
-        if (changingProject) {
-            clearFileSelection();
-            cancelPendingPlayback();
-        }
-        activeSafStorage = storage;
-        activeProject = project;
-        expanded.add(project.getAbsolutePath());
-        playing = false;
-
-        editor.setStorage(storage);
-        if (storage != null) {
-            queueRuntimePreparation();
-        } else {
-            deleteRuntimeProject();
-        }
-
-        projectTitle.setText(projectDisplayName(project));
-        placeholder.setVisibility(View.GONE);
-        updatePlayButton();
-        renderTree();
-        saveState();
-    }
-
     /** Nunca gravar arquivos indiretamente ao executar ou reiniciar o jogo. */
-    private boolean editorChangesAreSaved(int messageId) {
+    boolean editorChangesAreSaved(int messageId) {
         if (editor != null && editor.hasUnsavedTabs()) {
             toast(activity.getString(messageId));
             return false;
@@ -3851,254 +1352,8 @@ public final class Workspace {
         return true;
     }
 
-    private void cancelPendingPlayback() {
-        if (!preparingPlayback) return;
-        runtimePreparationGeneration++;
-        preparingPlayback = false;
-    }
-
-    private boolean openStandalonePlayback(File project) {
-        if (!hostResumed || disposed || activity.isFinishing() || activity.isDestroyed()
-                || project == null || !project.isDirectory()) return false;
-        if (editor != null && editor.hasUnsavedTabs()) {
-            toast(activity.getString(R.string.cl_save_before_play));
-            return false;
-        }
-        Intent intent = new Intent(activity, GameActivity.class);
-        intent.putExtra(EXTRA_RUNTIME_ONLY, true);
-        intent.putExtra(EXTRA_RUNTIME_PROJECT, project.getAbsolutePath());
-        playing = true;
-        updatePlayButton();
-        try {
-            activity.startActivity(intent);
-            return true;
-        } catch (RuntimeException error) {
-            playing = false;
-            updatePlayButton();
-            Log.w(TAG, "Cannot start runtime", error);
-            toast(activity.getString(R.string.cl_locale_export_15));
-            return false;
-        }
-    }
-
-    private void discardUnlaunchedSnapshot(File project) {
-        if (project == null) return;
-        RUNTIME_QUEUE.execute(() -> RuntimeSnapshotFiles.discard(activity.getCacheDir(), project));
-    }
-
-    private void launchStandalonePlayback() {
-        if (!hostResumed || preparingPlayback || playing || disposed || LoveArchivePlayback.isBusy()) return;
-        if (activeProject == null) {
-            toast(activity.getString(R.string.cl_select_project_hint));
-            return;
-        }
-        if (!editorChangesAreSaved(R.string.cl_save_before_play)) return;
-        if (nodeMode) {
-            // Synchronize the canvas before asking for its playback preview.
-            applyLayout();
-            if (isVerticalEditor()) {
-                CodeLoveNotice.show(activity, R.string.cl_node_landscape_required);
-                return;
-            }
-        }
-        final boolean requestedNodeMode = nodeMode;
-        final EditorRecoveryStore.Target previewTarget;
-        final String previewLua;
-        final NodeGraph.SourceBinding previewBinding;
-        if (nodeMode && editor != null) editor.reconcileExternalTabs();
-        final boolean previewMain = nodeMode && editor != null && editor.hasActiveNodeDiagram()
-                && activeSafStorage != null && editor.getFile() != null
-                && sameFile(editor.getFile(), new File(activeProject, "main.lua"));
-        if (nodeMode && editor != null && (editor.hasOtherUnsavedNodeGraphs()
-                || (!previewMain && editor.hasUnsavedNodeGraphs()))) {
-            CodeLoveNotice.show(activity, R.string.cl_node_save_before_close);
-            return;
-        }
-        if (nodeMode && editor != null && editor.nodeSourceConflict()) {
-            CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
-            return;
-        }
-        if (previewMain) {
-            try {
-                previewTarget = activeSafStorage.recoveryTarget(editor.getFile());
-            } catch (IOException e) {
-                Log.w(TAG, "Cannot identify Node preview source", e);
-                toast(activity.getString(R.string.cl_node_run_main));
-                return;
-            }
-            NodeGraph.Preview preview = editor.nodePlaybackPreview(previewTarget);
-            if (preview == null) {
-                CodeLoveNotice.show(activity, R.string.cl_node_run_main);
-                return;
-            }
-            if (preview.tooLarge) {
-                CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
-                return;
-            }
-            if (preview.code.isEmpty()) {
-                toast(activity.getString(R.string.cl_node_run_event));
-                return;
-            }
-            if (!preview.isRunnable()) {
-                toast(activity.getString(R.string.cl_node_run_unconnected));
-                return;
-            }
-            previewBinding = editor.nodePlaybackBinding();
-            if (previewBinding == null) {
-                CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
-                return;
-            }
-            previewLua = preview.code;
-        } else {
-            previewTarget = null;
-            previewLua = null;
-            previewBinding = null;
-        }
-        if (activeSafStorage != null) {
-            final DirectSafStorage storage = activeSafStorage;
-            final File selected = activeProject;
-            preparingPlayback = true;
-            // A Play request supersedes queued background warmups.
-            final long generation = ++runtimePreparationGeneration;
-            RUNTIME_QUEUE.execute(() -> {
-                File prepared = null;
-                try {
-                    if (generation == runtimePreparationGeneration)
-                        prepared = prepareRuntimeSnapshot(storage, true, previewTarget, previewLua, previewBinding, generation);
-                } finally {
-                    final File ready = prepared;
-                    activity.runOnUiThread(() -> {
-                        if (generation != runtimePreparationGeneration) {
-                            discardUnlaunchedSnapshot(ready);
-                            return;
-                        }
-                        preparingPlayback = false;
-                        if (ready == null || disposed || !hostResumed || currentInstance != this
-                            || storage != activeSafStorage || activeProject == null
-                            || !sameFile(activeProject, selected)
-                            || nodeMode != requestedNodeMode || LoveArchivePlayback.isBusy()) {
-                            discardUnlaunchedSnapshot(ready);
-                            return;
-                        }
-                        if (requestedNodeMode && editor != null) {
-                            if (editor.hasOtherUnsavedNodeGraphs() || editor.nodeSourceConflict()) {
-                                discardUnlaunchedSnapshot(ready);
-                                return;
-                            }
-                            if (previewTarget == null) {
-                                if (editor.hasUnsavedNodeGraphs()) {
-                                    discardUnlaunchedSnapshot(ready);
-                                    return;
-                                }
-                            } else {
-                                NodeGraph.Preview latest = editor.nodePlaybackPreview(previewTarget);
-                                NodeGraph.SourceBinding binding = editor.nodePlaybackBinding();
-                                if (latest == null || !latest.isRunnable() || !previewLua.equals(latest.code)
-                                        || binding == null || !previewBinding.matchesSource(binding.source)
-                                        || !previewBinding.matchesMetadata(binding.metadata)) {
-                                    discardUnlaunchedSnapshot(ready);
-                                    return;
-                                }
-                            }
-                        }
-                        if (!openStandalonePlayback(ready)) discardUnlaunchedSnapshot(ready);
-                    });
-                }
-            });
-        } else {
-            openStandalonePlayback(activeProject);
-        }
-    }
-
-    private void togglePlayback() {
-        launchStandalonePlayback();
-    }
-
-
-    private static final java.util.concurrent.ExecutorService RUNTIME_QUEUE =
-        java.util.concurrent.Executors.newSingleThreadExecutor();
-
-    private void queueRuntimePreparation() {
-        final DirectSafStorage storage = activeSafStorage;
-        if (storage == null || disposed || preparingPlayback || playing || batchInProgress) return;
-        final long generation = ++runtimePreparationGeneration;
-        RUNTIME_QUEUE.execute(() -> {
-            if (generation == runtimePreparationGeneration)
-                prepareRuntimeSnapshot(storage, false, null, null, null, generation);
-        });
-    }
-
-    private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure,
-            EditorRecoveryStore.Target previewTarget, String previewLua, NodeGraph.SourceBinding previewBinding,
-            long generation) {
-        if (disposed || currentInstance != this || storage != activeSafStorage
-                || generation != runtimePreparationGeneration) return null;
-        File storageRoot = storage.getRoot();
-        File storageKey = storageRoot == null ? null : storageRoot.getParentFile();
-        String runtimeKey = storageKey == null ? "project" : storageKey.getName();
-        File destination = new File(new File(activity.getCacheDir(), "codelove-runtime"),
-            runtimeKey);
-        try {
-            storage.createRuntimeSnapshot(destination, previewTarget, previewLua, previewBinding);
-            if (runtimeProject != null && !sameFile(runtimeProject, destination)) {
-                storage.deleteLocalSnapshot(runtimeProject);
-            }
-            runtimeProject = destination;
-            if (!announceFailure) return destination;
-            if (disposed || currentInstance != this || storage != activeSafStorage
-                    || generation != runtimePreparationGeneration) return null;
-            // The editor owns only the mutable preparation directory. A running
-            // game owns a separate, immutable-to-the-editor published snapshot.
-            RuntimeSnapshotFiles.prune(activity.getCacheDir());
-            File published = RuntimeSnapshotFiles.publish(activity.getCacheDir(), destination);
-            runtimeProject = null;
-            return published;
-        } catch (IOException | RuntimeException e) {
-            Log.w(TAG, "Falha ao preparar o projeto para execucao", e);
-            if (announceFailure) {
-                activity.runOnUiThread(() -> {
-                    if (!disposed && hostResumed && currentInstance == this && storage == activeSafStorage
-                            && generation == runtimePreparationGeneration) {
-                        if (e instanceof DirectSafStorage.InterruptedSaveException) {
-                            DirectSafStorage.InterruptedSaveException interrupted =
-                                    (DirectSafStorage.InterruptedSaveException) e;
-                            CodeLoveModal.message(activity,
-                                    activity.getString(R.string.cl_recovery_pending_save),
-                                    activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
-                                    activity.getString(android.R.string.ok));
-                        } else if (e instanceof DirectSafStorage.NodePreviewConflictException) {
-                            editor.reconcileExternalTabs();
-                            CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
-                        } else {
-                            toast(activity.getString(R.string.cl_locale_export_15));
-                        }
-                    }
-                });
-            }
-            return null;
-        }
-    }
-
-    private void deleteRuntimeProject() {
-        final DirectSafStorage storage = activeSafStorage;
-        RUNTIME_QUEUE.execute(() -> {
-            if (runtimeProject != null) {
-                if (storage != null) storage.deleteLocalSnapshot(runtimeProject);
-                else FileOps.deleteRecursive(runtimeProject);
-                runtimeProject = null;
-            }
-            File fallback = new File(activity.getCacheDir(), "codelove-runtime");
-            if (fallback.isDirectory()) {
-                File[] children = fallback.listFiles();
-                if (children != null) {
-                    for (File child : children) FileOps.deleteRecursive(child);
-                }
-            }
-        });
-    }
-
-    private void updatePlayButton() {
-        int kind = playing ? WorkspaceIconView.PAUSE : WorkspaceIconView.PLAY;
+    void updatePlayButton() {
+        int kind = playback.isPlaying() ? WorkspaceIconView.PAUSE : WorkspaceIconView.PLAY;
         if (headerPlayIcon != null) headerPlayIcon.setKind(kind);
         if (panelPlayIcon != null) panelPlayIcon.setKind(kind);
         // Play sempre legivel e clicavel; sem projeto, o clique orienta
@@ -4115,7 +1370,7 @@ public final class Workspace {
 
 
     /** Guarda onde voce parou: projeto aberto, arquivo no editor e lado do painel. */
-    private void saveState() {
+    void saveState() {
         prefs.edit()
             .putString("project", activeProject == null ? "" : activeProject.getAbsolutePath())
             .putString("file", (editor != null && editor.isOpen()) ? editor.getFile().getAbsolutePath() : "")
@@ -4134,7 +1389,7 @@ public final class Workspace {
         if (!project.isDirectory() || sameFile(project, gamesDir) || !isInside(project, gamesDir)) {
             return;
         }
-        selectProject(project);
+        projects.selectProject(project);
     }
 
     private volatile boolean disposed = false;
@@ -4165,112 +1420,27 @@ public final class Workspace {
         return box;
     }
 
-    private int colorFor(Row row) {
-        if (row.dir) {
-            return COLOR_FOLDER;
-        }
-        String name = row.file.getName().toLowerCase(Locale.ROOT);
-        if (name.endsWith(".lua")) {
-            return COLOR_LUA;
-        }
-        if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")
-            || name.endsWith(".gif") || name.endsWith(".webp")) {
-            return COLOR_IMAGE;
-        }
-        return COLOR_OTHER;
+
+    View buildMovePanelButton() {
+        movePanelButton = footerGlyphButton("\u21C4", v -> {
+            onLeft = !onLeft;
+            applyLayout();
+            saveState();
+        });
+        bindLanguage(() -> setButtonHint(movePanelButton, activity.getString(R.string.cl_move_panel)));
+        return movePanelButton;
     }
 
-    /** Ilustracao simples do formato de tela na escolha inicial de orientacao. */
-    private final class OrientationPreviewView extends View {
-        private final boolean portrait;
-        private final Paint previewPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        OrientationPreviewView(Context context, boolean portrait) {
-            super(context);
-            this.portrait = portrait;
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float width = getWidth();
-            float height = getHeight();
-            float screenWidth = portrait ? width * 0.46f : width * 0.84f;
-            float screenHeight = portrait ? height * 0.84f : height * 0.52f;
-            float left = (width - screenWidth) / 2f;
-            float top = (height - screenHeight) / 2f;
-            float radius = dp(5);
-
-            // Moldura e superficie representam a janela do editor CodeLove.
-            previewPaint.setStyle(Paint.Style.FILL);
-            previewPaint.setColor(COLOR_OUTER);
-            canvas.drawRoundRect(left, top, left + screenWidth, top + screenHeight,
-                radius, radius, previewPaint);
-
-            previewPaint.setStyle(Paint.Style.STROKE);
-            previewPaint.setStrokeWidth(Math.max(1f, dp(1)));
-            previewPaint.setColor(COLOR_BORDER);
-            canvas.drawRoundRect(left, top, left + screenWidth, top + screenHeight,
-                radius, radius, previewPaint);
-
-            previewPaint.setStyle(Paint.Style.FILL);
-            previewPaint.setColor(COLOR_FIELD);
-            float headerHeight = Math.max(dp(5), screenHeight * 0.16f);
-            canvas.drawRoundRect(left + dp(1), top + dp(1),
-                left + screenWidth - dp(1), top + headerHeight, radius, radius, previewPaint);
-
-            float innerTop = top + headerHeight + dp(3);
-            float innerBottom = top + screenHeight - dp(4);
-            if (!portrait) {
-                float sidebarRight = left + screenWidth * 0.29f;
-                previewPaint.setColor(COLOR_PANEL);
-                canvas.drawRect(left + dp(2), innerTop, sidebarRight, innerBottom, previewPaint);
-                previewPaint.setColor(COLOR_LUA);
-                canvas.drawRect(left + dp(5), innerTop + dp(4),
-                    left + dp(8), innerTop + dp(7), previewPaint);
-                drawCodeLine(canvas, left + dp(12), innerTop + dp(5),
-                    sidebarRight - dp(4), COLOR_MUTED);
-                drawCodeLine(canvas, sidebarRight + dp(5), innerTop + dp(5),
-                    left + screenWidth - dp(6), COLOR_FOLDER);
-                drawCodeLine(canvas, sidebarRight + dp(5), innerTop + dp(11),
-                    left + screenWidth - dp(12), COLOR_MUTED);
-                drawCodeLine(canvas, sidebarRight + dp(5), innerTop + dp(17),
-                    left + screenWidth - dp(18), COLOR_MUTED);
-            } else {
-                drawCodeLine(canvas, left + dp(6), innerTop + dp(5),
-                    left + screenWidth - dp(6), COLOR_FOLDER);
-                drawCodeLine(canvas, left + dp(6), innerTop + dp(11),
-                    left + screenWidth - dp(12), COLOR_MUTED);
-                drawCodeLine(canvas, left + dp(6), innerTop + dp(17),
-                    left + screenWidth - dp(9), COLOR_MUTED);
-                drawCodeLine(canvas, left + dp(6), innerTop + dp(23),
-                    left + screenWidth - dp(18), COLOR_MUTED);
-            }
-        }
-
-        private void drawCodeLine(Canvas canvas, float start, float y, float end, int color) {
-            if (end <= start) return;
-            previewPaint.setColor(color);
-            previewPaint.setStrokeWidth(Math.max(1f, dp(2)));
-            previewPaint.setStrokeCap(Paint.Cap.ROUND);
-            canvas.drawLine(start, y, end, y, previewPaint);
-        }
-    }
-
-    /** Linha vertical fina que liga pais e filhos na arvore. */
-    private static final class GuideView extends View {
-        private final Paint paint = new Paint();
-
-        GuideView(Context context) {
-            super(context);
-            paint.setColor(COLOR_BORDER);
-            paint.setStrokeWidth(2f);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float x = getWidth() / 2f;
-            canvas.drawLine(x, 0f, x, (float) getHeight(), paint);
-        }
-    }
+    File project() { return activeProject; }
+    DirectSafStorage storage() { return activeSafStorage; }
+    CodeEditor editor() { return editor; }
+    OverlayUi overlay() { return ui; }
+    boolean isDisposed() { return disposed; }
+    boolean isCurrent() { return currentInstance == this; }
+    boolean isNodeMode() { return nodeMode; }
+    TextView projectTitle() { return projectTitle; }
+    LinearLayout placeholder() { return placeholder; }
+    WorkspaceIconView saveIcon() { return saveIcon; }
+    void setProjectFile(File file) { activeProject = file; }
+    void setProjectStorage(DirectSafStorage storage) { activeSafStorage = storage; }
 }

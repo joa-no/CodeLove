@@ -14,6 +14,10 @@ from zipfile import ZipFile
 
 EDITOR_CLASSES = (
     b"Lorg/love2d/android/Workspace;",
+    b"Lorg/love2d/android/WorkspaceSettings",
+    b"Lorg/love2d/android/WorkspaceFiles",
+    b"Lorg/love2d/android/WorkspaceProjects",
+    b"Lorg/love2d/android/WorkspacePlayback",
     b"Lorg/love2d/android/CodeEditor;",
     b"Lorg/love2d/android/NodeEditor",
     b"Lorg/love2d/android/NodeParameterDialogs;",
