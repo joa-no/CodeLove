@@ -612,6 +612,37 @@ public final class NodeGraphCheck {
                 && lua.contains("(false) and (_cl_calc[5]())"), "Lazy contact and movement Lua");
     }
 
+    private static void checkFrameSequence() {
+        NodeGraph graph = new NodeGraph();
+        NodeGraph.Node load = graph.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node image = graph.add(NodeGraph.Kind.IMAGE_LOAD, 0, 0);
+        NodeGraph.Node animation = graph.add(NodeGraph.Kind.ANIMATION_CREATE, 0, 0);
+        require(graph.connect(load, image) && graph.connect(image, animation), "Sequence fixture");
+        String legacy = graph.preview().code;
+        require(!legacy.contains("_cl_create_animation_sequence"), "Legacy animation Lua unchanged");
+        require(graph.setVariantParameters(animation, NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE, "animation",
+                new String[]{"image", "32", "32", "3, 1, 7", "8"}), "Select ordered frames");
+        String generated = graph.preview().code;
+        require(generated.contains("_cl_create_animation_sequence(\"animation\", \"image\", 32, 32, \"3,1,7\", 8)"),
+                "Selected frame order emitted");
+        require(NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE.catalogKind() == NodeGraph.Kind.ANIMATION_CREATE,
+                "Selection shares animation catalog entry");
+        graph.markSaved();
+        require(!graph.setInputText(animation, 3, "1,1") && !graph.setInputText(animation, 3, "0,2")
+                && !graph.setInputText(animation, 3, "1,,2") && !graph.isDirty(), "Reject invalid frame sequences");
+        try {
+            String saved = NodeGraphStore.encode(graph);
+            require(NodeGraphStore.decode(saved).preview().code.equals(generated), "Selected frames round trip");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+        require(graph.setVariantParameters(animation, NodeGraph.Kind.ANIMATION_CREATE, "animation",
+                new String[]{"image", "32", "32", "4", "8"}) && graph.preview().code.equals(legacy),
+                "Reset to original count-based Lua");
+        NodeGraph.Node number = graph.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(graph.connectData(number, animation, 3)
+                && !graph.canChangeVariant(animation, NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE),
+                "Do not remove a connected count");
+    }
+
     private static void checkPhysicsAndAnimation() {
         NodeGraph g = new NodeGraph();
         NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
@@ -652,6 +683,7 @@ public final class NodeGraphCheck {
 
     public static void main(String[] args) {
         checkPhysicsAndAnimation();
+        checkFrameSequence();
         checkPhysicsContact();
         checkLists();
         checkListExpressionCache();

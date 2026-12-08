@@ -645,4 +645,8 @@
     <string name="cl_node_media_static_option">Sound effect (Static)</string>
     <string name="cl_node_body_dynamic_option">Dynamic (moves)</string>
     <string name="cl_node_body_static_option">Static (fixed)</string>
+    <string name="cl_node_animation_sequence">Frame sequence</string>
+    <string name="cl_node_animation_select_frames">Select frames</string>
+    <string name="cl_node_animation_first_frames">Use first frames</string>
+    <string name="cl_node_animation_select_hint">Tap a frame to add or remove it. Playback follows the listed order.</string>
 </resources>

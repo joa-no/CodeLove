@@ -645,4 +645,8 @@
     <string name="cl_node_media_static_option">Efecto sonoro (Static)</string>
     <string name="cl_node_body_dynamic_option">Dinámico (se mueve)</string>
     <string name="cl_node_body_static_option">Estático (fijo)</string>
+    <string name="cl_node_animation_sequence">Secuencia de fotogramas</string>
+    <string name="cl_node_animation_select_frames">Seleccionar fotogramas</string>
+    <string name="cl_node_animation_first_frames">Usar primeros fotogramas</string>
+    <string name="cl_node_animation_select_hint">Toca un fotograma para añadirlo o quitarlo. El orden de la lista define la reproducción.</string>
 </resources>

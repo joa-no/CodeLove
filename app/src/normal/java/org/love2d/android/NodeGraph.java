@@ -160,6 +160,10 @@ final class NodeGraph {
         ANIMATION_CREATE("create_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null,
                 new Input("sheet", ValueType.TEXT, "image"), numeric("frameWidth", "32"),
                 numeric("frameHeight", "32"), numeric("frames", "4"), numeric("fps", "8")),
+        // Internal variant: old count-based graphs retain their exact Lua.
+        ANIMATION_CREATE_SEQUENCE("create_animation_sequence", null, Category.ANIMATIONS, ValueType.TEXT, null, null,
+                new Input("sheet", ValueType.TEXT, "image"), numeric("frameWidth", "32"),
+                numeric("frameHeight", "32"), new Input("frameSequence", ValueType.TEXT, "1,2,3,4"), numeric("fps", "8")),
         ANIMATION_STEP("update_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null),
         ANIMATION_DRAW("draw_animation", null, Category.ANIMATIONS, ValueType.TEXT, null, null,
                 numeric("X", "0"), numeric("Y", "0"), numeric("angle", "0"), numeric("scale", "1"));
@@ -227,6 +231,7 @@ final class NodeGraph {
                     return TABLE_SET_NUMBER;
                 case TABLE_GET_NUMBER: case TABLE_GET_TEXT: case TABLE_GET_BOOLEAN:
                     return TABLE_GET_NUMBER;
+                case ANIMATION_CREATE_SEQUENCE: return ANIMATION_CREATE;
                 default: break;
             }
             if (isAudioControl()) return AUDIO_PLAY;
@@ -260,6 +265,7 @@ final class NodeGraph {
         }
         boolean isPhysics() { return category == Category.PHYSICS; }
         boolean isAnimation() { return category == Category.ANIMATIONS; }
+        boolean isAnimationCreator() { return this == ANIMATION_CREATE || this == ANIMATION_CREATE_SEQUENCE; }
         boolean isNamedPhysics() { return isPhysics() && parameterType != null; }
         boolean isCalculatedRead() { return isTableRead() || this == PHYSICS_TOUCHING; }
         boolean isTable() { return category == Category.TABLES; }
@@ -978,6 +984,10 @@ final class NodeGraph {
             double index = Double.parseDouble(valid);
             if (index < 1 || index > Integer.MAX_VALUE || index != Math.floor(index)) return null;
         }
+        if (kind == Kind.ANIMATION_CREATE_SEQUENCE && port == 3) {
+            int[] sequence = frameSequence(valid);
+            return sequence == null ? null : frameSequenceText(sequence);
+        }
         if (port >= 0 && (kind.isPhysics() || kind.isAnimation())) {
             String input = kind.inputAt(port).name;
             if (input.equals("sheet") || input.equals("otherBody")) {
@@ -996,6 +1006,34 @@ final class NodeGraph {
             if (volume < 0 || volume > 1) return null;
         }
         return valid;
+    }
+
+    /** Unique one-based row-major indices, in playback order. */
+    static int[] frameSequence(String value) {
+        if (value == null || value.length() > MAX_TEXT_LENGTH || value.trim().isEmpty()) return null;
+        String[] parts = value.split(",", -1);
+        if (parts.length > 1024) return null;
+        int[] result = new int[parts.length];
+        java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i].trim();
+            if (!part.matches("[0-9]+")) return null;
+            try {
+                int index = Integer.parseInt(part);
+                if (index < 1 || !seen.add(index)) return null;
+                result[i] = index;
+            } catch (NumberFormatException e) { return null; }
+        }
+        return result;
+    }
+
+    static String frameSequenceText(int[] sequence) {
+        StringBuilder text = new StringBuilder();
+        for (int index : sequence) {
+            if (text.length() != 0) text.append(',');
+            text.append(index);
+        }
+        return text.toString();
     }
 
     /** Literal paths refer to files in the virtual game filesystem, never host paths. */
@@ -1029,7 +1067,8 @@ final class NodeGraph {
     /** Preserve execution ports and all existing data links when switching variants.
      * A variable change may add or remove its optional amount port only if unconnected. */
     boolean canChangeVariant(Node node, Kind kind) {
-        if (!nodes.contains(node) || kind == null || !node.kind.isConfigurableVariant()
+        if (!nodes.contains(node) || kind == null
+                || (!node.kind.isConfigurableVariant() && !(node.kind.isAnimationCreator() && kind.isAnimationCreator()))
                 || node.kind.catalogKind() != kind.catalogKind()
                 || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange())
                 || node.kind.executionOutputCount() != kind.executionOutputCount()) return false;
@@ -1156,6 +1195,7 @@ final class NodeGraph {
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
         boolean variables = false, media = false, tables = false, physics = false, animations = false;
+        boolean selectedFrames = false;
         for (Node node : nodes) {
             if (node.kind.input) disconnected++;
             if (node.kind.isVariable()) variables = true;
@@ -1163,6 +1203,7 @@ final class NodeGraph {
             if (node.kind.isTable()) tables = true;
             if (node.kind.isPhysics()) physics = true;
             if (node.kind.isAnimation()) { animations = true; media = true; }
+            if (node.kind == Kind.ANIMATION_CREATE_SEQUENCE) selectedFrames = true;
         }
         try {
             for (Kind kind : Kind.values()) {
@@ -1175,6 +1216,7 @@ final class NodeGraph {
                         if (tables) emitListHelpers(code);
                         if (physics) emitPhysicsHelpers(code);
                         if (animations) emitAnimationHelpers(code);
+                        if (selectedFrames) emitAnimationSequenceHelper(code);
                     }
                     if (code.length() > 0) code.append('\n');
                     code.append("function ").append(kind.title)
@@ -1347,11 +1389,33 @@ final class NodeGraph {
                 .append("    love.graphics.draw(a.image, a.quads[math.floor(a.frame) + 1], x, y, math.rad(angle), scale)\nend\n");
     }
 
+    private static void emitAnimationSequenceHelper(StringBuilder code) {
+        code.append("local function _cl_create_animation_sequence(name, sheet, w, h, sequence, fps)\n")
+                .append("    if _cl_animations[name] then return end\n")
+                .append("    assert(w >= 1 and h >= 1 and w % 1 == 0 and h % 1 == 0 and fps > 0 and fps <= 1000, \"Invalid animation parameters\")\n")
+                .append("    assert(type(sequence) == \"string\" and #sequence <= 1024 and sequence:match(\"^%d[%d,]*$\") and sequence:sub(-1) ~= \",\" and not sequence:find(\",,\", 1, true), \"Invalid frame sequence\")\n")
+                .append("    local image = assert(_cl_media[\"image:\" .. sheet], \"Image not loaded: \" .. sheet)\n")
+                .append("    local iw, ih = image:getDimensions()\n")
+                .append("    local cols, rows = math.floor(iw / w), math.floor(ih / h)\n")
+                .append("    assert(cols >= 1 and rows >= 1, \"Frames exceed image bounds\")\n")
+                .append("    local quads, seen = {}, {}\n")
+                .append("    for token in sequence:gmatch(\"[^,]+\") do\n")
+                .append("        local n = tonumber(token)\n")
+                .append("        assert(n and n >= 1 and n <= 2147483647 and n <= cols * rows and not seen[n] and #quads < 1024, \"Invalid selected frame\")\n")
+                .append("        seen[n] = true\n")
+                .append("        local i = n - 1\n")
+                .append("        quads[#quads + 1] = love.graphics.newQuad((i % cols) * w, math.floor(i / cols) * h, w, h, iw, ih)\n")
+                .append("    end\n")
+                .append("    assert(#quads > 0, \"Empty frame sequence\")\n")
+                .append("    _cl_animations[name] = {image = image, quads = quads, fps = fps, frame = 0}\nend\n");
+    }
+
     private void emitAnimation(StringBuilder code, DataExpressions expressions, Node node, String indent) {
         java.util.ArrayList<String> args = new java.util.ArrayList<>();
         args.add(quoteLua(node.text));
         for (int i = 0; i < node.kind.inputCount(); i++) args.add(expressions.input(node, i));
         String helper = node.kind == Kind.ANIMATION_CREATE ? "_cl_create_animation"
+                : node.kind == Kind.ANIMATION_CREATE_SEQUENCE ? "_cl_create_animation_sequence"
                 : node.kind == Kind.ANIMATION_STEP ? "_cl_step_animation" : "_cl_draw_animation";
         code.append(indent).append(helper).append('(').append(String.join(", ", args)).append(")\n");
     }

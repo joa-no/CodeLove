@@ -603,7 +603,7 @@ final class NodeEditorView extends FrameLayout {
             case PHYSICS_Y: return activity.getString(R.string.cl_node_physics_y);
             case PHYSICS_ANGLE: return activity.getString(R.string.cl_node_physics_angle);
             case PHYSICS_TOUCHING: return activity.getString(R.string.cl_node_physics_touching);
-            case ANIMATION_CREATE: return activity.getString(R.string.cl_node_animation_create);
+            case ANIMATION_CREATE: case ANIMATION_CREATE_SEQUENCE: return activity.getString(R.string.cl_node_animation_create);
             case ANIMATION_STEP: return activity.getString(R.string.cl_node_animation_step);
             case ANIMATION_DRAW: return activity.getString(R.string.cl_node_animation_draw);
             default: return kind.title;
@@ -903,6 +903,7 @@ final class NodeEditorView extends FrameLayout {
             case "frameWidth": return activity.getString(R.string.cl_node_animation_frame_width);
             case "frameHeight": return activity.getString(R.string.cl_node_animation_frame_height);
             case "frames": return activity.getString(R.string.cl_node_animation_frames);
+            case "frameSequence": return activity.getString(R.string.cl_node_animation_sequence);
             case "fps": return activity.getString(R.string.cl_node_animation_fps);
             case "angle": return activity.getString(R.string.cl_node_media_angle);
             case "scale": return activity.getString(R.string.cl_node_media_scale);
@@ -1348,7 +1349,7 @@ final class NodeEditorView extends FrameLayout {
             if (kind.isPhysics()) {
                 if (candidate.kind == NodeGraph.Kind.PHYSICS_BODY) names.add(candidate.text());
             } else if (kind.isAnimation()) {
-                if (candidate.kind == NodeGraph.Kind.ANIMATION_CREATE) names.add(candidate.text());
+                if (candidate.kind.isAnimationCreator()) names.add(candidate.text());
             } else if (kind.isTable()) {
                 if (candidate.kind == NodeGraph.Kind.TABLE_CREATE) names.add(candidate.text());
             } else if (kind.isMedia()) {
@@ -1622,6 +1623,9 @@ final class NodeEditorView extends FrameLayout {
 
     /** One draft panel for all non-color nodes, driven by their typed metadata. */
     private void showGenericParameters(NodeGraph current, NodeGraph.Node node) {
+        final NodeGraph.Kind originalKind = node.kind;
+        final NodeGraph.Kind[] draftKind = {originalKind};
+        final boolean animationCreator = originalKind.isAnimationCreator();
         boolean separate = node.kind.parameterType != null && node.kind != NodeGraph.Kind.PRINT;
         int count = node.kind.inputCount() + (separate ? 1 : 0);
         if (count == 0) return;
@@ -1638,6 +1642,7 @@ final class NodeEditorView extends FrameLayout {
         NodeGraph.Node[] sources = new NodeGraph.Node[count];
         NodeGraph.ValueType[] types = new NodeGraph.ValueType[count];
         View[] cells = new View[count];
+        TextView[] fieldLabels = new TextView[count];
         EditText[] fields = new EditText[count];
         TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
         error.setVisibility(View.GONE);
@@ -1703,7 +1708,7 @@ final class NodeEditorView extends FrameLayout {
             physicsPreview.setBackground(surface(Workspace.COLOR_FIELD, 8));
             physicsPreview.addView(physics, new LinearLayout.LayoutParams(-1, dp(128)));
         }
-        NodeAssetPreview assetPreview = node.kind.isMediaLoad() || node.kind == NodeGraph.Kind.ANIMATION_CREATE
+        NodeAssetPreview assetPreview = node.kind.isMediaLoad() || animationCreator
                 ? new NodeAssetPreview(activity, graphStorage, node.kind == NodeGraph.Kind.AUDIO_LOAD,
                         () -> graph == current && catalogDialog == dialog && dialog.isShowing()
                                 && isShown() && landscapeAvailable) : null;
@@ -1728,10 +1733,11 @@ final class NodeEditorView extends FrameLayout {
             for (int i = 0; i < count; i++) {
                 if (sources[i] != null) continue;
                 editable = true;
-                if (NodeGraph.validatedParameter(node.kind, ports[i], draft[i]) == null) {
+                if (NodeGraph.validatedParameter(draftKind[0], ports[i], draft[i]) == null) {
                     int message = ports[i] < 0 && node.kind.isVariable() ? R.string.cl_node_invalid_variable_name
                             : ports[i] < 0 && node.kind.isExternal() ? R.string.cl_node_invalid_external_reference
-                            : types[i] == NodeGraph.ValueType.NUMBER ? R.string.cl_node_invalid_number
+                            : (ports[i] < 0 ? draftKind[0].parameterType : draftKind[0].inputAt(ports[i]).type)
+                                == NodeGraph.ValueType.NUMBER ? R.string.cl_node_invalid_number
                             : R.string.cl_node_invalid_parameter;
                     problem = labels[i] + ": " + activity.getString(message);
                     break;
@@ -1742,7 +1748,7 @@ final class NodeEditorView extends FrameLayout {
             heading.primary.setEnabled((editable || (reference != null && reference.isChanged()))
                     && problem == null);
             if (physics != null) physics.setValues(draft);
-            if (assetPreview != null) updateAssetPreview(assetPreview, current, node, draft, sources,
+            if (assetPreview != null) updateAssetPreview(assetPreview, current, draftKind[0], draft, sources,
                     separate ? 1 : 0);
             if (resultValue != null) {
                 String result = node.kind.hasBooleanPreview() ? node.previewBoolean(draft) : node.previewMath(draft);
@@ -1805,6 +1811,7 @@ final class NodeEditorView extends FrameLayout {
             cells[i] = cell;
             row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
             TextView label = catalogText(labels[i], 12, Workspace.COLOR_MUTED);
+            fieldLabels[i] = label;
             cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
 
             if (sources[i] != null) {
@@ -1857,9 +1864,10 @@ final class NodeEditorView extends FrameLayout {
                 boolean chooseResource = chooseReferenceInput || named && ((node.kind.isMedia() && !node.kind.isMediaLoad())
                         || (node.kind.isTable() && node.kind != NodeGraph.Kind.TABLE_CREATE)
                         || (node.kind.isNamedPhysics() && node.kind != NodeGraph.Kind.PHYSICS_BODY)
-                        || (node.kind.isAnimation() && node.kind != NodeGraph.Kind.ANIMATION_CREATE));
+                        || (node.kind.isAnimation() && !node.kind.isAnimationCreator()));
                 boolean chooseAsset = port == 0 && node.kind.isMediaLoad();
-                EditText value = numeric ? new ScrubNumberField() : new EditText(activity);
+                boolean frameField = animationCreator && port == 3;
+                EditText value = numeric && !frameField ? new ScrubNumberField() : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
@@ -1898,7 +1906,9 @@ final class NodeEditorView extends FrameLayout {
                 value.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
                     @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
-                        draft[index] = numeric ? text.toString().replace(',', '.') : text.toString();
+                        boolean number = port < 0 ? draftKind[0].parameterType == NodeGraph.ValueType.NUMBER
+                                : draftKind[0].inputAt(port).type == NodeGraph.ValueType.NUMBER;
+                        draft[index] = number ? text.toString().replace(',', '.') : text.toString();
                         validate.run();
                     }
                     @Override public void afterTextChanged(Editable text) {}
@@ -1908,6 +1918,37 @@ final class NodeEditorView extends FrameLayout {
             row = numeric && !pair && i + 1 < count && types[i + 1] == NodeGraph.ValueType.NUMBER
                     ? row : null;
         }
+        if (animationCreator && assetPreview != null) {
+            final int frameIndex = (separate ? 1 : 0) + 3;
+            if (fields[frameIndex] != null) assetPreview.setFrameSelectionListener(selection -> {
+                if (graph != current || !current.nodes().contains(node) || node.kind != originalKind) return;
+                NodeGraph.Kind next = selection == null ? NodeGraph.Kind.ANIMATION_CREATE
+                        : NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE;
+                if (!current.canChangeVariant(node, next)) return;
+                String value;
+                if (selection == null) {
+                    int[] previous = NodeGraph.frameSequence(draft[frameIndex]);
+                    value = Integer.toString(previous == null ? 4 : previous.length);
+                } else {
+                    value = NodeGraph.validatedParameter(next, 3, selection);
+                    if (value == null) {
+                        CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+                        return;
+                    }
+                }
+                draftKind[0] = next;
+                boolean selected = next == NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE;
+                int labelId = selected ? R.string.cl_node_animation_sequence : R.string.cl_node_animation_frames;
+                labels[frameIndex] = activity.getString(labelId);
+                fieldLabels[frameIndex].setText(labelId);
+                EditText field = fields[frameIndex];
+                field.setContentDescription(labels[frameIndex]);
+                field.setRawInputType(selected ? android.text.InputType.TYPE_CLASS_TEXT
+                        : android.text.InputType.TYPE_CLASS_NUMBER);
+                field.setText(value);
+                validate.run();
+            });
+        }
         if (resultPanel != null) {
             LinearLayout.LayoutParams resultParams = new LinearLayout.LayoutParams(-1, -2);
             resultParams.setMargins(dp(4), dp(6), dp(4), dp(4));
@@ -1916,7 +1957,8 @@ final class NodeEditorView extends FrameLayout {
         panel.addView(error);
         cancel.setOnClickListener(v -> dialog.dismiss());
         apply.setOnClickListener(v -> {
-            if (graph != current || !current.nodes().contains(node) || !node.text().equals(originalText)) {
+            if (graph != current || !current.nodes().contains(node) || node.kind != originalKind
+                    || !node.text().equals(originalText)) {
                 dialog.dismiss();
                 CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
                 return;
@@ -1932,7 +1974,10 @@ final class NodeEditorView extends FrameLayout {
             }
             String[] inputs = new String[node.kind.inputCount()];
             System.arraycopy(draft, separate ? 1 : 0, inputs, 0, inputs.length);
-            if (!current.setParameters(node, separate ? draft[0] : null, inputs)) {
+            boolean applied = draftKind[0] == originalKind
+                    ? current.setParameters(node, separate ? draft[0] : null, inputs)
+                    : current.setVariantParameters(node, draftKind[0], separate ? draft[0] : null, inputs);
+            if (!applied) {
                 validate.run();
                 return;
             }
@@ -1946,19 +1991,20 @@ final class NodeEditorView extends FrameLayout {
     }
 
     /** Resolve only unconnected literal inputs; a preview never executes a graph. */
-    private void updateAssetPreview(NodeAssetPreview preview, NodeGraph current, NodeGraph.Node node,
+    private void updateAssetPreview(NodeAssetPreview preview, NodeGraph current, NodeGraph.Kind kind,
             String[] draft, NodeGraph.Node[] sources, int offset) {
         String relative = null;
         int w = 0, h = 0, count = 0;
+        int[] sequence = null;
         double fps = 0;
-        if (node.kind.isMediaLoad()) {
+        if (kind.isMediaLoad()) {
             if (sources[offset] == null)
-                relative = NodeGraph.validatedParameter(node.kind, 0, draft[offset]);
+                relative = NodeGraph.validatedParameter(kind, 0, draft[offset]);
         } else {
             boolean known = true;
-            for (int i = 0; i < node.kind.inputCount(); i++) {
+            for (int i = 0; i < kind.inputCount(); i++) {
                 if (sources[offset + i] != null
-                        || NodeGraph.validatedParameter(node.kind, i, draft[offset + i]) == null) known = false;
+                        || NodeGraph.validatedParameter(kind, i, draft[offset + i]) == null) known = false;
             }
             if (known) {
                 NodeGraph.Node load = null;
@@ -1972,12 +2018,15 @@ final class NodeEditorView extends FrameLayout {
                     relative = NodeGraph.validatedParameter(load.kind, 0, load.inputText(0));
                     w = (int) Double.parseDouble(draft[offset + 1]);
                     h = (int) Double.parseDouble(draft[offset + 2]);
-                    count = (int) Double.parseDouble(draft[offset + 3]);
+                    if (kind == NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE) {
+                        sequence = NodeGraph.frameSequence(draft[offset + 3]);
+                        count = sequence == null ? 0 : sequence.length;
+                    } else count = (int) Double.parseDouble(draft[offset + 3]);
                     fps = Double.parseDouble(draft[offset + 4]);
                 }
             }
         }
-        preview.setRequest(relative, w, h, count, fps);
+        preview.setRequest(relative, w, h, count, fps, sequence, kind == NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE);
     }
 
     private static boolean hasPhysicsParameterPreview(NodeGraph.Kind kind) {

@@ -19,6 +19,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -45,6 +47,10 @@ final class NodeAssetPreview extends LinearLayout {
     private final TextView status, play, stop;
     private final SeekBar progress;
     private final ImageSample sample;
+    private TextView frameMode;
+    private java.util.function.Consumer<String> frameSelection;
+    private int[] sequence;
+    private boolean customFrames;
     private ExecutorService worker;
     private Future<?> pending;
     private String path;
@@ -135,9 +141,31 @@ final class NodeAssetPreview extends LinearLayout {
         return view;
     }
 
-    void setRequest(String relative, int w, int h, int count, double speed) {
+    void setFrameSelectionListener(java.util.function.Consumer<String> listener) {
+        if (audio || frameSelection != null) return;
+        frameSelection = listener;
+        frameMode = control(R.string.cl_node_animation_select_frames);
+        addView(frameMode, new LayoutParams(-1, dp(38)));
+        TextView hint = label(activity.getString(R.string.cl_node_animation_select_hint), 11, Workspace.COLOR_MUTED);
+        hint.setPadding(0, dp(4), 0, 0);
+        addView(hint);
+        frameMode.setOnClickListener(v -> {
+            if (customFrames) frameSelection.accept(null);
+            else if (bitmap != null && validFrames() && frames > 0) {
+                int[] selected = new int[frames];
+                for (int i = 0; i < frames; i++) selected[i] = i + 1;
+                publishSelection(selected);
+            }
+        });
+        updateFrameControls();
+    }
+
+    void setRequest(String relative, int w, int h, int count, double speed, int[] selected, boolean custom) {
         boolean changed = !Objects.equals(path, relative);
-        boolean geometryChanged = frameWidth != w || frameHeight != h || frames != count || fps != speed;
+        boolean geometryChanged = frameWidth != w || frameHeight != h || frames != count || fps != speed
+                || !java.util.Arrays.equals(sequence, selected) || customFrames != custom;
+        sequence = selected == null ? null : selected.clone();
+        customFrames = custom;
         path = relative;
         frameWidth = w;
         frameHeight = h;
@@ -157,6 +185,44 @@ final class NodeAssetPreview extends LinearLayout {
             else scheduleImage();
             sample.invalidate();
         }
+        updateFrameControls();
+    }
+
+    private void updateFrameControls() {
+        if (frameMode == null) return;
+        frameMode.setText(customFrames ? R.string.cl_node_animation_first_frames
+                : R.string.cl_node_animation_select_frames);
+        boolean enabled = customFrames || (bitmap != null && frames > 0 && validFrames());
+        frameMode.setEnabled(enabled);
+        frameMode.setAlpha(enabled ? 1f : .45f);
+    }
+
+    private int frameAt(int i) { return sequence == null ? i : sequence[i] - 1; }
+
+    private void publishSelection(int[] selected) {
+        if (frameSelection == null || selected.length == 0) return;
+        String text = NodeGraph.frameSequenceText(selected);
+        if (NodeGraph.frameSequence(text) == null) {
+            CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+            return;
+        }
+        frameSelection.accept(text);
+    }
+
+    private void toggleFrame(int index) {
+        if (frameSelection == null || frames <= 0 || !validFrames()) return;
+        java.util.ArrayList<Integer> order = new java.util.ArrayList<>();
+        boolean found = false;
+        for (int i = 0; i < frames; i++) {
+            int n = frameAt(i) + 1;
+            if (n == index) found = true;
+            else order.add(n);
+        }
+        if (!found) order.add(index);
+        if (order.isEmpty()) return;
+        int[] selected = new int[order.size()];
+        for (int i = 0; i < selected.length; i++) selected[i] = order.get(i);
+        publishSelection(selected);
     }
 
     @Override protected void onAttachedToWindow() {
@@ -275,6 +341,7 @@ final class NodeAssetPreview extends LinearLayout {
                 bitmap = result;
                 sourceWidth = originalWidth; sourceHeight = originalHeight;
                 showImageStatus();
+                updateFrameControls();
                 sample.invalidate();
             });
         });
@@ -284,18 +351,26 @@ final class NodeAssetPreview extends LinearLayout {
         if (frames == 0) return true;
         if (frameWidth <= 0 || frameHeight <= 0 || fps <= 0 || !Double.isFinite(fps)) return false;
         long cols = sourceWidth / frameWidth, rows = sourceHeight / frameHeight;
-        return cols > 0 && rows > 0 && frames <= cols * rows;
+        if (cols <= 0 || rows <= 0 || frames > cols * rows) return false;
+        if (sequence != null) {
+            if (sequence.length != frames) return false;
+            for (int index : sequence) if (index < 1 || index > cols * rows) return false;
+        }
+        return true;
     }
 
     private void showImageStatus() {
         if (bitmap == null || !validFrames()) status.setText(R.string.cl_node_graphic_unavailable);
-        else status.setText(sourceWidth + " × " + sourceHeight + " px");
+        else status.setText(sourceWidth + " × " + sourceHeight + " px"
+                + (frames > 0 ? " · " + frames : ""));
     }
 
     private void releaseImage() {
-        if (bitmap != null) { bitmap.recycle(); bitmap = null; }
+        // A hardware display list may still hold the previously published bitmap.
+        bitmap = null;
         sourceWidth = sourceHeight = 0;
         if (sample != null) sample.invalidate();
+        updateFrameControls();
     }
 
     private void toggleAudio() {
@@ -414,8 +489,43 @@ final class NodeAssetPreview extends LinearLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Rect source = new Rect();
         private final RectF target = new RectF();
+        private final RectF sheetRect = new RectF();
+        private float downX, downY;
+        private boolean tapped;
 
         ImageSample() { super(activity); paint.setFilterBitmap(false); }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (frameSelection == null || bitmap == null || frames <= 0 || !validFrames()) return false;
+            float x = event.getX(), y = event.getY();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    tapped = sheetRect.contains(x, y);
+                    downX = x; downY = y;
+                    return tapped;
+                case MotionEvent.ACTION_MOVE:
+                    if (Math.hypot(x - downX, y - downY) > ViewConfiguration.get(activity).getScaledTouchSlop())
+                        tapped = false;
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (tapped && sheetRect.contains(x, y)) {
+                        int cols = sourceWidth / frameWidth, rows = sourceHeight / frameHeight;
+                        int col = (int) ((x - sheetRect.left) * sourceWidth / sheetRect.width() / frameWidth);
+                        int row = (int) ((y - sheetRect.top) * sourceHeight / sheetRect.height() / frameHeight);
+                        long index = (long) row * cols + col + 1;
+                        if (col >= 0 && col < cols && row >= 0 && row < rows && index <= Integer.MAX_VALUE) {
+                            toggleFrame((int) index);
+                            performClick();
+                        }
+                    }
+                    tapped = false;
+                    return true;
+                case MotionEvent.ACTION_CANCEL: tapped = false; return true;
+                default: return true;
+            }
+        }
+
+        @Override public boolean performClick() { super.performClick(); return true; }
 
         private void fit(RectF out, float width, float height, float top, float bottom) {
             float scale = Math.min((getWidth() - dp(8)) / width, (bottom - top) / height);
@@ -428,28 +538,39 @@ final class NodeAssetPreview extends LinearLayout {
             super.onDraw(canvas);
             canvas.drawColor(Workspace.COLOR_PANEL);
             Bitmap image = bitmap;
+            sheetRect.setEmpty();
             if (image == null || image.isRecycled() || !validFrames() || getWidth() <= dp(8)) return;
             float split = frames > 0 ? getHeight() * .54f : getHeight();
             paint.setStyle(Paint.Style.FILL);
             fit(target, sourceWidth, sourceHeight, dp(3), split - dp(3));
             canvas.drawBitmap(image, null, target, paint);
+            sheetRect.set(target);
             if (frames <= 0) return;
             int cols = sourceWidth / frameWidth, rows = sourceHeight / frameHeight;
             float dx = target.width() * frameWidth / sourceWidth;
             float dy = target.height() * frameHeight / sourceHeight;
-            int index = (int) ((SystemClock.uptimeMillis() * fps / 1000.0) % frames);
+            int index = frameAt((int) ((SystemClock.uptimeMillis() * fps / 1000.0) % frames));
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(1));
+            if (dx >= dp(6) && dy >= dp(6)) {
+                paint.setColor(Workspace.COLOR_MUTED);
+                for (int col = 0; col <= cols; col++)
+                    canvas.drawLine(target.left + col * dx, target.top, target.left + col * dx,
+                            target.top + rows * dy, paint);
+                for (int row = 0; row <= rows; row++)
+                    canvas.drawLine(target.left, target.top + row * dy, target.left + cols * dx,
+                            target.top + row * dy, paint);
+            }
             paint.setColor(Workspace.COLOR_FOLDER);
             if (dx >= dp(3) && dy >= dp(3)) {
-                int selectedRows = (frames + cols - 1) / cols;
-                for (int row = 0; row < selectedRows; row++) {
-                    int n = Math.min(cols, frames - row * cols);
-                    canvas.drawRect(target.left, target.top + row * dy,
-                            target.left + n * dx, target.top + (row + 1) * dy, paint);
+                for (int i = 0; i < frames; i++) {
+                    int n = frameAt(i), col = n % cols, row = n / cols;
+                    canvas.drawRect(target.left + col * dx, target.top + row * dy,
+                            target.left + (col + 1) * dx, target.top + (row + 1) * dy, paint);
                 }
             }
             int col = index % cols, row = index / cols;
+            paint.setStrokeWidth(dp(2));
             canvas.drawRect(target.left + col * dx, target.top + row * dy,
                     target.left + (col + 1) * dx, target.top + (row + 1) * dy, paint);
             int left = (int) ((long) col * frameWidth * image.getWidth() / sourceWidth);

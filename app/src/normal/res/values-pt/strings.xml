@@ -645,4 +645,8 @@
     <string name="cl_node_media_static_option">Efeito sonoro (Static)</string>
     <string name="cl_node_body_dynamic_option">Dinâmico (se move)</string>
     <string name="cl_node_body_static_option">Estático (fixo)</string>
+    <string name="cl_node_animation_sequence">Sequência de quadros</string>
+    <string name="cl_node_animation_select_frames">Selecionar quadros</string>
+    <string name="cl_node_animation_first_frames">Usar primeiros quadros</string>
+    <string name="cl_node_animation_select_hint">Toque em um quadro para adicionar ou remover. A ordem da lista define a reprodução.</string>
 </resources>
