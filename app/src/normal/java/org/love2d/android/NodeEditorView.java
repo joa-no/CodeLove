@@ -1006,6 +1006,8 @@ final class NodeEditorView extends FrameLayout {
         fieldsBox.setOrientation(LinearLayout.VERTICAL);
         panel.addView(fieldsBox);
         panel.addView(result);
+        TextView compatibility = catalogText(activity.getString(R.string.cl_node_variant_connected), 11, Workspace.COLOR_MUTED);
+        panel.addView(compatibility);
         panel.addView(error);
 
         Runnable validate = () -> {
@@ -1045,7 +1047,12 @@ final class NodeEditorView extends FrameLayout {
             variableList.setFocusable(true);
             variableList.setOnClickListener(v -> {
                 variableField.requestFocus();
-                variableField.showDropDown();
+                android.widget.ListAdapter adapter = variableField.getAdapter();
+                if (adapter instanceof android.widget.Filterable)
+                    ((android.widget.Filterable) adapter).getFilter().filter(null, countFound -> {
+                        if (dialog.isShowing() && variableField.getAdapter() == adapter && countFound > 0)
+                            variableField.showDropDown();
+                    });
             });
             LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(dp(44), dp(44));
             listParams.leftMargin = dp(4);
@@ -1120,6 +1127,15 @@ final class NodeEditorView extends FrameLayout {
                     fieldsBox.addView(group);
                 } else {
                     EditText field = variantField(type, values[0][i], NodeGraph.MAX_TEXT_LENGTH);
+                    if (type == NodeGraph.ValueType.TEXT) {
+                        field.setSingleLine(false);
+                        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                        field.setMinLines(2);
+                        field.setMaxLines(3);
+                        field.setGravity(Gravity.TOP | Gravity.START);
+                        field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_NONE);
+                    }
                     field.setContentDescription(label.getText());
                     fieldsBox.addView(field, new LinearLayout.LayoutParams(-1, -2));
                     field.addTextChangedListener(new TextWatcher() {
@@ -1161,6 +1177,11 @@ final class NodeEditorView extends FrameLayout {
             choices.removeAllViews();
             equalityTypes.removeAllViews();
             variantTitle.setText(named ? valueTypeLabel(chosen[0].variableType()) : variantLabel(chosen[0]));
+            boolean blocked = false;
+            for (NodeGraph.Kind candidate : NodeGraph.Kind.values())
+                if (candidate.catalogKind() == originalKind.catalogKind()
+                        && !current.canChangeVariant(node, candidate)) blocked = true;
+            compatibility.setVisibility(blocked ? View.VISIBLE : View.GONE);
             LinearLayout row = null;
             int index = 0;
             for (NodeGraph.Kind base : NodeGraph.Kind.values()) {
@@ -1234,7 +1255,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private EditText variantField(NodeGraph.ValueType type, String value, int maxLength) {
-        EditText field = new EditText(activity);
+        EditText field = type == NodeGraph.ValueType.NUMBER ? new ScrubNumberField() : new EditText(activity);
         styleVariantField(field, type, value, maxLength);
         return field;
     }
@@ -1244,7 +1265,13 @@ final class NodeEditorView extends FrameLayout {
         field.setSingleLine(true);
         field.setTextSize(14);
         field.setTextColor(Workspace.COLOR_TEXT);
-        field.setPadding(dp(10), dp(6), dp(10), dp(6));
+        int padding = field instanceof ScrubNumberField ? 23 : 10;
+        field.setPadding(dp(padding), dp(6), dp(padding), dp(6));
+        if (field instanceof ScrubNumberField) {
+            field.setGravity(Gravity.CENTER);
+            field.setOnFocusChangeListener((v, focused) ->
+                    ((ScrubNumberField) field).setScrubEnabled(!focused));
+        }
         field.setMinHeight(dp(44));
         field.setBackground(surface(Workspace.COLOR_FIELD, 8));
         applyParameterSelectionAppearance(field);
