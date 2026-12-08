@@ -643,6 +643,7 @@ public final class NodeGraphCheck {
         g.markSaved();
         require(!g.setInputText(body, 2, "0") && !g.setInputText(anim, 3, "1025")
                 && !g.setInputText(anim, 1, "1.5") && !g.setInputText(anim, 4, "0")
+                && !g.setInputText(anim, 4, "1001")
                 && !g.isDirty(), "Invalid physics/animation parameters");
         try {
             String raw = NodeGraphStore.encode(g);
