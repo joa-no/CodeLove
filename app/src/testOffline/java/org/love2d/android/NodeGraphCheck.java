@@ -681,7 +681,39 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkUpdateDelta() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node update = g.add(NodeGraph.Kind.UPDATE, 0, 0);
+        require(update.kind.isEvent() && !update.kind.isValue() && update.kind.executionOutputCount() == 1
+                && update.kind.outputCount() == 2 && update.kind.dataOutputPort() == 1
+                && update.kind.dataOutputType == NodeGraph.ValueType.NUMBER, "Independent dt and execution outputs");
+        NodeGraph.Node math = g.addConnected(update, 1, NodeGraph.Kind.MULTIPLY, 1, 1, 0);
+        NodeGraph.Node change = g.addConnected(update, 0, NodeGraph.Kind.INCREASE_VARIABLE, -1, 2, 0);
+        require(math != null && change != null && g.setInputText(math, 0, "200")
+                && g.connectData(math, change) && g.setText(change, "x"), "Speed times dt fixture");
+        require(g.newConnectionInput(update, 1, NodeGraph.Kind.SET_BOOLEAN) == -2
+                && g.newConnectionInput(update, 0, NodeGraph.Kind.ADD) == -2
+                && g.newConnectionInput(update, 2, NodeGraph.Kind.ADD) == -2, "Reject incompatible outputs");
+        require(g.preview().isRunnable() && g.preview().code.contains("function love.update(dt)")
+                && g.preview().code.contains("(200) * (dt)"), "Use the callback parameter, not a timer approximation");
+        NodeGraph.Node draw = g.add(NodeGraph.Kind.DRAW, 0, 0);
+        NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(draw, print) && g.connectData(math, print), "Shared expression fixture");
+        require(g.preview().invalidDeltaScope && !g.preview().isRunnable() && g.preview().code.isEmpty(),
+                "Reject dt through indirect dependency in another callback");
+        g.disconnectDataInput(print);
+        require(g.preview().isRunnable(), "Removing invalid dependency restores runnable graph");
+        NodeGraph.Node loop = g.add(NodeGraph.Kind.FOR, 0, 0);
+        NodeGraph.Node nested = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(change, loop) && g.connect(loop, nested, 1)
+                && g.connectData(update, nested), "Nested update data fixture");
+        require(g.preview().isRunnable() && g.preview().code.contains("print(dt)"), "dt is in scope inside update branches");
+        g.remove(update);
+        require(math.dataSource(1) == null && nested.dataSource() == null, "Removing event removes all dt links");
+    }
+
     public static void main(String[] args) {
+        checkUpdateDelta();
         checkPhysicsAndAnimation();
         checkFrameSequence();
         checkPhysicsContact();

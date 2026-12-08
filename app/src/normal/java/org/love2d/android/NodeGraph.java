@@ -31,7 +31,7 @@ final class NodeGraph {
     }
 
     enum Kind {
-        LOAD("love.load", ""), UPDATE("love.update", "dt"),
+        LOAD("love.load", ""), UPDATE("love.update", "dt", Category.EVENTS, null, ValueType.NUMBER, null),
         DRAW("love.draw", ""),
         KEY_PRESSED("love.keypressed", "key, scancode, isrepeat"),
         KEY_RELEASED("love.keyreleased", "key, scancode"),
@@ -295,7 +295,11 @@ final class NodeGraph {
             return input ? inputAt(0).type : dataOutputType;
         }
         boolean isEvent() { return callbackParameters != null; }
-        boolean isValue() { return dataOutputType != null; }
+        boolean isValue() { return !isEvent() && dataOutputType != null; }
+        // UPDATE has an execution output at 0 and its one data output at 1.
+        int dataOutputPort() { return this == UPDATE ? 1 : isValue() ? 0 : -1; }
+        boolean isDataOutput(int port) { return port >= 0 && port == dataOutputPort(); }
+        int outputCount() { return executionOutputCount() + (dataOutputType == null ? 0 : 1); }
         boolean hasExecutionOutput() { return isEvent() || input; }
         boolean isFlow() { return category == Category.FLOW; }
 
@@ -751,8 +755,7 @@ final class NodeGraph {
     int newConnectionInput(Node source, int output, Kind kind) {
         if (source == null || !nodes.contains(source) || kind == null || nodes.size() >= MAX_NODES)
             return -2;
-        if (source.kind.isValue()) {
-            if (output != 0) return -2;
+        if (source.kind.isDataOutput(output)) {
             for (int i = 0; i < kind.inputCount(); i++)
                 if (kind.inputAt(i).type.accepts(source.kind.dataOutputType)) return i;
         } else if (output >= 0 && output < source.kind.executionOutputCount()
@@ -764,12 +767,12 @@ final class NodeGraph {
     Node addConnected(Node source, int output, Kind kind, int input, float x, float y) {
         if (newConnectionInput(source, output, kind) == -2
                 || !validPosition(x) || !validPosition(y)) return null;
-        if (source.kind.isValue()) {
+        if (source.kind.isDataOutput(output)) {
             if (input < 0 || input >= kind.inputCount()
                     || !kind.inputAt(input).type.accepts(source.kind.dataOutputType)) return null;
         } else if (input != -1) return null;
         Node node = new Node(kind, x, y);
-        if (source.kind.isValue()) node.sources[input] = source;
+        if (source.kind.isDataOutput(output)) node.sources[input] = source;
         else source.setExecutionTarget(output, node);
         nodes.add(node);
         codeChanged();
@@ -1170,15 +1173,19 @@ final class NodeGraph {
     static final class Preview {
         final String code;
         final int disconnectedActions;
-        final boolean tooLarge;
+        final boolean tooLarge, invalidDeltaScope;
         Preview(String code, int disconnectedActions, boolean tooLarge) {
+            this(code, disconnectedActions, tooLarge, false);
+        }
+        Preview(String code, int disconnectedActions, boolean tooLarge, boolean invalidDeltaScope) {
             this.code = code;
             this.disconnectedActions = disconnectedActions;
             this.tooLarge = tooLarge;
+            this.invalidDeltaScope = invalidDeltaScope;
         }
 
         boolean isRunnable() {
-            return !tooLarge && !code.isEmpty() && disconnectedActions == 0;
+            return !tooLarge && !invalidDeltaScope && !code.isEmpty() && disconnectedActions == 0;
         }
     }
 
@@ -1190,8 +1197,29 @@ final class NodeGraph {
         if (code.length() > MAX_SOURCE_BYTES) throw new SourceLimitExceeded();
     }
 
+    // A data expression can be shared by multiple callbacks. Follow both execution
+    // and data dependencies from every other event before emitting any Lua.
+    private boolean usesUpdateDelta(Node node, java.util.Set<Node> visited) {
+        if (node == null || !visited.add(node)) return false;
+        if (node.kind == Kind.UPDATE) return true;
+        for (Node source : node.sources)
+            if (usesUpdateDelta(source, visited)) return true;
+        for (int port = 0; port < node.kind.executionOutputCount(); port++)
+            if (usesUpdateDelta(node.executionTarget(port), visited)) return true;
+        return false;
+    }
+
+    boolean hasInvalidDeltaScope() {
+        java.util.Set<Node> visited = new java.util.HashSet<>();
+        for (Node event : nodes)
+            if (event.kind.isEvent() && event.kind != Kind.UPDATE
+                    && usesUpdateDelta(event, visited)) return true;
+        return false;
+    }
+
     /** Generate deterministic Lua source from event-rooted execution chains only. */
     Preview preview() {
+        if (hasInvalidDeltaScope()) return new Preview("", 0, false, true);
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
         boolean variables = false, media = false, tables = false, physics = false, animations = false;
@@ -1537,6 +1565,7 @@ final class NodeGraph {
         }
 
         String output(Node node) {
+            if (node.kind == Kind.UPDATE) return "dt";
             if (node.kind.isVariable()) {
                 ValueType type = node.kind.variableType();
                 return "(" + variableAccess(node) + " or " + literalLua(type, defaultValue(type)) + ")";

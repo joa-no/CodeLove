@@ -121,6 +121,10 @@ final class WorkspacePlayback {
                 CodeLoveNotice.show(activity, R.string.cl_node_run_main);
                 return;
             }
+            if (preview.invalidDeltaScope) {
+                CodeLoveNotice.show(activity, R.string.cl_node_delta_scope);
+                return;
+            }
             if (preview.tooLarge) {
                 CodeLoveNotice.show(activity, R.string.cl_node_code_too_large);
                 return;

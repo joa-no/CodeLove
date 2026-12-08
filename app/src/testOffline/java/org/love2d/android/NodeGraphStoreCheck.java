@@ -156,7 +156,32 @@ public final class NodeGraphStoreCheck {
                 "Normal graph ownership unchanged");
     }
 
+    private static void checkUpdateDeltaRoundTrip() throws Exception {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node update = g.add(NodeGraph.Kind.UPDATE, 0, 0);
+        require(NodeGraphStore.encode(g).startsWith("CLNODE1\n"), "Unconnected update retains old format");
+        String original = g.preview().code;
+        require(original.equals("function love.update(dt)\nend\n"), "Existing update Lua unchanged");
+        NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 1, 0);
+        require(g.connect(update, print) && g.connectData(update, print), "Both edges from one update node");
+        String encoded = NodeGraphStore.encode(g);
+        NodeGraph reopened = NodeGraphStore.decode(encoded);
+        require(encoded.startsWith("CLNODE2\n") && encoded.equals(NodeGraphStore.encode(reopened))
+                && reopened.nodes().get(0).next == reopened.nodes().get(1)
+                && reopened.nodes().get(1).dataSource() == reopened.nodes().get(0)
+                && reopened.preview().isRunnable() && reopened.preview().code.equals(g.preview().code)
+                && !NodeGraphStore.obsoleteForSource(encoded, g.preview().code), "dt round trip with existing encoding");
+        NodeGraph.Node draw = g.add(NodeGraph.Kind.DRAW, 0, 0);
+        g.disconnect(update);
+        require(g.connect(draw, print) && g.preview().invalidDeltaScope, "Wrong scope fixture");
+        try {
+            NodeGraphStore.obsoleteForSource(NodeGraphStore.encode(g), "external source");
+            throw new AssertionError("Invalid scope must not authorize metadata deletion");
+        } catch (IOException expected) {}
+    }
+
     public static void main(String[] args) throws Exception {
+        checkUpdateDeltaRoundTrip();
         checkLazyCompatibility();
         checkLazyFlowScopes();
         checkGeneratedSourceLimit();

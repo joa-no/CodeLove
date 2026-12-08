@@ -27,7 +27,7 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 ### Eventos
 
 - **`love.load`** — Se ejecuta una vez al iniciar; inicializa recursos y estado.
-- **`love.update`** — Se ejecuta en cada actualización; avanza el estado y los sistemas temporales.
+- **`love.update`** — Se ejecuta en cada actualización; la salida numérica `dt` representa el tiempo transcurrido en segundos. Conéctala a cálculos ejecutados en este evento, como velocidad × dt.
 - **`love.draw`** — Se ejecuta en cada fotograma renderizado; dibuja contenido visible.
 - **`love.keypressed`** — Se pulsó una tecla.
 - **`love.keyreleased`** — Se soltó una tecla.
@@ -139,7 +139,7 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 
 ## Limitaciones importantes
 
-- Los argumentos de eventos aparecen en Lua generado, pero no tienen salidas visuales propias. No hay filtros específicos de entrada, salida de índice de repetición ni conversión de Lua arbitrario a nodos.
+- Solo `love.update` expone su argumento (`dt`) como salida de datos. Los demás argumentos aparecen en Lua generado, pero todavía no tienen salidas visuales. Usar `dt` en otro evento bloquea la vista previa, el guardado y la ejecución; guarda el resultado en una variable para usarlo en otro evento. No hay filtros específicos de entrada, salida de índice de repetición ni conversión de Lua arbitrario a nodos.
 - Variables y listas nombradas existen en Lua generado durante una sesión, no como almacenamiento permanente. Nombre y tipo deben coincidir. Variables locales no definidas entregan 0, texto vacío o falso. Las listas empiezan en 1.
 - Lua externo exige referencias existentes. Usa globales con puntos como `player.health` o campos de módulo como `modules.player:stats.health`. Funciones con cero o un argumento, sin salida de retorno ni self implícito.
 - Física admite un mundo y cuerpos rectangulares; las vistas ilustran parámetros literales, no ejecutan Box2D. La comprobación de contacto puede perder colisiones breves. Las animaciones usan fotogramas de tamaño igual en cuadrícula, se repiten en bucle y no tienen atlas irregular, línea de tiempo ni eventos de fotograma. La secuencia personalizada tiene un límite de 1024 caracteres e índices positivos únicos. Imágenes grandes pueden reducirse en la vista previa; los archivos del juego no cambian.

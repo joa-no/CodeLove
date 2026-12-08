@@ -27,7 +27,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 ### Eventos
 
 - **`love.load`** — Executa uma vez no início; inicialize recursos e estado.
-- **`love.update`** — Executa a cada atualização; avance o estado e sistemas dependentes do tempo.
+- **`love.update`** — Executa a cada atualização; a saída numérica `dt` representa o tempo decorrido em segundos. Conecte-a a cálculos executados neste evento, como velocidade × dt.
 - **`love.draw`** — Executa a cada quadro renderizado; desenhe o conteúdo visível.
 - **`love.keypressed`** — Uma tecla foi pressionada.
 - **`love.keyreleased`** — Uma tecla foi solta.
@@ -139,7 +139,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 
 ## Limitações importantes
 
-- Argumentos de eventos aparecem no Lua gerado, mas ainda não possuem saídas visuais próprias. Não há filtros específicos de entrada, saída do índice de repetição nem conversão de Lua arbitrário em nós.
+- Somente `love.update` expõe seu argumento (`dt`) como saída de dados. Outros argumentos aparecem no Lua gerado, mas ainda não possuem saídas visuais. Usar `dt` em outro evento bloqueia a prévia, o salvamento e a execução; guarde o resultado do cálculo em uma variável para utilizá-lo em outro evento. Não há filtros específicos de entrada, saída do índice de repetição nem conversão de Lua arbitrário em nós.
 - Variáveis e listas nomeadas existem no Lua gerado durante a sessão do jogo, não como armazenamento permanente. Nome e tipo da variável devem coincidir. Variáveis locais não definidas retornam 0, texto vazio ou falso. Listas começam em 1.
 - Lua externo exige referências existentes. Use globais pontuadas como `player.health` ou campos de módulo como `modules.player:stats.health`. Funções recebem zero ou um argumento, sem saída de retorno ou self implícito.
 - A física suporta um mundo e corpos retangulares; as prévias ilustram parâmetros literais em vez de executar Box2D. A verificação de contato pode perder colisões breves. Animações usam quadros de tamanho igual em grade, repetem em loop e não possuem atlas irregular, linha do tempo ou eventos de quadros. A sequência personalizada tem limite de 1024 caracteres, com índices positivos únicos. Imagens grandes podem ser reduzidas na prévia; os arquivos do jogo permanecem intactos.

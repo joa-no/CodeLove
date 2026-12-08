@@ -26,6 +26,7 @@ final class NodeGraphStore {
     static boolean obsoleteForSource(String metadata, String current) throws IOException {
         if (metadata == null || current == null) return false;
         NodeGraph.Preview preview = decode(metadata).preview();
+        if (preview.invalidDeltaScope) throw new IOException("Invalid love.update delta scope");
         if (preview.tooLarge) throw new IOException("Generated diagram source exceeds editor limit");
         return !preview.code.equals(current);
     }

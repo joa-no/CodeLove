@@ -651,4 +651,6 @@
     <string name="cl_node_console_print">Imprimir en consola</string>
     <string name="cl_node_help_manual">Manual en línea</string>
     <string name="cl_node_help_manual_file">es.md</string>
+    <string name="cl_node_delta_scope">dt solo puede usarse en acciones ejecutadas dentro de love.update. Desconecta el enlace o mueve el cálculo a love.update.</string>
+    <string name="cl_node_delta_help">La salida numérica dt representa el tiempo en segundos desde la actualización anterior. Úsala en cálculos ejecutados dentro de love.update, por ejemplo velocidad × dt.</string>
 </resources>

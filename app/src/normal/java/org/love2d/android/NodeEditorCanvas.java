@@ -31,12 +31,14 @@ final class NodeEditorCanvas extends View {
     }
 
     private float outputY(NodeGraph.Kind kind, int port) {
+        if (kind == NodeGraph.Kind.UPDATE && kind.isDataOutput(port)) return PORT_Y + DATA_STEP;
         if (!kind.isFlow()) return PORT_Y;
         int row = port == 0 ? kind.executionOutputCount() - 1 : port - 1;
         return PORT_Y + DATA_STEP * (1 + kind.inputCount() + row);
     }
 
     float height(NodeGraph.Kind kind) {
+        if (kind == NodeGraph.Kind.UPDATE) return outputY(kind, kind.dataOutputPort()) + 18f;
         if (kind.isFlow()) return outputY(kind, 0) + 18f;
         int count = kind.inputCount();
         return count == 0 ? H : Math.max(H,
@@ -132,11 +134,11 @@ final class NodeEditorCanvas extends View {
             }
         for (NodeGraph.Node n : editor.currentGraph().nodes()) for (int i = 0; i < n.kind.inputCount(); i++) {
             NodeGraph.Node source = n.dataSource(i);
-            if (source != null) edge(c, source.x + W, source.y + PORT_Y, n.x, n.y + dataY(n, i), ui.dataColor());
+            if (source != null) edge(c, source.x + W, source.y + outputY(source.kind, source.kind.dataOutputPort()), n.x, n.y + dataY(n, i), ui.dataColor());
         }
         if (pending != null && connecting)
             edge(c, pending.x + W, pending.y + outputY(pending.kind, pendingOutput), worldX(lastX), worldY(lastY),
-                    pending.kind.isValue() ? ui.dataColor() : Workspace.COLOR_FOLDER);
+                    pending.kind.isDataOutput(pendingOutput) ? ui.dataColor() : Workspace.COLOR_FOLDER);
         for (NodeGraph.Node n : editor.currentGraph().nodes()) drawNode(c, n);
         c.restore();
     }
@@ -241,7 +243,8 @@ final class NodeEditorCanvas extends View {
         for (int i = 0; i < n.kind.inputCount(); i++) {
             NodeGraph.Node source = n.dataSource(i);
             String value = source == null ? n.inputText(i)
-                    : source.kind.hasNamedParameter() ? source.text() : ui.nodeTitle(source.kind);
+                    : source.kind == NodeGraph.Kind.UPDATE ? "dt"
+                        : source.kind.hasNamedParameter() ? source.text() : ui.nodeTitle(source.kind);
             String label = ui.inputLabel(n, i) + ": " + value;
             float rowY = dataY(n, i);
             // Drawing a port changes the paint to stroke; labels must always be filled.
@@ -274,6 +277,16 @@ final class NodeEditorCanvas extends View {
             }
             executionPort(c, x + W, y + rowY, n.executionTarget(output) != null,
                     n == pending && pendingOutput == output);
+        }
+        if (n.kind == NodeGraph.Kind.UPDATE) {
+            float rowY = outputY(n.kind, n.kind.dataOutputPort());
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(ui.dataColor());
+            paint.setTextAlign(Paint.Align.RIGHT);
+            c.drawText("dt", x + W - 11, y + rowY, paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+            port(c, x + W, y + rowY, editor.currentGraph().hasDataConsumers(n),
+                    n == pending && pendingOutput == n.kind.dataOutputPort(), ui.dataColor());
         }
         if (n.kind.isColor()) NodeEditorPresentation.drawColorSwatch(c, paint, x + W - 40, y + 34,
                 x + W - 12, y + 48, n.previewColor());
@@ -345,7 +358,7 @@ final class NodeEditorCanvas extends View {
         float radius = Math.max(10, ui.dp(16) / scale());
         for (int i = nodes.size() - 1; i >= 0; i--) {
             NodeGraph.Node n = nodes.get(i);
-            if (pending.kind.isValue()) {
+            if (pending.kind.isDataOutput(pendingOutput)) {
                 for (int port = 0; port < n.kind.inputCount(); port++)
                     if (Math.abs(y - n.y - dataY(n, port)) <= Math.min(15, radius)
                             && Math.hypot(x - n.x, y - n.y - dataY(n, port)) <= radius)
@@ -361,7 +374,7 @@ final class NodeEditorCanvas extends View {
         float radius = Math.max(10, ui.dp(16) / scale());
         for (int i = nodes.size() - 1; i >= 0; i--) {
             NodeGraph.Node n = nodes.get(i);
-            int count = n.kind.isValue() ? 1 : n.kind.executionOutputCount();
+            int count = n.kind.outputCount();
             for (int port = 0; port < count; port++) {
                 float dy = y - n.y - outputY(n.kind, port);
                 if (Math.abs(dy) <= Math.min(15, radius)
@@ -382,7 +395,7 @@ final class NodeEditorCanvas extends View {
 
     private void finishConnection(InputHit target) {
         if (pending != null && target != null) {
-            boolean linked = pending.kind.isValue() ? editor.currentGraph().connectData(pending, target.node, target.port)
+            boolean linked = pending.kind.isDataOutput(pendingOutput) ? editor.currentGraph().connectData(pending, target.node, target.port)
                     : editor.currentGraph().connect(pending, target.node, pendingOutput);
             if (!linked) CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
         }

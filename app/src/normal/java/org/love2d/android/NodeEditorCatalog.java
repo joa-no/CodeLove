@@ -253,12 +253,14 @@ final class NodeEditorCatalog {
         if (kind.operator != null) message.append("\n\n").append(activity.getString(R.string.cl_node_help_operator, kind.operator));
         if (kind.input) message.append("\n\n").append(activity.getString(R.string.cl_node_help_execution_in));
         if (kind.hasExecutionOutput()) message.append("\n").append(activity.getString(R.string.cl_node_help_execution_out));
-        if (kind.inputCount() > 0 || kind.isValue())
+        if (kind.inputCount() > 0 || kind.dataOutputType != null)
             message.append("\n").append(activity.getString(R.string.cl_node_help_data_ports));
         for (int port = 0; port < kind.inputCount(); port++)
             message.append("\n").append(ui.inputLabel(node, port)).append(": ")
                     .append(ui.valueTypeLabel(kind.inputAt(port).type));
-        if (kind.isValue()) message.append("\n").append(activity.getString(R.string.cl_node_context_output))
+        if (kind == NodeGraph.Kind.UPDATE)
+            message.append("\n\n").append(activity.getString(R.string.cl_node_delta_help));
+        else if (kind.isValue()) message.append("\n").append(activity.getString(R.string.cl_node_context_output))
                 .append(": ").append(ui.valueTypeLabel(kind.dataOutputType));
         if (kind.isFlow()) {
             for (int port = 1; port < kind.executionOutputCount(); port++)

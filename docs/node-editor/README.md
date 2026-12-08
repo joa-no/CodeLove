@@ -27,7 +27,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 ### Events
 
 - **`love.load`** — Runs once at game startup; initialize resources and state.
-- **`love.update`** — Runs each game update; advance state and time-dependent systems.
+- **`love.update`** — Runs each game update; the numeric `dt` port is the elapsed time in seconds. Connect it to calculations executed within this event, such as speed × dt.
 - **`love.draw`** — Runs each rendered frame; draw visible content.
 - **`love.keypressed`** — A key was pressed.
 - **`love.keyreleased`** — A key was released.
@@ -139,7 +139,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 
 ## Important limits
 
-- Event callback arguments appear in generated Lua, but do not yet have their own visual data outputs. Input-specific conditions, loop index output and arbitrary Lua-to-node conversion are not available.
+- Only `love.update` exposes its callback argument (`dt`) as a data port. Other callback arguments appear in generated Lua but do not yet have visual outputs. Using `dt` in another event blocks preview, save and play; store a calculated value in a variable to use it elsewhere. Input-specific conditions, loop index output and arbitrary Lua-to-node conversion are not available.
 - Named variables and lists exist in the generated Lua file during a game session, not as permanent storage. Variable names and types must match. Unset local variables default to 0, empty text or false. Lists are one-based.
 - External Lua requires existing references. Use dotted globals such as `player.health` or module fields such as `modules.player:stats.health`. Function calls have zero or one argument, no return port or implicit self.
 - Physics supports one world and rectangular bodies only; previews illustrate literal parameters rather than run Box2D. Contact polling can miss brief collisions. Animations use equal-size grid frames, repeat in a loop, and have no irregular atlas, timeline or frame events. A custom sequence is limited to 1024 characters, with unique positive frame indices. Large images may be reduced for preview; actual game assets remain unchanged.
