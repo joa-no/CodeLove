@@ -1627,6 +1627,9 @@ final class NodeEditorView extends FrameLayout {
         final NodeGraph.Kind originalKind = node.kind;
         final NodeGraph.Kind[] draftKind = {originalKind};
         final boolean animationCreator = originalKind.isAnimationCreator();
+        final boolean pairedLogic = originalKind == NodeGraph.Kind.AND || originalKind == NodeGraph.Kind.OR;
+        final boolean compactMedia = animationCreator || originalKind == NodeGraph.Kind.PHYSICS_BODY
+                || originalKind == NodeGraph.Kind.AUDIO_LOAD;
         boolean separate = node.kind.parameterType != null && node.kind != NodeGraph.Kind.PRINT;
         int count = node.kind.inputCount() + (separate ? 1 : 0);
         if (count == 0) return;
@@ -1712,7 +1715,7 @@ final class NodeEditorView extends FrameLayout {
         NodeAssetPreview assetPreview = node.kind.isMediaLoad() || animationCreator
                 ? new NodeAssetPreview(activity, graphStorage, node.kind == NodeGraph.Kind.AUDIO_LOAD,
                         () -> graph == current && catalogDialog == dialog && dialog.isShowing()
-                                && isShown() && landscapeAvailable) : null;
+                                && isShown() && landscapeAvailable, slider -> styleColorSlider(slider, Workspace.COLOR_FOLDER)) : null;
         LinearLayout resultPanel = node.kind.hasMathPreview() || node.kind.hasBooleanPreview()
                 ? new LinearLayout(activity) : null;
         TextView resultValue = resultPanel == null ? null : catalogText("", 16, Workspace.COLOR_FOLDER);
@@ -1800,7 +1803,9 @@ final class NodeEditorView extends FrameLayout {
             NodeGraph.ValueType type = types[i];
             boolean numeric = type == NodeGraph.ValueType.NUMBER;
             boolean named = port < 0 && node.kind.hasNamedParameter();
-            boolean pair = numeric && row != null;
+            boolean pairable = numeric || pairedLogic
+                    || (animationCreator && port == 3);
+            boolean pair = pairable && row != null;
             if (!pair) {
                 row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1808,7 +1813,7 @@ final class NodeEditorView extends FrameLayout {
             }
             LinearLayout cell = new LinearLayout(activity);
             cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setPadding(dp(4), dp(4), dp(4), dp(4));
+            cell.setPadding(dp(4), dp(compactMedia ? 2 : 4), dp(4), dp(compactMedia ? 2 : 4));
             cells[i] = cell;
             row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
             TextView label = catalogText(labels[i], 12, Workspace.COLOR_MUTED);
@@ -1828,7 +1833,8 @@ final class NodeEditorView extends FrameLayout {
                 cell.addView(fallback, new LinearLayout.LayoutParams(-1, -2));
             } else if (type == NodeGraph.ValueType.BOOLEAN) {
                 android.widget.RadioGroup choices = new android.widget.RadioGroup(activity);
-                choices.setOrientation(LinearLayout.VERTICAL);
+                boolean horizontalChoices = node.kind == NodeGraph.Kind.PHYSICS_BODY && port == 4;
+                choices.setOrientation(horizontalChoices ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
                 int trueId = View.generateViewId();
                 int falseId = View.generateViewId();
                 for (boolean selected : new boolean[]{true, false}) {
@@ -1846,7 +1852,10 @@ final class NodeEditorView extends FrameLayout {
                     option.setBackgroundColor(Color.TRANSPARENT);
                     option.setGravity(Gravity.CENTER_VERTICAL);
                     option.setPadding(dp(4), 0, dp(4), 0);
-                    choices.addView(option, new android.widget.RadioGroup.LayoutParams(-1, dp(48)));
+                    choices.addView(option, horizontalChoices
+                            ? new android.widget.RadioGroup.LayoutParams(0, -2, 1f)
+                            : new android.widget.RadioGroup.LayoutParams(-1, dp(compactMedia ? 44 : 48)));
+                    if (horizontalChoices) option.setMinHeight(dp(44));
                 }
                 choices.check("true".equals(draft[index]) ? trueId : falseId);
                 choices.setOnCheckedChangeListener((group, checkedId) -> {
@@ -1873,7 +1882,7 @@ final class NodeEditorView extends FrameLayout {
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
                 value.setTextColor(Workspace.COLOR_TEXT);
-                value.setGravity(numeric ? Gravity.CENTER : Gravity.TOP | Gravity.START);
+                value.setGravity(numeric ? Gravity.CENTER : (compactMedia && !multiline ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.START);
                 int horizontalPadding = value instanceof ScrubNumberField ? 23 : 10;
                 value.setPadding(dp(horizontalPadding), dp(6), dp(horizontalPadding), dp(6));
                 value.setBackground(surface(Workspace.COLOR_FIELD, 8));
@@ -1890,7 +1899,7 @@ final class NodeEditorView extends FrameLayout {
                 value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
                 value.setContentDescription(labels[i]);
                 value.setText(original[i]);
-                value.setMinHeight(dp(48));
+                value.setMinHeight(dp(compactMedia ? 40 : 48));
                 if (multiline) {
                     value.setMinLines(2);
                     value.setMaxLines(3);
@@ -1915,8 +1924,10 @@ final class NodeEditorView extends FrameLayout {
                     @Override public void afterTextChanged(Editable text) {}
                 });
             }
-            // Pair only consecutive numeric parameters; names and text take a full row.
-            row = numeric && !pair && i + 1 < count && types[i + 1] == NodeGraph.ValueType.NUMBER
+            // Keep logical operands and animation frame/FPS fields paired, even for a custom sequence.
+            row = pairable && !pair && i + 1 < count
+                    && (types[i + 1] == NodeGraph.ValueType.NUMBER || pairedLogic
+                        || (animationCreator && ports[i + 1] == 3))
                     ? row : null;
         }
         if (animationCreator && assetPreview != null) {
@@ -2675,6 +2686,7 @@ final class NodeEditorView extends FrameLayout {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.HORIZONTAL);
         ScrollView scroll = new ScrollView(activity);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         scroll.setFocusableInTouchMode(true);
         if (graphicPreview == null) {
             shell.addView(body, new LinearLayout.LayoutParams(-1, -2, 1f));

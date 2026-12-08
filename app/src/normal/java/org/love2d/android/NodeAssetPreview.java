@@ -4,7 +4,6 @@
 package org.love2d.android;
 
 import android.app.Activity;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -47,7 +46,7 @@ final class NodeAssetPreview extends LinearLayout {
     private final TextView status, play, stop;
     private final SeekBar progress;
     private final ImageSample sample;
-    private TextView frameMode;
+    private TextView frameMode, frameHint;
     private java.util.function.Consumer<String> frameSelection;
     private int[] sequence;
     private boolean customFrames;
@@ -61,9 +60,11 @@ final class NodeAssetPreview extends LinearLayout {
     private int sourceWidth, sourceHeight;
     private MediaPlayer player;
     private final Runnable loadImage = this::requestImage;
+    private final Runnable loadAudio = this::prepareAudio;
     private final Runnable tick = this::updateAudioProgress;
 
-    NodeAssetPreview(Activity activity, DirectSafStorage storage, boolean audio, BooleanSupplier current) {
+    NodeAssetPreview(Activity activity, DirectSafStorage storage, boolean audio, BooleanSupplier current,
+                     java.util.function.Consumer<SeekBar> sliderStyle) {
         super(activity);
         this.activity = activity;
         this.storage = storage;
@@ -88,21 +89,24 @@ final class NodeAssetPreview extends LinearLayout {
             addView(controls);
             progress = new SeekBar(activity);
             progress.setMax(1);
-            progress.setProgressTintList(ColorStateList.valueOf(Workspace.COLOR_FOLDER));
-            progress.setThumbTintList(ColorStateList.valueOf(Workspace.COLOR_FOLDER));
+            progress.setProgressTintList(null);
+            progress.setProgressBackgroundTintList(null);
+            progress.setThumbTintList(null);
+            sliderStyle.accept(progress);
             addView(progress, new LayoutParams(-1, dp(36)));
             progress.setContentDescription(activity.getString(R.string.cl_node_asset_preview));
             progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onStartTrackingTouch(SeekBar bar) { seeking = true; }
-                @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {}
+                @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                    if (fromUser && !seeking) seekAudio(value);
+                }
                 @Override public void onStopTrackingTouch(SeekBar bar) {
                     seeking = false;
-                    if (player != null) try { player.seekTo(bar.getProgress()); }
-                    catch (RuntimeException e) { failed(); }
+                    seekAudio(bar.getProgress());
                 }
             });
             play.setOnClickListener(v -> toggleAudio());
-            stop.setOnClickListener(v -> resetAudio());
+            stop.setOnClickListener(v -> stopAudio());
         } else {
             play = stop = null;
             progress = null;
@@ -146,9 +150,11 @@ final class NodeAssetPreview extends LinearLayout {
         frameSelection = listener;
         frameMode = control(R.string.cl_node_animation_select_frames);
         addView(frameMode, new LayoutParams(-1, dp(38)));
-        TextView hint = label(activity.getString(R.string.cl_node_animation_select_hint), 11, Workspace.COLOR_MUTED);
-        hint.setPadding(0, dp(4), 0, 0);
-        addView(hint);
+        // Animation forms have four parameter rows; keep the preview within their height.
+        sample.getLayoutParams().height = dp(116);
+        frameHint = label(activity.getString(R.string.cl_node_animation_select_hint), 11, Workspace.COLOR_MUTED);
+        frameHint.setPadding(0, dp(4), 0, 0);
+        addView(frameHint);
         frameMode.setOnClickListener(v -> {
             if (customFrames) frameSelection.accept(null);
             else if (bitmap != null && validFrames() && frames > 0) {
@@ -177,9 +183,7 @@ final class NodeAssetPreview extends LinearLayout {
             releaseImage();
         }
         if (audio) {
-            if (changed) status.setText(relative == null ? R.string.cl_node_graphic_unavailable
-                    : R.string.cl_node_asset_preview_note);
-            refreshControls();
+            if (changed) scheduleAudio();
         } else if (changed || geometryChanged) {
             if (bitmap != null) showImageStatus();
             else scheduleImage();
@@ -195,6 +199,7 @@ final class NodeAssetPreview extends LinearLayout {
         boolean enabled = customFrames || (bitmap != null && frames > 0 && validFrames());
         frameMode.setEnabled(enabled);
         frameMode.setAlpha(enabled ? 1f : .45f);
+        frameHint.setVisibility(bitmap != null && validFrames() ? VISIBLE : GONE);
     }
 
     private int frameAt(int i) { return sequence == null ? i : sequence[i] - 1; }
@@ -229,7 +234,7 @@ final class NodeAssetPreview extends LinearLayout {
         super.onAttachedToWindow();
         worker = Executors.newSingleThreadExecutor();
         if (!audio) scheduleImage();
-        else refreshControls();
+        else scheduleAudio();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -242,14 +247,18 @@ final class NodeAssetPreview extends LinearLayout {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (audio && !focused && play != null) resetAudio();
-        else if (!audio && focused && sample != null) sample.invalidate();
+        if (audio && play != null) {
+            if (focused) scheduleAudio();
+            else resetAudio();
+        } else if (!audio && focused && sample != null) sample.invalidate();
     }
 
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (audio && visibility != VISIBLE && play != null) resetAudio();
-        else if (!audio && visibility == VISIBLE && sample != null) sample.invalidate();
+        if (audio && play != null) {
+            if (visibility != VISIBLE) resetAudio();
+            else if (hasWindowFocus()) scheduleAudio();
+        } else if (!audio && visibility == VISIBLE && sample != null) sample.invalidate();
     }
 
     private boolean active() {
@@ -260,6 +269,7 @@ final class NodeAssetPreview extends LinearLayout {
     private void cancelPending() {
         generation++;
         main.removeCallbacks(loadImage);
+        main.removeCallbacks(loadAudio);
         if (pending != null) { pending.cancel(true); pending = null; }
     }
 
@@ -374,19 +384,46 @@ final class NodeAssetPreview extends LinearLayout {
     }
 
     private void toggleAudio() {
-        if (!active() || !hasWindowFocus() || path == null || storage == null || worker == null) return;
-        if (player != null) {
-            try {
-                if (player.isPlaying()) player.pause(); else player.start();
-                updateAudioProgress();
-            } catch (RuntimeException e) { failed(); }
+        if (!active() || !hasWindowFocus() || player == null) return;
+        try {
+            if (player.isPlaying()) player.pause(); else player.start();
+            updateAudioProgress();
+        } catch (RuntimeException e) { failed(); }
+    }
+
+    private void seekAudio(int position) {
+        if (player == null) return;
+        try { player.seekTo(position); }
+        catch (RuntimeException e) { failed(); }
+    }
+
+    private void stopAudio() {
+        if (player == null) return;
+        try {
+            if (player.isPlaying()) player.pause();
+            player.seekTo(0);
+            progress.setProgress(0);
+            updateAudioProgress();
+        } catch (RuntimeException e) { failed(); }
+    }
+
+    private void scheduleAudio() {
+        main.removeCallbacks(loadAudio);
+        if (player != null || pending != null) return;
+        refreshControls();
+        if (path == null || storage == null) {
+            status.setText(R.string.cl_node_graphic_unavailable);
             return;
         }
-        if (pending != null && !pending.isDone()) return;
+        status.setText(R.string.cl_node_asset_loading);
+        if (worker != null && hasWindowFocus()) main.postDelayed(loadAudio, 250);
+    }
+
+    private void prepareAudio() {
+        if (!active() || !hasWindowFocus() || path == null || storage == null || worker == null
+                || player != null || pending != null) return;
         final int ticket = ++generation;
         final String requested = path;
-        status.setText(R.string.cl_node_asset_loading);
-        play.setEnabled(false);
         pending = worker.submit(() -> {
             MediaPlayer candidate = null;
             try {
@@ -403,11 +440,15 @@ final class NodeAssetPreview extends LinearLayout {
             }
             final MediaPlayer ready = candidate;
             main.post(() -> {
-                if (ticket != generation || !active() || !hasWindowFocus() || !isShown()) {
+                if (ticket != generation) {
                     if (ready != null) ready.release();
                     return;
                 }
                 pending = null;
+                if (!active() || !hasWindowFocus() || !isShown()) {
+                    if (ready != null) ready.release();
+                    return;
+                }
                 if (ready == null) { failed(); return; }
                 player = ready;
                 player.setOnErrorListener((p, what, extra) -> {
@@ -417,8 +458,11 @@ final class NodeAssetPreview extends LinearLayout {
                 player.setOnCompletionListener(p -> {
                     if (player == p) updateAudioProgress();
                 });
-                try { player.start(); updateAudioProgress(); }
-                catch (RuntimeException e) { failed(); }
+                player.setOnSeekCompleteListener(p -> {
+                    if (player == p) updateAudioProgress();
+                });
+                // Preparing verifies the file; sound starts only after an explicit tap.
+                updateAudioProgress();
             });
         });
     }
@@ -433,13 +477,14 @@ final class NodeAssetPreview extends LinearLayout {
             progress.setMax(Math.max(1, duration));
             if (!seeking) progress.setProgress(position);
             progress.setEnabled(duration > 0);
+            progress.setAlpha(duration > 0 ? 1f : .45f);
             status.setText(clock(position) + " / " + clock(duration));
             boolean playing = player.isPlaying();
             play.setText(playing ? R.string.cl_node_audio_pause : R.string.cl_node_audio_play);
             play.setEnabled(true);
             play.setAlpha(1f);
-            stop.setEnabled(true);
-            stop.setAlpha(1f);
+            stop.setEnabled(playing || position > 0);
+            stop.setAlpha(stop.isEnabled() ? 1f : .45f);
             if (playing) main.postDelayed(tick, 250);
         } catch (RuntimeException e) { failed(); }
     }
@@ -456,7 +501,10 @@ final class NodeAssetPreview extends LinearLayout {
             player = null;
         }
         seeking = false;
-        if (progress != null) progress.setProgress(0);
+        if (progress != null) {
+            progress.setProgress(0);
+            progress.setMax(1);
+        }
     }
 
     private void resetAudio() {
@@ -476,13 +524,14 @@ final class NodeAssetPreview extends LinearLayout {
 
     private void refreshControls() {
         if (!audio) return;
-        boolean available = path != null && storage != null;
+        boolean available = player != null;
         play.setText(R.string.cl_node_audio_play);
         play.setEnabled(available);
         play.setAlpha(available ? 1f : .45f);
         stop.setEnabled(false);
         stop.setAlpha(.45f);
         progress.setEnabled(false);
+        progress.setAlpha(.45f);
     }
 
     private final class ImageSample extends View {
