@@ -371,7 +371,9 @@ final class NodeParameterDialogs {
         final NodeGraph.Kind[] draftKind = {originalKind};
         final boolean animationCreator = originalKind.isAnimationCreator();
         final boolean pairedLogic = originalKind == NodeGraph.Kind.AND || originalKind == NodeGraph.Kind.OR;
-        final boolean compactMedia = animationCreator || originalKind == NodeGraph.Kind.PHYSICS_BODY
+        final boolean drawMedia = originalKind == NodeGraph.Kind.IMAGE_DRAW
+                || originalKind == NodeGraph.Kind.ANIMATION_DRAW;
+        final boolean compactMedia = animationCreator || drawMedia || originalKind == NodeGraph.Kind.PHYSICS_BODY
                 || originalKind == NodeGraph.Kind.AUDIO_LOAD;
         boolean separate = node.kind.parameterType != null && node.kind != NodeGraph.Kind.PRINT;
         int count = node.kind.inputCount() + (separate ? 1 : 0);
@@ -455,7 +457,7 @@ final class NodeParameterDialogs {
             physicsPreview.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
             physicsPreview.addView(physics, new LinearLayout.LayoutParams(-1, ui.dp(128)));
         }
-        NodeAssetPreview assetPreview = node.kind.isMediaLoad() || animationCreator
+        NodeAssetPreview assetPreview = node.kind.isMediaLoad() || animationCreator || drawMedia
                 ? new NodeAssetPreview(activity, editor.currentStorage(), node.kind == NodeGraph.Kind.AUDIO_LOAD,
                         () -> editor.currentGraph() == current && editor.isCurrentDialog(dialog) && dialog.isShowing()
                                 && editor.isShown() && editor.isLandscapeAvailable(), slider -> styleColorSlider(slider, Workspace.COLOR_FOLDER)) : null;
@@ -765,13 +767,71 @@ final class NodeParameterDialogs {
                 graphicPreview != null ? graphicPreview : physicsPreview != null ? physicsPreview : assetPreview);
     }
 
-    /** Resolve only unconnected literal inputs; a preview never executes a graph. */
+    /** Resolve literal project resources and values; a preview never executes graph code. */
     private void updateAssetPreview(NodeAssetPreview preview, NodeGraph current, NodeGraph.Kind kind,
             String[] draft, NodeGraph.Node[] sources, int offset) {
         String relative = null;
         int w = 0, h = 0, count = 0;
         int[] sequence = null;
         double fps = 0;
+        if (kind == NodeGraph.Kind.IMAGE_DRAW || kind == NodeGraph.Kind.ANIMATION_DRAW) {
+            boolean animation = kind == NodeGraph.Kind.ANIMATION_DRAW;
+            NodeGraph.Node load = null;
+            if (!animation) {
+                for (NodeGraph.Node candidate : current.nodes()) {
+                    if (candidate.kind != NodeGraph.Kind.IMAGE_LOAD || !candidate.text().equals(draft[0])) continue;
+                    if (load != null) { load = null; break; }
+                    load = candidate;
+                }
+            } else {
+                NodeGraph.Node creator = null;
+                for (NodeGraph.Node candidate : current.nodes()) {
+                    if (!candidate.kind.isAnimationCreator() || !candidate.text().equals(draft[0])) continue;
+                    if (creator != null) { creator = null; break; }
+                    creator = candidate;
+                }
+                if (creator != null) {
+                    boolean literal = true;
+                    for (int i = 0; i < creator.kind.inputCount(); i++)
+                        if (creator.dataSource(i) != null) literal = false;
+                    if (literal) {
+                        String sheet = creator.inputText(0);
+                        for (NodeGraph.Node candidate : current.nodes()) {
+                            if (candidate.kind != NodeGraph.Kind.IMAGE_LOAD || !candidate.text().equals(sheet)) continue;
+                            if (load != null) { load = null; break; }
+                            load = candidate;
+                        }
+                        if (load != null) {
+                            w = (int) Double.parseDouble(creator.inputText(1));
+                            h = (int) Double.parseDouble(creator.inputText(2));
+                            if (creator.kind == NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE) {
+                                sequence = NodeGraph.frameSequence(creator.inputText(3));
+                                count = sequence == null ? 0 : sequence.length;
+                            } else count = (int) Double.parseDouble(creator.inputText(3));
+                            fps = Double.parseDouble(creator.inputText(4));
+                        }
+                    }
+                }
+            }
+            if (load != null && load.dataSource(0) == null)
+                relative = NodeGraph.validatedParameter(load.kind, 0, load.inputText(0));
+            String[] transform = new String[4];
+            boolean knownTransform = true;
+            for (int i = 0; i < transform.length; i++) {
+                NodeGraph.Node source = sources[offset + i];
+                String raw = source == null ? draft[offset + i]
+                        : source.kind == NodeGraph.Kind.NUMBER ? source.text() : null;
+                transform[i] = raw == null ? null : NodeGraph.validatedParameter(kind, i, raw);
+                if (transform[i] == null) knownTransform = false;
+            }
+            if (!knownTransform || (animation && (w <= 0 || h <= 0 || count <= 0 || fps <= 0)))
+                relative = null;
+            preview.setDrawRequest(relative, w, h, count, fps, sequence,
+                    animation && sequence != null,
+                    previewNumber(transform[0], 0), previewNumber(transform[1], 0),
+                    previewNumber(transform[2], 0), previewNumber(transform[3], 1), animation);
+            return;
+        }
         if (kind.isMediaLoad()) {
             if (sources[offset] == null)
                 relative = NodeGraph.validatedParameter(kind, 0, draft[offset]);
@@ -802,6 +862,16 @@ final class NodeParameterDialogs {
             }
         }
         preview.setRequest(relative, w, h, count, fps, sequence, kind == NodeGraph.Kind.ANIMATION_CREATE_SEQUENCE);
+    }
+
+    private static double previewNumber(String value, double fallback) {
+        if (value == null) return fallback;
+        try {
+            double parsed = Double.parseDouble(value);
+            return Double.isFinite(parsed) ? parsed : fallback;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private static boolean hasPhysicsParameterPreview(NodeGraph.Kind kind) {
