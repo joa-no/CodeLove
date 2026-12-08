@@ -3447,15 +3447,15 @@ final class NodeEditorView extends FrameLayout {
                         if (target != null) finishConnection(target);
                         else if (moved) {
                             NodeGraph.Node source = pending;
-                            int output = pendingOutput;
-                            float wx = worldX(x), wy = worldY(y);
+                            int sourceOutput = pendingOutput;
+                            float dropX = worldX(x), dropY = worldY(y);
                             pending = null;
                             if (source != null && x >= 0 && y >= 0 && x < getWidth() && y < getHeight()
-                                    && hitNode(wx, wy) == null && hitAnnotation(wx, wy, false) == null) {
+                                    && hitNode(dropX, dropY) == null && hitAnnotation(dropX, dropY, false) == null) {
                                 final NodeGraph current = graph;
                                 post(() -> {
                                     if (graph == current && canOpenNodeDialog())
-                                        showCatalog(source, output, wx, wy);
+                                        showCatalog(source, sourceOutput, dropX, dropY);
                                 });
                             }
                         }
