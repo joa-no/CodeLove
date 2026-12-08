@@ -1586,7 +1586,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private EditText variantField(NodeGraph.ValueType type, String value, int maxLength) {
-        EditText field = type == NodeGraph.ValueType.NUMBER ? new ScrubNumberField() : new EditText(activity);
+        EditText field = type == NodeGraph.ValueType.NUMBER ? new NodeScrubNumberField(activity) : new EditText(activity);
         styleVariantField(field, type, value, maxLength);
         return field;
     }
@@ -1596,12 +1596,12 @@ final class NodeEditorView extends FrameLayout {
         field.setSingleLine(true);
         field.setTextSize(14);
         field.setTextColor(Workspace.COLOR_TEXT);
-        int padding = field instanceof ScrubNumberField ? 23 : 10;
+        int padding = field instanceof NodeScrubNumberField ? 23 : 10;
         field.setPadding(dp(padding), dp(6), dp(padding), dp(6));
-        if (field instanceof ScrubNumberField) {
+        if (field instanceof NodeScrubNumberField) {
             field.setGravity(Gravity.CENTER);
             field.setOnFocusChangeListener((v, focused) ->
-                    ((ScrubNumberField) field).setScrubEnabled(!focused));
+                    ((NodeScrubNumberField) field).setScrubEnabled(!focused));
         }
         field.setMinHeight(dp(44));
         field.setBackground(surface(Workspace.COLOR_FIELD, 8));
@@ -1665,7 +1665,7 @@ final class NodeEditorView extends FrameLayout {
         LinearLayout graphicPreview = node.kind.hasShapePreview() ? new LinearLayout(activity) : null;
         TextView previewStatus = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
         TextView viewportStatus = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
-        GraphicParameterPreview graphic = graphicPreview == null ? null : new GraphicParameterPreview(node);
+        NodeGraphicPreview graphic = graphicPreview == null ? null : new NodeGraphicPreview(activity, node);
         PreviewReferenceDraft reference = graphic == null ? null : new PreviewReferenceDraft();
         LinearLayout previewDetails = graphicPreview == null ? null : new LinearLayout(activity);
         TextView positionLabel = graphicPreview == null ? null : catalogText("", 11, Workspace.COLOR_MUTED);
@@ -1703,8 +1703,8 @@ final class NodeEditorView extends FrameLayout {
             graphicPreview.addView(previewBody, new LinearLayout.LayoutParams(-1, -2));
             graphicPreview.addView(viewportStatus, new LinearLayout.LayoutParams(-1, -2));
         }
-        PhysicsParameterPreview physics = hasPhysicsParameterPreview(node.kind)
-                ? new PhysicsParameterPreview(node.kind, sources, separate ? 1 : 0) : null;
+        NodePhysicsPreview physics = hasPhysicsParameterPreview(node.kind)
+                ? new NodePhysicsPreview(activity, node.kind, sources, separate ? 1 : 0) : null;
         LinearLayout physicsPreview = physics == null ? null : new LinearLayout(activity);
         if (physicsPreview != null) {
             physicsPreview.setOrientation(LinearLayout.VERTICAL);
@@ -1877,13 +1877,13 @@ final class NodeEditorView extends FrameLayout {
                         || (node.kind.isAnimation() && !node.kind.isAnimationCreator()));
                 boolean chooseAsset = port == 0 && node.kind.isMediaLoad();
                 boolean frameField = animationCreator && port == 3;
-                EditText value = numeric && !frameField ? new ScrubNumberField() : new EditText(activity);
+                EditText value = numeric && !frameField ? new NodeScrubNumberField(activity) : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
                 value.setTextColor(Workspace.COLOR_TEXT);
                 value.setGravity(numeric ? Gravity.CENTER : (compactMedia && !multiline ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.START);
-                int horizontalPadding = value instanceof ScrubNumberField ? 23 : 10;
+                int horizontalPadding = value instanceof NodeScrubNumberField ? 23 : 10;
                 value.setPadding(dp(horizontalPadding), dp(6), dp(horizontalPadding), dp(6));
                 value.setBackground(surface(Workspace.COLOR_FIELD, 8));
                 applyParameterSelectionAppearance(value);
@@ -2046,95 +2046,6 @@ final class NodeEditorView extends FrameLayout {
                 || kind == NodeGraph.Kind.PHYSICS_VELOCITY || kind == NodeGraph.Kind.PHYSICS_IMPULSE;
     }
 
-    /** Diagram of literal parameters only; does not simulate the game or read runtime bodies. */
-    private final class PhysicsParameterPreview extends View {
-        private final NodeGraph.Kind kind;
-        private final NodeGraph.Node[] sources;
-        private final int offset;
-        private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private String[] values;
-
-        PhysicsParameterPreview(NodeGraph.Kind kind, NodeGraph.Node[] sources, int offset) {
-            super(activity);
-            this.kind = kind;
-            this.sources = sources;
-            this.offset = offset;
-        }
-
-        void setValues(String[] draft) {
-            values = draft.clone();
-            invalidate();
-        }
-
-        private double number(int input) {
-            int index = offset + input;
-            if (values == null || sources[index] != null) return Double.NaN;
-            try {
-                double value = Double.parseDouble(values[index]);
-                return Double.isFinite(value) ? value : Double.NaN;
-            } catch (NumberFormatException e) {
-                return Double.NaN;
-            }
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float width = getWidth(), height = getHeight();
-            if (width <= 0 || height <= 0) return;
-            float cx = width / 2, cy = height / 2;
-            brush.setStyle(Paint.Style.STROKE);
-            brush.setStrokeWidth(dp(1));
-            brush.setColor(Workspace.COLOR_BORDER);
-            canvas.drawLine(dp(8), cy, width - dp(8), cy, brush);
-            canvas.drawLine(cx, dp(8), cx, height - dp(8), brush);
-            boolean body = kind == NodeGraph.Kind.PHYSICS_BODY;
-            double a = number(body ? 2 : 0), b = number(body ? 3 : 1);
-            if (!Double.isFinite(a) || !Double.isFinite(b) || (body && (a <= 0 || b <= 0))) {
-                brush.setStyle(Paint.Style.FILL);
-                brush.setColor(Workspace.COLOR_MUTED);
-                brush.setTextSize(dp(11));
-                brush.setTextAlign(Paint.Align.CENTER);
-                canvas.drawText(activity.getString(R.string.cl_node_graphic_unavailable), cx, cy - dp(10), brush);
-                return;
-            }
-            brush.setColor(Workspace.COLOR_FOLDER);
-            brush.setStrokeWidth(dp(2));
-            if (body) {
-                // Fit the collision rectangle without distorting its proportions.
-                double largest = Math.max(a, b);
-                float extent = Math.max(1, Math.min(width, height) / 2 - dp(14));
-                float halfW = (float) (extent * (a / largest));
-                float halfH = (float) (extent * (b / largest));
-                boolean known = sources[offset + 4] == null && values != null;
-                boolean moving = known && "true".equals(values[offset + 4]);
-                brush.setColor(!known || moving ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
-                canvas.drawRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH, brush);
-            } else {
-                double largest = Math.max(Math.abs(a), Math.abs(b));
-                if (largest > 0) {
-                    double nx = a / largest, ny = b / largest;
-                    double norm = Math.hypot(nx, ny);
-                    float radius = Math.max(1, Math.min(width, height) / 2 - dp(12));
-                    float dx = (float) (nx / norm * radius);
-                    float dy = (float) (ny / norm * radius);
-                    float ex = cx + dx, ey = cy + dy;
-                    canvas.drawLine(cx, cy, ex, ey, brush);
-                    float angle = (float) Math.atan2(dy, dx), head = dp(9);
-                    canvas.drawLine(ex, ey, ex - head * (float)Math.cos(angle - 0.45),
-                            ey - head * (float)Math.sin(angle - 0.45), brush);
-                    canvas.drawLine(ex, ey, ex - head * (float)Math.cos(angle + 0.45),
-                            ey - head * (float)Math.sin(angle + 0.45), brush);
-                }
-            }
-            brush.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(cx, cy, dp(3), brush);
-            brush.setTextSize(dp(11));
-            brush.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(body ? values[offset + 2] + " × " + values[offset + 3]
-                    : "X: " + values[offset] + "  Y: " + values[offset + 1], cx, height - dp(4), brush);
-        }
-    }
-
     /** Preserve native RadioGroup semantics while drawing CodeLove's own compact indicator. */
     private android.graphics.drawable.Drawable booleanRadioIndicator() {
         android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
@@ -2213,89 +2124,6 @@ final class NodeEditorView extends FrameLayout {
         }
     }
 
-    /** Tap to type; horizontal motion adjusts a detached numeric draft without opening the IME. */
-    private final class ScrubNumberField extends EditText {
-        private final Paint arrows = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int slop = android.view.ViewConfiguration.get(activity).getScaledTouchSlop();
-        private boolean scrubEnabled = true, tracking, dragging;
-        private float downX, downY;
-        private String initial;
-
-        ScrubNumberField() { super(activity); }
-
-        void setScrubEnabled(boolean enabled) {
-            scrubEnabled = enabled;
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (!scrubEnabled) return;
-            arrows.setColor(Workspace.COLOR_FOLDER);
-            arrows.setStyle(Paint.Style.STROKE);
-            arrows.setStrokeCap(Paint.Cap.ROUND);
-            arrows.setStrokeWidth(dp(1.5f));
-            float y = getHeight() / 2f + getScrollY();
-            float left = getScrollX() + dp(12);
-            float right = getScrollX() + getWidth() - dp(12);
-            float d = dp(3);
-            canvas.drawLine(left + d, y - d, left, y, arrows);
-            canvas.drawLine(left, y, left + d, y + d, arrows);
-            canvas.drawLine(right - d, y - d, right, y, arrows);
-            canvas.drawLine(right, y, right - d, y + d, arrows);
-        }
-
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            if (!scrubEnabled && !tracking) return super.onTouchEvent(event);
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    tracking = true;
-                    dragging = false;
-                    initial = getText().toString();
-                    downX = event.getRawX();
-                    downY = event.getRawY();
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    if (!tracking) return true;
-                    float dx = event.getRawX() - downX;
-                    float dy = event.getRawY() - downY;
-                    if (!dragging && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
-                        dragging = true;
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    }
-                    if (dragging) {
-                        long delta = Math.round(dx / getResources().getDisplayMetrics().density);
-                        String adjusted = NodeGraph.scrubNumber(initial, delta);
-                        if (adjusted != null && !adjusted.contentEquals(getText())) setText(adjusted);
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    boolean tap = tracking && !dragging
-                            && Math.abs(event.getRawX() - downX) <= slop
-                            && Math.abs(event.getRawY() - downY) <= slop;
-                    tracking = dragging = false;
-                    getParent().requestDisallowInterceptTouchEvent(false);
-                    if (tap) {
-                        performClick();
-                        requestFocus();
-                        setSelection(length());
-                        android.view.inputmethod.InputMethodManager ime =
-                                (android.view.inputmethod.InputMethodManager) activity.getSystemService(
-                                        android.content.Context.INPUT_METHOD_SERVICE);
-                        if (ime != null) ime.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-                    }
-                    return true;
-                case MotionEvent.ACTION_POINTER_DOWN:
-                case MotionEvent.ACTION_CANCEL:
-                    if (tracking && dragging && !initial.contentEquals(getText())) setText(initial);
-                    tracking = dragging = false;
-                    getParent().requestDisallowInterceptTouchEvent(false);
-                    return true;
-                default: return true;
-            }
-        }
-    }
-
     /** Local display preferences scoped to the SAF project; never written to game files. */
     private final class PreviewReferenceDraft {
         private static final int HORIZONTAL = 0, VERTICAL = 1;
@@ -2366,157 +2194,6 @@ final class NodeEditorView extends FrameLayout {
         void save() {
             preferences.edit().putInt(key + "mode", mode)
                     .remove(key + "width").remove(key + "height").apply();
-        }
-    }
-
-    /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
-    private final class GraphicParameterPreview extends View {
-        private final NodeGraph.Kind kind;
-        private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.DashPathEffect guides =
-                new android.graphics.DashPathEffect(new float[]{dp(3), dp(3)}, 0);
-        private String[] values;
-        private NodeGraph.GraphicViewport viewport;
-        private NodeGraph.GraphicViewport.Visibility visibility;
-        private int referenceWidth = NodeGraph.GraphicViewport.WIDTH;
-        private int referenceHeight = NodeGraph.GraphicViewport.HEIGHT;
-        private double viewHeight() { return (double) referenceHeight / referenceWidth; }
-        void setReference(int width, int height) {
-            referenceWidth = width;
-            referenceHeight = height;
-        }
-
-        GraphicParameterPreview(NodeGraph.Node node) {
-            super(activity);
-            kind = node.kind;
-            // Coordinate values and visibility are also available as accessible text.
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        void setValues(String[] values) {
-            this.values = values;
-            viewport = values == null ? null : new NodeGraph.GraphicViewport(kind, values, referenceWidth, referenceHeight);
-            visibility = viewport == null ? NodeGraph.GraphicViewport.Visibility.UNAVAILABLE
-                    : viewport.visibility();
-            invalidate();
-        }
-
-        int statusResource() {
-            switch (visibility) {
-                case INSIDE:
-                    return kind == NodeGraph.Kind.GRAPHICS_PRINT
-                            ? R.string.cl_node_graphic_anchor_inside : R.string.cl_node_graphic_inside;
-                case OUTSIDE:
-                    return kind == NodeGraph.Kind.GRAPHICS_PRINT
-                            ? R.string.cl_node_graphic_anchor_outside : R.string.cl_node_graphic_outside;
-                case PARTIAL: return R.string.cl_node_graphic_partial;
-                default: return R.string.cl_node_graphic_unavailable;
-            }
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float margin = dp(4), topInset = dp(15), bottomInset = dp(14);
-            float width = getWidth() - 2 * margin, height = getHeight() - topInset - bottomInset;
-            if (width <= 0 || height <= 0) return;
-            // Fit the selected reference screen into the view, never fit to the shape.
-            float scale = Math.min(width, height / (float) viewHeight());
-            float screenHeight = scale * (float) viewHeight();
-            float left = margin + (width - scale) / 2, top = topInset + (height - screenHeight) / 2;
-            float right = left + scale, bottom = top + screenHeight;
-            brush.setStyle(Paint.Style.FILL);
-            brush.setColor(Workspace.COLOR_OUTER);
-            canvas.drawRect(left, top, right, bottom, brush);
-            brush.setStyle(Paint.Style.STROKE);
-            brush.setStrokeWidth(dp(1));
-            brush.setColor(Workspace.COLOR_BORDER);
-            // Bound grid density for large reference sizes.
-            int step = Math.max(100, ((Math.max(referenceWidth, referenceHeight) + 1199) / 1200) * 100);
-            for (int grid = step; grid < referenceWidth; grid += step) {
-                float x = left + scale * grid / referenceWidth;
-                canvas.drawLine(x, top, x, bottom, brush);
-            }
-            for (int grid = step; grid < referenceHeight; grid += step) {
-                float y = top + scale * grid / referenceWidth;
-                canvas.drawLine(left, y, right, y, brush);
-            }
-
-            canvas.save();
-            canvas.clipRect(left, top, right, bottom);
-            if (viewport != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
-                drawShape(canvas, left, top, right, scale);
-            }
-            canvas.restore();
-
-            brush.setStyle(Paint.Style.STROKE);
-            brush.setStrokeWidth(dp(1));
-            brush.setColor(Workspace.COLOR_MUTED);
-            canvas.drawRect(left, top, right, bottom, brush);
-            brush.setStyle(Paint.Style.FILL);
-            brush.setTextSize(dp(9));
-            // One label per corner row; narrow portrait references must not overlap axis labels.
-            brush.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText("0,0", Math.min(left, getWidth() - margin - brush.measureText("0,0")),
-                    top - dp(3), brush);
-            String end = referenceWidth + "," + referenceHeight;
-            float endLeft = Math.max(margin, right - brush.measureText(end));
-            canvas.drawText(end, endLeft, bottom + dp(10), brush);
-        }
-
-        private void drawShape(Canvas canvas, float left, float top, float right, float scale) {
-            boolean anchorVisible = viewport.x >= 0 && viewport.x < 1
-                    && viewport.y >= 0 && viewport.y < viewHeight();
-            boolean text = kind == NodeGraph.Kind.GRAPHICS_PRINT;
-            if (visibility == NodeGraph.GraphicViewport.Visibility.OUTSIDE && !text) return;
-            // A negative text anchor can still leave illustrative text visible inside the clip.
-            if (text && (viewport.x >= 1 || viewport.y >= viewHeight()
-                    || viewport.x < -4 || viewport.y < -4)) return;
-            // An offscreen rectangle anchor is not needed; its bounds are clipped below.
-            boolean useAnchor = anchorVisible || kind != NodeGraph.Kind.GRAPHICS_RECTANGLE;
-            float x = useAnchor ? left + (float) (viewport.x * scale) : left;
-            float y = useAnchor ? top + (float) (viewport.y * scale) : top;
-            if (anchorVisible) {
-                brush.setStyle(Paint.Style.STROKE);
-                brush.setStrokeWidth(dp(1));
-                brush.setColor(Workspace.COLOR_FOLDER);
-                brush.setPathEffect(guides);
-                canvas.drawLine(left, y, x, y, brush);
-                canvas.drawLine(x, top, x, y, brush);
-                brush.setPathEffect(null);
-            }
-            brush.setStyle(Paint.Style.FILL);
-            brush.setColor(Workspace.COLOR_FOLDER);
-            if (kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
-                // Clip normalized rectangle bounds before converting to float, including huge dimensions.
-                float x1 = left + (float) (Math.max(0, Math.min(1, viewport.minX)) * scale);
-                float y1 = top + (float) (Math.max(0, Math.min(viewHeight(), viewport.minY)) * scale);
-                float x2 = left + (float) (Math.max(0, Math.min(1, viewport.maxX)) * scale);
-                float y2 = top + (float) (Math.max(0, Math.min(viewHeight(), viewport.maxY)) * scale);
-                canvas.drawRect(x1, y1, x2, y2, brush);
-            } else if (kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
-                canvas.drawCircle(x, y, (float) (viewport.radius * scale), brush);
-            } else if (kind == NodeGraph.Kind.GRAPHICS_LINE) {
-                float ex = left + (float) (viewport.endX * scale), ey = top + (float) (viewport.endY * scale);
-                brush.setStrokeWidth(dp(2));
-                canvas.drawLine(x, y, ex, ey, brush);
-                canvas.drawCircle(ex, ey, dp(2), brush);
-            } else {
-                // The text anchor is exact, but Android's sample font is not the LÖVE runtime font.
-                brush.setTextSize(dp(11));
-                android.text.StaticLayout layout = android.text.StaticLayout.Builder
-                        .obtain(values[0], 0, values[0].length(), new android.text.TextPaint(brush),
-                                Math.max(1, (int) (right - left)))
-                        .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-                        .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
-                canvas.save();
-                canvas.translate(x, y);
-                layout.draw(canvas);
-                canvas.restore();
-            }
-            if (anchorVisible) {
-                brush.setColor(Workspace.COLOR_TEXT);
-                canvas.drawCircle(x, y, dp(2), brush);
-            }
         }
     }
 
@@ -2765,8 +2442,8 @@ final class NodeEditorView extends FrameLayout {
             // Reserve the reduced keyboard viewport for the focused field and fixed actions.
             if (graphicPreview != null) graphicPreview.setVisibility(compact ? View.GONE : View.VISIBLE);
             for (EditText field : fields) {
-                if (field instanceof ScrubNumberField)
-                    ((ScrubNumberField) field).setScrubEnabled(!compact);
+                if (field instanceof NodeScrubNumberField)
+                    ((NodeScrubNumberField) field).setScrubEnabled(!compact);
             }
             for (int i = 0; i < rows.length; i++)
                 rows[i].setVisibility(!compact || i == active ? View.VISIBLE : View.GONE);
