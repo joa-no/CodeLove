@@ -498,6 +498,7 @@ final class NodeEditorView extends FrameLayout {
         switch (kind.catalogKind()) {
             case SET_NUMBER: return activity.getString(R.string.cl_node_define_variable);
             case GET_NUMBER: return activity.getString(R.string.cl_node_read_variable);
+            case INCREASE_VARIABLE: return activity.getString(R.string.cl_node_change_variable);
             case ADD: return activity.getString(R.string.cl_node_math_operation);
             case EQUAL: return activity.getString(R.string.cl_node_comparison);
             default: return variantLabel(kind);
@@ -505,6 +506,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private String nodeTitle(NodeGraph.Kind kind) {
+        if (kind.isVariableChange()) return variantLabel(kind);
         if (kind.category == NodeGraph.Category.MATH || kind.category == NodeGraph.Category.COMPARISON)
             return familyTitle(kind) + " (" + kind.operator + ")";
         return familyTitle(kind);
@@ -521,6 +523,9 @@ final class NodeEditorView extends FrameLayout {
             case SET_TEXT: return activity.getString(R.string.cl_node_set_text);
             case GET_BOOLEAN: return activity.getString(R.string.cl_node_get_boolean);
             case SET_BOOLEAN: return activity.getString(R.string.cl_node_set_boolean);
+            case INCREASE_VARIABLE: return activity.getString(R.string.cl_node_increase_variable);
+            case DECREASE_VARIABLE: return activity.getString(R.string.cl_node_decrease_variable);
+            case TOGGLE_VARIABLE: return activity.getString(R.string.cl_node_toggle_variable);
             case ADD: return activity.getString(R.string.cl_node_math_add);
             case SUBTRACT: return activity.getString(R.string.cl_node_math_subtract);
             case MULTIPLY: return activity.getString(R.string.cl_node_math_multiply);
@@ -830,6 +835,7 @@ final class NodeEditorView extends FrameLayout {
         String name = node.kind.inputAt(port).name;
         switch (name) {
             case "value": return activity.getString(R.string.cl_node_value_input);
+            case "amount": return activity.getString(R.string.cl_node_change_amount);
             case "A":
             case "B":
                 if (node.kind.category == NodeGraph.Category.COMPARISON
@@ -946,7 +952,8 @@ final class NodeEditorView extends FrameLayout {
         switch (kind.category) {
             case EVENTS: detail = R.string.cl_node_help_events; break;
             case VALUES: detail = R.string.cl_node_help_values; break;
-            case VARIABLES: detail = R.string.cl_node_help_variables; break;
+            case VARIABLES: detail = kind.isVariableChange() ? R.string.cl_node_help_variable_change
+                    : R.string.cl_node_help_variables; break;
             case MATH: detail = R.string.cl_node_help_math; break;
             case COMPARISON: detail = R.string.cl_node_help_comparison; break;
             case LOGIC: detail = R.string.cl_node_help_logic; break;
@@ -997,11 +1004,12 @@ final class NodeEditorView extends FrameLayout {
         else showGenericParameters(current, node);
     }
 
-    /** Shared compact form for the four catalog families; variants are detached until Apply. */
+    /** Shared compact form for configurable families; variants are detached until Apply. */
     private void showVariantParameters(NodeGraph current, NodeGraph.Node node) {
         final NodeGraph.Kind originalKind = node.kind;
         final String originalName = node.text();
         final boolean named = originalKind.isVariable();
+        final boolean change = originalKind.isVariableChange();
         final int count = originalKind.inputCount();
         final String[] originalInputs = new String[count];
         final NodeGraph.Node[] originalSources = new NodeGraph.Node[count];
@@ -1040,7 +1048,7 @@ final class NodeEditorView extends FrameLayout {
             NodeGraph.Kind kind = chosen[0];
             boolean valid = current.canChangeVariant(node, kind)
                     && (!named || NodeGraph.validatedParameter(kind, -1, name[0]) != null);
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < kind.inputCount(); i++)
                 if (NodeGraph.validatedParameter(kind, i, values[0][i]) == null) valid = false;
             heading.primary.setEnabled(valid);
             error.setVisibility(valid ? View.GONE : View.VISIBLE);
@@ -1119,13 +1127,13 @@ final class NodeEditorView extends FrameLayout {
                 variableField.setAdapter(adapter);
                 variableList.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
             }
-            for (int i = 0; i < count; i++) {
+            for (int i = 0; i < kind.inputCount(); i++) {
                 final int index = i;
                 NodeGraph.ValueType type = kind.inputAt(i).type;
                 TextView label = catalogText(inputLabel(draftNode[0], i), 12, Workspace.COLOR_MUTED);
                 fieldsBox.addView(label);
-                if (originalSources[i] != null) {
-                    NodeGraph.Node source = originalSources[i];
+                if (draftNode[0].dataSource(i) != null) {
+                    NodeGraph.Node source = draftNode[0].dataSource(i);
                     fieldsBox.addView(connectedParameter(nodeTitle(source.kind)
                             + (source.kind.hasNamedParameter() ? " · " + source.text() : ""), 13, false));
                     TextView fallback = catalogText(activity.getString(R.string.cl_node_value_fallback)
@@ -1185,10 +1193,10 @@ final class NodeEditorView extends FrameLayout {
             remembered.put(chosen[0], values[0].clone());
             String[] nextValues = remembered.get(kind);
             if (nextValues == null) {
-                nextValues = new String[count];
-                for (int i = 0; i < count; i++) {
-                    String value = values[0][i];
-                    nextValues[i] = originalSources[i] == null
+                nextValues = new String[kind.inputCount()];
+                for (int i = 0; i < nextValues.length; i++) {
+                    String value = i < values[0].length ? values[0][i] : null;
+                    nextValues[i] = next.dataSource(i) == null
                             && NodeGraph.validatedParameter(kind, i, value) != null
                             ? value : next.inputText(i);
                 }
@@ -1202,7 +1210,9 @@ final class NodeEditorView extends FrameLayout {
         renderChoices[0] = () -> {
             choices.removeAllViews();
             equalityTypes.removeAllViews();
-            variantTitle.setText(named ? valueTypeLabel(chosen[0].variableType()) : variantLabel(chosen[0]));
+            variantTitle.setText(change
+                    ? variantLabel(chosen[0]) + " · " + valueTypeLabel(chosen[0].variableType())
+                    : named ? valueTypeLabel(chosen[0].variableType()) : variantLabel(chosen[0]));
             boolean blocked = false;
             for (NodeGraph.Kind candidate : NodeGraph.Kind.values())
                 if (candidate.catalogKind() == originalKind.catalogKind()
@@ -1226,8 +1236,10 @@ final class NodeEditorView extends FrameLayout {
                     choices.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
                 boolean active = named ? kind == chosen[0] : kind.operator.equals(chosen[0].operator);
-                addVariantChoice(row, named ? valueTypeLabel(kind.variableType()) : kind.operator,
-                        named ? valueTypeLabel(kind.variableType()) : variantLabel(kind), active,
+                String label = change ? variantLabel(kind)
+                        : named ? valueTypeLabel(kind.variableType()) : kind.operator;
+                addVariantChoice(row, label,
+                        named && !change ? valueTypeLabel(kind.variableType()) : variantLabel(kind), active,
                         current.canChangeVariant(node, kind), () -> changeVariant.accept(kind));
             }
             if (chosen[0].isEquality()) {

@@ -571,4 +571,10 @@
     <string name="cl_node_variant_connected">Some options are unavailable because of existing connections.</string>
     <string name="cl_node_compatible_catalog">Compatible nodes</string>
     <string name="cl_node_choose_input">Choose input</string>
+    <string name="cl_node_change_variable">Change variable</string>
+    <string name="cl_node_increase_variable">Increase</string>
+    <string name="cl_node_decrease_variable">Decrease</string>
+    <string name="cl_node_toggle_variable">Toggle</string>
+    <string name="cl_node_change_amount">Amount</string>
+    <string name="cl_node_help_variable_change">Change a numeric variable by adding or subtracting an amount, or invert a boolean variable. An unset number starts at 0 and an unset boolean starts at false.</string>
 </resources>

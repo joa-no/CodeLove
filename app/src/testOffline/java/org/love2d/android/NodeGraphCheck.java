@@ -424,7 +424,7 @@ public final class NodeGraphCheck {
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
-        require(families == 4, "Exactly four catalog families");
+        require(families == 5, "Exactly five configurable catalog families");
     }
 
     private static void checkConnectedCreation() {
@@ -446,7 +446,44 @@ public final class NodeGraphCheck {
                 && !g.isDirty() && g.nodes().size() == 4, "Occupied execution output remains intact");
     }
 
+    private static void checkVariableChanges() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node root = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node inc = g.add(NodeGraph.Kind.INCREASE_VARIABLE, 10, 10);
+        NodeGraph.Node dec = g.add(NodeGraph.Kind.DECREASE_VARIABLE, 20, 20);
+        NodeGraph.Node toggle = g.add(NodeGraph.Kind.TOGGLE_VARIABLE, 30, 30);
+        NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 40, 40);
+        require(inc.inputText(0).equals("1") && dec.inputText(0).equals("1")
+                && toggle.kind.inputCount() == 0, "Useful defaults");
+        require(g.setText(inc, "score") && g.setText(dec, "score") && g.setText(toggle, "visible")
+                && g.setText(number, "2") && g.connect(root, inc)
+                && g.connect(inc, dec) && g.connect(dec, toggle)
+                && g.connectData(number, dec), "Variable change fixture");
+        String lua = g.preview().code;
+        require(lua.contains("_cl_variables[\"number:score\"] = (_cl_variables[\"number:score\"] or 0) + (1)")
+                && lua.contains("_cl_variables[\"number:score\"] = (_cl_variables[\"number:score\"] or 0) - (2)")
+                && lua.contains("_cl_variables[\"boolean:visible\"] = not (_cl_variables[\"boolean:visible\"] or false)")
+                && g.preview().isRunnable(), "Update and toggle Lua");
+        g.markSaved();
+        require(!g.setVariantParameters(dec, NodeGraph.Kind.TOGGLE_VARIABLE, "score", new String[0])
+                && dec.dataSource(0) == number && !g.isDirty(), "Never drop connected amount");
+        require(g.setVariantParameters(inc, NodeGraph.Kind.TOGGLE_VARIABLE, "visible", new String[0])
+                && root.next == inc && inc.next == dec && inc.kind.inputCount() == 0,
+                "Switch to toggle without breaking execution");
+        require(g.variantDraft(inc, NodeGraph.Kind.DECREASE_VARIABLE).inputText(0).equals("1"),
+                "Restore default amount");
+        require(g.setVariantParameters(inc, NodeGraph.Kind.DECREASE_VARIABLE, "score", new String[]{"3"})
+                && inc.inputText(0).equals("3") && inc.next == dec, "Switch back to numeric");
+        try {
+            String encoded = NodeGraphStore.encode(g);
+            NodeGraph restored = NodeGraphStore.decode(encoded);
+            require(encoded.equals(NodeGraphStore.encode(restored))
+                    && g.preview().code.equals(restored.preview().code), "Variable changes round trip");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
+
     public static void main(String[] args) {
+        checkVariableChanges();
         checkConnectedCreation();
         checkConfigurableVariants();
         checkPlacementAndArrangementBounds();

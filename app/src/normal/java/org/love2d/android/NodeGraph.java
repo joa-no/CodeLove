@@ -104,7 +104,13 @@ final class NodeGraph {
         EQUAL_NUMBER("equal_number", Category.COMPARISON, "==", ValueType.NUMBER),
         NOT_EQUAL_NUMBER("not_equal_number", Category.COMPARISON, "~=", ValueType.NUMBER),
         EQUAL_BOOLEAN("equal_boolean", Category.COMPARISON, "==", ValueType.BOOLEAN),
-        NOT_EQUAL_BOOLEAN("not_equal_boolean", Category.COMPARISON, "~=", ValueType.BOOLEAN);
+        NOT_EQUAL_BOOLEAN("not_equal_boolean", Category.COMPARISON, "~=", ValueType.BOOLEAN),
+
+        INCREASE_VARIABLE("increase_variable", null, Category.VARIABLES, ValueType.TEXT, null, null,
+                numeric("amount", "1")),
+        DECREASE_VARIABLE("decrease_variable", null, Category.VARIABLES, ValueType.TEXT, null, null,
+                numeric("amount", "1")),
+        TOGGLE_VARIABLE("toggle_variable", null, Category.VARIABLES, ValueType.TEXT, null, null);
         final String title;
         final boolean input;
         final String callbackParameters;
@@ -155,6 +161,7 @@ final class NodeGraph {
 
         /** Presentation families only: existing serialized Kind names and Lua semantics remain stable. */
         Kind catalogKind() {
+            if (isVariableChange()) return INCREASE_VARIABLE;
             if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
             if (category == Category.MATH) return ADD;
             if (category == Category.COMPARISON) return EQUAL;
@@ -178,6 +185,9 @@ final class NodeGraph {
         }
 
         boolean isVariable() { return category == Category.VARIABLES; }
+        boolean isVariableChange() {
+            return this == INCREASE_VARIABLE || this == DECREASE_VARIABLE || this == TOGGLE_VARIABLE;
+        }
         boolean isExternal() { return category == Category.EXTERNAL; }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
         boolean hasMathPreview() { return operator != null && inputCount() == 2
@@ -189,7 +199,10 @@ final class NodeGraph {
                     || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
         }
         boolean hasNamedParameter() { return isVariable() || isExternal(); }
-        ValueType variableType() { return input ? inputAt(0).type : dataOutputType; }
+        ValueType variableType() {
+            if (this == TOGGLE_VARIABLE) return ValueType.BOOLEAN;
+            return input ? inputAt(0).type : dataOutputType;
+        }
         boolean isEvent() { return callbackParameters != null; }
         boolean isValue() { return dataOutputType != null; }
         boolean hasExecutionOutput() { return isEvent() || input; }
@@ -217,8 +230,8 @@ final class NodeGraph {
             else otherwise = target;
         }
 
-        private final Node[] sources;
-        private final String[] fallbacks;
+        private Node[] sources;
+        private String[] fallbacks;
         private String text;
         Node dataSource() { return sources.length == 0 ? null : sources[0]; }
         Node dataSource(int port) { return sources[port]; }
@@ -894,15 +907,16 @@ final class NodeGraph {
         return true;
     }
 
-    /** Only variants with identical execution/data port counts may replace one another.
-     * Existing links must remain compatible in both directions; never silently disconnect. */
+    /** Preserve execution ports and all existing data links when switching variants.
+     * A variable change may add or remove its optional amount port only if unconnected. */
     boolean canChangeVariant(Node node, Kind kind) {
         if (!nodes.contains(node) || kind == null || !node.kind.isConfigurableVariant()
                 || node.kind.catalogKind() != kind.catalogKind()
-                || node.kind.inputCount() != kind.inputCount()
+                || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange())
                 || node.kind.executionOutputCount() != kind.executionOutputCount()) return false;
         for (int i = 0; i < node.sources.length; i++) {
-            if (node.sources[i] != null && !kind.inputAt(i).type.accepts(node.sources[i].kind.dataOutputType))
+            if (node.sources[i] != null && (i >= kind.inputCount()
+                    || !kind.inputAt(i).type.accepts(node.sources[i].kind.dataOutputType)))
                 return false;
         }
         for (Node consumer : nodes) for (int i = 0; i < consumer.sources.length; i++) {
@@ -917,7 +931,7 @@ final class NodeGraph {
         if (!canChangeVariant(node, kind)) return null;
         Node draft = new Node(kind, node.x, node.y);
         draft.text = node.text;
-        for (int i = 0; i < node.sources.length; i++) {
+        for (int i = 0; i < Math.min(node.sources.length, draft.sources.length); i++) {
             draft.sources[i] = node.sources[i];
             String previous = node.inputText(i);
             if (node.kind.inputAt(i).type == kind.inputAt(i).type
@@ -935,7 +949,7 @@ final class NodeGraph {
         if (validName == null || (!kind.hasNamedParameter() && name != null)) return false;
         String[] valid = new String[inputs.length];
         for (int i = 0; i < inputs.length; i++) {
-            if (node.sources[i] != null) {
+            if (draft.sources[i] != null) {
                 if (!draft.inputText(i).equals(inputs[i])) return false;
                 valid[i] = inputs[i];
             } else {
@@ -947,7 +961,8 @@ final class NodeGraph {
                 || !java.util.Arrays.equals(node.fallbacks, valid)) {
             node.kind = kind;
             node.text = validName;
-            System.arraycopy(valid, 0, node.fallbacks, 0, valid.length);
+            node.sources = draft.sources;
+            node.fallbacks = valid;
             codeChanged();
         }
         return true;
@@ -1099,14 +1114,24 @@ final class NodeGraph {
                 }
                 // External calls and writes may change any shared value.
                 expressions.invalidate();
+            } else if (action.kind.isVariable()) {
+                String access = variableAccess(action);
+                String value;
+                if (action.kind == Kind.TOGGLE_VARIABLE) {
+                    value = "not (" + access + " or false)";
+                } else {
+                    String operand = expressions.input(action, 0);
+                    if (action.kind.isVariableChange()) {
+                        String op = action.kind == Kind.INCREASE_VARIABLE ? "+" : "-";
+                        value = "(" + access + " or 0) " + op + " (" + operand + ")";
+                    } else value = operand;
+                }
+                code.append(indent).append(access).append(" = ").append(value).append('\n');
+                // A subsequent expression must observe the new value, even in loops.
+                expressions.invalidate();
             } else {
                 String value = expressions.input(action, 0);
-                if (action.kind.isVariable()) {
-                    code.append(indent).append(variableAccess(action)).append(" = ").append(value).append('\n');
-                    expressions.invalidate();
-                } else {
-                    code.append(indent).append("print(").append(value).append(")\n");
-                }
+                code.append(indent).append("print(").append(value).append(")\n");
             }
             checkSourceLength(code);
             emittedActions++;

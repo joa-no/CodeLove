@@ -571,4 +571,10 @@
     <string name="cl_node_variant_connected">Algunas opciones no están disponibles debido a las conexiones existentes.</string>
     <string name="cl_node_compatible_catalog">Nodos compatibles</string>
     <string name="cl_node_choose_input">Elige la entrada</string>
+    <string name="cl_node_change_variable">Cambiar variable</string>
+    <string name="cl_node_increase_variable">Aumentar</string>
+    <string name="cl_node_decrease_variable">Disminuir</string>
+    <string name="cl_node_toggle_variable">Alternar</string>
+    <string name="cl_node_change_amount">Cantidad</string>
+    <string name="cl_node_help_variable_change">Aumenta o disminuye una variable numérica por una cantidad o invierte una variable booleana. Un número sin definir empieza en 0 y un booleano sin definir empieza en falso.</string>
 </resources>
