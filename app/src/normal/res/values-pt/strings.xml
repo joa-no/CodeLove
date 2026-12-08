@@ -468,7 +468,7 @@
     <string name="cl_node_help_title">Ajuda do Node Editor</string>
     <string name="cl_node_help_intro">Crie programas Lua com nós conectados. Cada arquivo Lua visual é editado no modo Node.</string>
     <string name="cl_node_help_start">Primeiros passos</string>
-    <string name="cl_node_help_start_body">Crie um arquivo Lua no modo Node. Toque em +, adicione love.load e print e conecte os dois. Selecione print e edite seu valor para exibir uma mensagem no console.</string>
+    <string name="cl_node_help_start_body">Crie um arquivo Lua no modo Node. Toque em +, adicione love.load e Imprimir no console e conecte os dois. Selecione Imprimir no console e edite seu valor para exibir uma mensagem no console.</string>
     <string name="cl_node_help_connections">Conexões</string>
     <string name="cl_node_help_connections_body">Portas triangulares e linhas cinza controlam a ordem de execução. Portas redondas e linhas na cor de destaque transportam dados compatíveis. Toque em uma saída e depois em uma entrada, ou arraste entre elas. Inicie as ações a partir de um evento.</string>
     <string name="cl_node_help_edit">Edição</string>
@@ -649,4 +649,6 @@
     <string name="cl_node_animation_first_frames">Usar primeiros quadros</string>
     <string name="cl_node_animation_select_hint">Toque em um quadro para adicionar ou remover. A ordem da lista define a reprodução.</string>
     <string name="cl_node_console_print">Imprimir no console</string>
+    <string name="cl_node_help_manual">Manual online</string>
+    <string name="cl_node_help_manual_file">pt-BR.md</string>
 </resources>

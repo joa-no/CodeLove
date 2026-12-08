@@ -468,7 +468,7 @@
     <string name="cl_node_help_title">Ayuda del Node Editor</string>
     <string name="cl_node_help_intro">Crea programas Lua con nodos conectados. Cada archivo Lua visual se edita en el modo Node.</string>
     <string name="cl_node_help_start">Primeros pasos</string>
-    <string name="cl_node_help_start_body">Crea un archivo Lua en el modo Node. Toca +, añade love.load y print y conéctalos. Selecciona print y edita su valor para mostrar un mensaje en la consola.</string>
+    <string name="cl_node_help_start_body">Crea un archivo Lua en el modo Node. Toca +, añade love.load e Imprimir en consola y conéctalos. Selecciona Imprimir en consola y edita su valor para mostrar un mensaje en la consola.</string>
     <string name="cl_node_help_connections">Conexiones</string>
     <string name="cl_node_help_connections_body">Los puertos triangulares y las líneas grises controlan el orden de ejecución. Los puertos redondos y las líneas de acento transmiten datos compatibles. Toca una salida y después una entrada, o arrastra entre ellas. Inicia las acciones desde un evento.</string>
     <string name="cl_node_help_edit">Edición</string>
@@ -649,4 +649,6 @@
     <string name="cl_node_animation_first_frames">Usar primeros fotogramas</string>
     <string name="cl_node_animation_select_hint">Toca un fotograma para añadirlo o quitarlo. El orden de la lista define la reproducción.</string>
     <string name="cl_node_console_print">Imprimir en consola</string>
+    <string name="cl_node_help_manual">Manual en línea</string>
+    <string name="cl_node_help_manual_file">es.md</string>
 </resources>

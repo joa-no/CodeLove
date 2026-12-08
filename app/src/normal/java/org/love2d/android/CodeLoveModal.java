@@ -85,7 +85,7 @@ final class CodeLoveModal {
         });
     }
 
-    /** Offline visual guide, with one short section per page. */
+    /** Offline quick guide with a link to the full, version-matched online manual. */
     static void nodeHelp(Activity activity) {
         if (notReady(activity)) return;
         int[][] sections = {
@@ -105,6 +105,24 @@ final class CodeLoveModal {
                 18, Workspace.COLOR_TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView manual = button(activity, activity.getString(R.string.cl_node_help_manual), false);
+        manual.setTextSize(12);
+        manual.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
+        LinearLayout.LayoutParams manualParams = new LinearLayout.LayoutParams(-2, dp(activity, 44));
+        manualParams.leftMargin = dp(activity, 8);
+        manualParams.rightMargin = dp(activity, 4);
+        header.addView(manual, manualParams);
+        manual.setOnClickListener(v -> {
+            // Keep the manual aligned with this release, including development builds.
+            String url = "https://github.com/joa-no/CodeLove/blob/22d46750e6e3b816915176e16d615c1041f30575/docs/node-editor/"
+                    + activity.getString(R.string.cl_node_help_manual_file);
+            try {
+                activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(url)));
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                CodeLoveNotice.error(activity, R.string.cl_settings_link_failed);
+            }
+        });
         View close = CodeLoveDialogHeader.closeAction(activity, R.string.cl_close);
         header.addView(close, new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
         panel.addView(header);

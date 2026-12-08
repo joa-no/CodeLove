@@ -468,7 +468,7 @@
     <string name="cl_node_help_title">Node Editor help</string>
     <string name="cl_node_help_intro">Build Lua programs with connected nodes. Each visual Lua file is edited in Node mode.</string>
     <string name="cl_node_help_start">Getting started</string>
-    <string name="cl_node_help_start_body">Create a Lua file in Node mode. Tap +, add love.load and print, then connect them. Select print and edit its value to display a message in the console.</string>
+    <string name="cl_node_help_start_body">Create a Lua file in Node mode. Tap +, add love.load and Print to console, then connect them. Select Print to console and edit its value to display a message in the console.</string>
     <string name="cl_node_help_connections">Connections</string>
     <string name="cl_node_help_connections_body">Triangular ports and gray lines control execution order. Round ports and accent-colored lines carry compatible data. Tap an output and then an input, or drag between them. Start actions from an event.</string>
     <string name="cl_node_help_edit">Editing</string>
@@ -649,4 +649,6 @@
     <string name="cl_node_animation_first_frames">Use first frames</string>
     <string name="cl_node_animation_select_hint">Tap a frame to add or remove it. Playback follows the listed order.</string>
     <string name="cl_node_console_print">Print to console</string>
+    <string name="cl_node_help_manual">Online manual</string>
+    <string name="cl_node_help_manual_file">README.md</string>
 </resources>
