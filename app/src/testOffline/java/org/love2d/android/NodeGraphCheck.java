@@ -380,7 +380,48 @@ public final class NodeGraphCheck {
                 && !g.isDirty(), "Impossible arrangement leaves all positions unchanged");
     }
 
+    private static void checkConfigurableVariants() {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node event = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node write = g.add(NodeGraph.Kind.SET_NUMBER, 10, 10);
+        NodeGraph.Node read = g.add(NodeGraph.Kind.GET_NUMBER, 20, 20);
+        NodeGraph.Node math = g.add(NodeGraph.Kind.ADD, 30, 30);
+        NodeGraph.Node comparison = g.add(NodeGraph.Kind.EQUAL, 40, 40);
+        require(g.connect(event, write) && g.connectData(read, math, 0)
+                && g.connectData(math, write, 0) && g.connectData(math, comparison, 0), "Variant fixture");
+        g.markSaved();
+        require(g.variantDraft(math, NodeGraph.Kind.MULTIPLY) != null
+                && math.kind == NodeGraph.Kind.ADD && !g.isDirty(), "Detached variant draft");
+        require(!g.setVariantParameters(read, NodeGraph.Kind.GET_TEXT, "score", new String[0])
+                && read.kind == NodeGraph.Kind.GET_NUMBER && !g.isDirty(), "Protect consumers");
+        require(!g.setVariantParameters(write, NodeGraph.Kind.SET_TEXT, "score", new String[]{""})
+                && !g.isDirty(), "Protect incoming links");
+        require(g.setVariantParameters(math, NodeGraph.Kind.MULTIPLY, null, new String[]{"0", "2"})
+                && math.kind == NodeGraph.Kind.MULTIPLY && math.dataSource(0) == read
+                && write.dataSource(0) == math && comparison.dataSource(0) == math, "Preserve compatible links");
+        require(g.setVariantParameters(comparison, NodeGraph.Kind.GREATER, null, new String[]{"0", "3"})
+                && comparison.dataSource(0) == math, "Comparison switches numeric ports");
+        require(g.preview().code.contains(" * "), "New operation emitted");
+        NodeGraph.Node other = g.add(NodeGraph.Kind.SET_NUMBER, 50, 50);
+        g.markSaved();
+        require(!g.setVariantParameters(other, NodeGraph.Kind.SET_BOOLEAN, "bad name", new String[]{"true"})
+                && other.kind == NodeGraph.Kind.SET_NUMBER && !g.isDirty(), "Atomic validation");
+        require(g.setVariantParameters(other, NodeGraph.Kind.SET_BOOLEAN, "alive", new String[]{"true"})
+                && other.kind == NodeGraph.Kind.SET_BOOLEAN, "Change variable type");
+        try {
+            String encoded = NodeGraphStore.encode(g);
+            NodeGraph decoded = NodeGraphStore.decode(encoded);
+            require(NodeGraphStore.encode(decoded).equals(encoded)
+                    && decoded.preview().code.equals(g.preview().code), "Legacy kind serialization round trip");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+        int families = 0;
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values())
+            if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
+        require(families == 4, "Exactly four catalog families");
+    }
+
     public static void main(String[] args) {
+        checkConfigurableVariants();
         checkPlacementAndArrangementBounds();
         checkOrganization();
         checkIndependentNodesAndDuplication();

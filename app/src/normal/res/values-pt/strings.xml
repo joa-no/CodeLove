@@ -561,4 +561,8 @@
     <string name="cl_create_node_file">Node Editor</string>
     <string name="cl_create_node_detail">Crie um diagrama visual em Lua (experimental).</string>
     <string name="cl_create_node_lua_only">Os arquivos do Node Editor precisam usar a extensão .lua.</string>
+    <string name="cl_node_define_variable">Definir variável</string>
+    <string name="cl_node_read_variable">Ler variável</string>
+    <string name="cl_node_math_operation">Operação matemática</string>
+    <string name="cl_node_comparison">Comparação</string>
 </resources>

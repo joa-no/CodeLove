@@ -561,4 +561,8 @@
     <string name="cl_create_node_file">Node Editor</string>
     <string name="cl_create_node_detail">Create a visual Lua diagram (experimental).</string>
     <string name="cl_create_node_lua_only">Node Editor files must use the .lua extension.</string>
+    <string name="cl_node_define_variable">Define variable</string>
+    <string name="cl_node_read_variable">Read variable</string>
+    <string name="cl_node_math_operation">Math operation</string>
+    <string name="cl_node_comparison">Comparison</string>
 </resources>

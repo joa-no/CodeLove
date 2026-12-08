@@ -147,6 +147,18 @@ final class NodeGraph {
         int inputCount() { return inputs.length; }
         Input inputAt(int index) { return inputs[index]; }
 
+        /** Presentation families only: existing serialized Kind names and Lua semantics remain stable. */
+        Kind catalogKind() {
+            if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
+            if (category == Category.MATH) return ADD;
+            if (category == Category.COMPARISON) return EQUAL;
+            return this;
+        }
+
+        boolean isConfigurableVariant() {
+            return isVariable() || category == Category.MATH || category == Category.COMPARISON;
+        }
+
         boolean isVariable() { return category == Category.VARIABLES; }
         boolean isExternal() { return category == Category.EXTERNAL; }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
@@ -172,7 +184,7 @@ final class NodeGraph {
     static final int MAX_NODES = 200;
     static final int MAX_SOURCE_BYTES = 512 * 1024;
     static final class Node {
-        final Kind kind;
+        Kind kind;
         float x, y;
         Node next;
         private Node branch, otherwise;
@@ -830,6 +842,65 @@ final class NodeGraph {
         if (separate) setText(node, nameOrValue);
         for (int i = 0; i < inputs.length; i++) {
             if (node.sources[i] == null) setInputText(node, i, inputs[i]);
+        }
+        return true;
+    }
+
+    /** Only variants with identical execution/data port counts may replace one another.
+     * Existing links must remain compatible in both directions; never silently disconnect. */
+    boolean canChangeVariant(Node node, Kind kind) {
+        if (!nodes.contains(node) || kind == null || !node.kind.isConfigurableVariant()
+                || node.kind.catalogKind() != kind.catalogKind()
+                || node.kind.inputCount() != kind.inputCount()
+                || node.kind.executionOutputCount() != kind.executionOutputCount()) return false;
+        for (int i = 0; i < node.sources.length; i++) {
+            if (node.sources[i] != null && !kind.inputAt(i).type.accepts(node.sources[i].kind.dataOutputType))
+                return false;
+        }
+        for (Node consumer : nodes) for (int i = 0; i < consumer.sources.length; i++) {
+            if (consumer.sources[i] == node && !consumer.kind.inputAt(i).type.accepts(kind.dataOutputType))
+                return false;
+        }
+        return true;
+    }
+
+    /** Detached preview retains links, coordinates and compatible fallbacks. */
+    Node variantDraft(Node node, Kind kind) {
+        if (!canChangeVariant(node, kind)) return null;
+        Node draft = new Node(kind, node.x, node.y);
+        draft.text = node.text;
+        for (int i = 0; i < node.sources.length; i++) {
+            draft.sources[i] = node.sources[i];
+            String previous = node.inputText(i);
+            if (node.kind.inputAt(i).type == kind.inputAt(i).type
+                    || validatedParameter(kind, i, previous) != null)
+                draft.fallbacks[i] = previous;
+        }
+        return draft;
+    }
+
+    /** Commit the selected variant and all parameters together, preserving node identity. */
+    boolean setVariantParameters(Node node, Kind kind, String name, String[] inputs) {
+        Node draft = variantDraft(node, kind);
+        if (draft == null || inputs == null || inputs.length != kind.inputCount()) return false;
+        String validName = kind.hasNamedParameter() ? validatedParameter(kind, -1, name) : node.text;
+        if (validName == null || (!kind.hasNamedParameter() && name != null)) return false;
+        String[] valid = new String[inputs.length];
+        for (int i = 0; i < inputs.length; i++) {
+            if (node.sources[i] != null) {
+                if (!draft.inputText(i).equals(inputs[i])) return false;
+                valid[i] = inputs[i];
+            } else {
+                valid[i] = validatedParameter(kind, i, inputs[i]);
+                if (valid[i] == null) return false;
+            }
+        }
+        if (node.kind != kind || !node.text.equals(validName)
+                || !java.util.Arrays.equals(node.fallbacks, valid)) {
+            node.kind = kind;
+            node.text = validName;
+            System.arraycopy(valid, 0, node.fallbacks, 0, valid.length);
+            codeChanged();
         }
         return true;
     }

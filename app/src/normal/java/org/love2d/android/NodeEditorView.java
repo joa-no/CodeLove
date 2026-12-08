@@ -491,7 +491,23 @@ final class NodeEditorView extends FrameLayout {
                 : categoryColor(category != NodeGraph.Category.EVENTS);
     }
 
+    private String familyTitle(NodeGraph.Kind kind) {
+        switch (kind.catalogKind()) {
+            case SET_NUMBER: return activity.getString(R.string.cl_node_define_variable);
+            case GET_NUMBER: return activity.getString(R.string.cl_node_read_variable);
+            case ADD: return activity.getString(R.string.cl_node_math_operation);
+            case EQUAL: return activity.getString(R.string.cl_node_comparison);
+            default: return variantLabel(kind);
+        }
+    }
+
     private String nodeTitle(NodeGraph.Kind kind) {
+        if (kind.category == NodeGraph.Category.MATH || kind.category == NodeGraph.Category.COMPARISON)
+            return familyTitle(kind) + " (" + kind.operator + ")";
+        return familyTitle(kind);
+    }
+
+    private String variantLabel(NodeGraph.Kind kind) {
         switch (kind) {
             case TEXT: return activity.getString(R.string.cl_node_value_text);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
@@ -625,9 +641,17 @@ final class NodeEditorView extends FrameLayout {
                 String category = activity.getString(catalogCategoryLabel(group));
                 java.util.ArrayList<NodeGraph.Kind> matches = new java.util.ArrayList<>();
                 for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
-                    if (kind.category == group && (kind.title.toLowerCase(Locale.ROOT).contains(query)
-                            || nodeTitle(kind).toLowerCase(Locale.ROOT).contains(query)
-                            || category.toLowerCase(Locale.ROOT).contains(query))) matches.add(kind);
+                    if (kind.category != group || kind.catalogKind() != kind) continue;
+                    boolean matched = familyTitle(kind).toLowerCase(Locale.ROOT).contains(query)
+                            || category.toLowerCase(Locale.ROOT).contains(query);
+                    if (!matched) for (NodeGraph.Kind variant : NodeGraph.Kind.values()) {
+                        if (variant.catalogKind() == kind && (variant.title.toLowerCase(Locale.ROOT).contains(query)
+                                || variantLabel(variant).toLowerCase(Locale.ROOT).contains(query))) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (matched) matches.add(kind);
                 }
                 if (matches.isEmpty()) continue;
                 any = true;
@@ -682,7 +706,7 @@ final class NodeEditorView extends FrameLayout {
                     LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
                     iconParams.rightMargin = dp(9);
                     row.addView(icon, iconParams);
-                    TextView name = catalogText(nodeTitle(kind), 13, Workspace.COLOR_TEXT);
+                    TextView name = catalogText(familyTitle(kind), 13, Workspace.COLOR_TEXT);
                     row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                     row.setFocusable(true);
                     row.setOnClickListener(view -> {
@@ -940,7 +964,223 @@ final class NodeEditorView extends FrameLayout {
         NodeGraph current = graph;
         NodeGraph.Node node = selected;
         if (node.kind.isColor()) showColorParameters(current, node);
+        else if (node.kind.isConfigurableVariant()) showVariantParameters(current, node);
         else showGenericParameters(current, node);
+    }
+
+    /** Shared compact form for the four catalog families; variants are detached until Apply. */
+    private void showVariantParameters(NodeGraph current, NodeGraph.Node node) {
+        final NodeGraph.Kind originalKind = node.kind;
+        final String originalName = node.text();
+        final boolean named = originalKind.isVariable();
+        final int count = originalKind.inputCount();
+        final String[] originalInputs = new String[count];
+        final NodeGraph.Node[] originalSources = new NodeGraph.Node[count];
+        for (int i = 0; i < count; i++) {
+            originalInputs[i] = node.inputText(i);
+            originalSources[i] = node.dataSource(i);
+        }
+        final NodeGraph.Kind[] chosen = {originalKind};
+        final NodeGraph.Node[] draftNode = {current.variantDraft(node, originalKind)};
+        final String[][] values = {originalInputs.clone()};
+        final String[] name = {originalName};
+        final java.util.EnumMap<NodeGraph.Kind, String[]> remembered = new java.util.EnumMap<>(NodeGraph.Kind.class);
+        Dialog dialog = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, familyTitle(originalKind),
+                android.R.string.cancel, WorkspaceIconView.CHECK, R.string.cl_node_apply_parameter, false);
+        TextView error = catalogText("", 12, Workspace.COLOR_DANGER);
+        TextView result = catalogText("", 14, Workspace.COLOR_FOLDER);
+        TextView variantTitle = catalogText("", 13, Workspace.COLOR_MUTED);
+        LinearLayout choices = new LinearLayout(activity);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(variantTitle);
+        panel.addView(choices);
+        LinearLayout fieldsBox = new LinearLayout(activity);
+        fieldsBox.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(fieldsBox);
+        panel.addView(result);
+        panel.addView(error);
+
+        Runnable validate = () -> {
+            NodeGraph.Kind kind = chosen[0];
+            boolean valid = current.canChangeVariant(node, kind)
+                    && (!named || NodeGraph.validatedParameter(kind, -1, name[0]) != null);
+            for (int i = 0; i < count; i++)
+                if (NodeGraph.validatedParameter(kind, i, values[0][i]) == null) valid = false;
+            heading.primary.setEnabled(valid);
+            error.setVisibility(valid ? View.GONE : View.VISIBLE);
+            error.setText(R.string.cl_node_invalid_parameter);
+            if (!named) {
+                String preview = kind.hasMathPreview() ? draftNode[0].previewMath(values[0])
+                        : draftNode[0].previewBoolean(values[0]);
+                result.setText(activity.getString(R.string.cl_node_math_result) + ": "
+                        + (preview == null ? activity.getString(R.string.cl_node_math_unavailable) : preview));
+            }
+        };
+        if (named) result.setVisibility(View.GONE);
+        // Keep the same name field when the type changes.
+        if (named) {
+            TextView label = catalogText(activity.getString(R.string.cl_node_variable_name), 12, Workspace.COLOR_MUTED);
+            panel.addView(label, 2);
+            EditText field = variantField(NodeGraph.ValueType.TEXT, originalName, NodeGraph.MAX_VARIABLE_NAME_LENGTH);
+            field.setContentDescription(label.getText());
+            panel.addView(field, 3, new LinearLayout.LayoutParams(-1, -2));
+            field.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    name[0] = s.toString();
+                    validate.run();
+                }
+                @Override public void afterTextChanged(Editable e) {}
+            });
+        }
+
+        Runnable renderFields = () -> {
+            fieldsBox.removeAllViews();
+            NodeGraph.Kind kind = chosen[0];
+            for (int i = 0; i < count; i++) {
+                final int index = i;
+                NodeGraph.ValueType type = kind.inputAt(i).type;
+                TextView label = catalogText(inputLabel(draftNode[0], i), 12, Workspace.COLOR_MUTED);
+                fieldsBox.addView(label);
+                if (originalSources[i] != null) {
+                    NodeGraph.Node source = originalSources[i];
+                    fieldsBox.addView(connectedParameter(nodeTitle(source.kind)
+                            + (source.kind.hasNamedParameter() ? " · " + source.text() : ""), 13, false));
+                    TextView fallback = catalogText(activity.getString(R.string.cl_node_value_fallback)
+                            + ": " + values[0][i], 11, Workspace.COLOR_MUTED);
+                    fieldsBox.addView(fallback);
+                } else if (type == NodeGraph.ValueType.BOOLEAN) {
+                    android.widget.RadioGroup group = new android.widget.RadioGroup(activity);
+                    group.setOrientation(LinearLayout.HORIZONTAL);
+                    int yes = View.generateViewId(), no = View.generateViewId();
+                    for (boolean value : new boolean[]{true, false}) {
+                        android.widget.RadioButton option = new android.widget.RadioButton(activity);
+                        option.setId(value ? yes : no);
+                        option.setText(Boolean.toString(value));
+                        option.setTextColor(Workspace.COLOR_TEXT);
+                        option.setButtonTintList(null);
+                        option.setButtonDrawable(booleanRadioIndicator());
+                        group.addView(option, new android.widget.RadioGroup.LayoutParams(0, dp(44), 1f));
+                    }
+                    group.check("true".equals(values[0][i]) ? yes : no);
+                    group.setOnCheckedChangeListener((v, id) -> {
+                        if (id == -1) return;
+                        values[0][index] = id == yes ? "true" : "false";
+                        validate.run();
+                    });
+                    fieldsBox.addView(group);
+                } else {
+                    EditText field = variantField(type, values[0][i], NodeGraph.MAX_TEXT_LENGTH);
+                    field.setContentDescription(label.getText());
+                    fieldsBox.addView(field, new LinearLayout.LayoutParams(-1, -2));
+                    field.addTextChangedListener(new TextWatcher() {
+                        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                            values[0][index] = type == NodeGraph.ValueType.NUMBER
+                                    ? s.toString().replace(',', '.') : s.toString();
+                            validate.run();
+                        }
+                        @Override public void afterTextChanged(Editable e) {}
+                    });
+                }
+            }
+            validate.run();
+        };
+        Runnable[] renderChoices = new Runnable[1];
+        renderChoices[0] = () -> {
+            choices.removeAllViews();
+            variantTitle.setText(named ? valueTypeLabel(chosen[0].variableType()) : variantLabel(chosen[0]));
+            LinearLayout row = null;
+            int index = 0;
+            for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+                if (kind.catalogKind() != originalKind.catalogKind()) continue;
+                if (index++ % 3 == 0) {
+                    row = new LinearLayout(activity);
+                    choices.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                }
+                TextView button = catalogText(named ? valueTypeLabel(kind.variableType()) : kind.operator,
+                        14, kind == chosen[0] ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+                button.setGravity(Gravity.CENTER);
+                button.setSingleLine(true);
+                button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                button.setBackground(surface(kind == chosen[0] ? Workspace.actionBackground(Workspace.COLOR_FOLDER)
+                        : Workspace.COLOR_FIELD, 8));
+                button.setContentDescription(named ? valueTypeLabel(kind.variableType()) : variantLabel(kind));
+                button.setSelected(kind == chosen[0]);
+                boolean compatible = current.canChangeVariant(node, kind);
+                button.setEnabled(compatible);
+                button.setAlpha(compatible ? 1f : 0.45f);
+                button.setOnClickListener(v -> {
+                    if (chosen[0] == kind) return;
+                    NodeGraph.Node next = current.variantDraft(node, kind);
+                    if (next == null) return;
+                    remembered.put(chosen[0], values[0].clone());
+                    String[] nextValues = remembered.get(kind);
+                    if (nextValues == null) {
+                        nextValues = new String[count];
+                        for (int i = 0; i < count; i++) {
+                            String value = values[0][i];
+                            nextValues[i] = originalSources[i] == null
+                                    && NodeGraph.validatedParameter(kind, i, value) != null
+                                    ? value : next.inputText(i);
+                        }
+                    }
+                    chosen[0] = kind;
+                    draftNode[0] = next;
+                    values[0] = nextValues;
+                    renderChoices[0].run();
+                    renderFields.run();
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(38), 1f);
+                params.setMargins(dp(2), dp(2), dp(2), dp(2));
+                row.addView(button, params);
+            }
+        };
+        heading.close.setOnClickListener(v -> dialog.dismiss());
+        heading.primary.setOnClickListener(v -> {
+            boolean unchanged = graph == current && current.nodes().contains(node)
+                    && node.kind == originalKind && node.text().equals(originalName);
+            for (int i = 0; unchanged && i < count; i++)
+                unchanged = node.dataSource(i) == originalSources[i] && node.inputText(i).equals(originalInputs[i]);
+            if (!unchanged || !current.setVariantParameters(node, chosen[0], named ? name[0] : null, values[0])) {
+                CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+                return;
+            }
+            dialog.dismiss();
+            refreshContent();
+        });
+        renderChoices[0].run();
+        renderFields.run();
+        openAdaptiveParameters(dialog, panel, heading, new View[0], new EditText[0], null);
+    }
+
+    private EditText variantField(NodeGraph.ValueType type, String value, int maxLength) {
+        boolean numeric = type == NodeGraph.ValueType.NUMBER;
+        EditText field = new EditText(activity);
+        field.setSingleLine(true);
+        field.setTextSize(14);
+        field.setTextColor(Workspace.COLOR_TEXT);
+        field.setPadding(dp(10), dp(6), dp(10), dp(6));
+        field.setMinHeight(dp(44));
+        field.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        applyParameterSelectionAppearance(field);
+        field.setInputType(numeric ? android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                : android.text.InputType.TYPE_CLASS_TEXT);
+        field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(maxLength)});
+        field.setText(value);
+        field.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+            android.view.inputmethod.InputMethodManager ime =
+                    (android.view.inputmethod.InputMethodManager) activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.hideSoftInputFromWindow(field.getWindowToken(), 0);
+            field.clearFocus();
+            return true;
+        });
+        return field;
     }
 
     /** One draft panel for all non-color nodes, driven by their typed metadata. */
@@ -2479,6 +2719,7 @@ final class NodeEditorView extends FrameLayout {
                         : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
                 c.save();
                 c.clipRect(x + 10, y + 28, x + W - 10, y + 58);
+                if (n.kind.isVariable()) detail += " · " + valueTypeLabel(n.kind.variableType());
                 c.drawText(detail.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
                         x + 11, y + 43, paint);
                 c.restore();
