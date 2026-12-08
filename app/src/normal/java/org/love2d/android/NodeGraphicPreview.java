@@ -10,6 +10,8 @@ import android.view.View;
 
 /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
 final class NodeGraphicPreview extends View {
+    // Default font size in the pinned LÖVE 12 runtime (logical game units).
+    private static final float DEFAULT_FONT_SIZE = 13f;
     private final NodeGraph.Kind kind;
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.DashPathEffect guides =
@@ -83,7 +85,7 @@ final class NodeGraphicPreview extends View {
         canvas.save();
         canvas.clipRect(left, top, right, bottom);
         if (viewport != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
-            drawShape(canvas, left, top, right, scale);
+            drawShape(canvas, left, top, scale);
         }
         canvas.restore();
 
@@ -102,7 +104,7 @@ final class NodeGraphicPreview extends View {
         canvas.drawText(end, endLeft, bottom + dp(10), brush);
     }
 
-    private void drawShape(Canvas canvas, float left, float top, float right, float scale) {
+    private void drawShape(Canvas canvas, float left, float top, float scale) {
         boolean anchorVisible = viewport.x >= 0 && viewport.x < 1
                 && viewport.y >= 0 && viewport.y < viewHeight();
         boolean text = kind == NodeGraph.Kind.GRAPHICS_PRINT;
@@ -140,16 +142,21 @@ final class NodeGraphicPreview extends View {
             canvas.drawLine(x, y, ex, ey, brush);
             canvas.drawCircle(ex, ey, dp(2), brush);
         } else {
-            // The text anchor is exact, but Android's sample font is not the LÖVE runtime font.
-            brush.setTextSize(dp(11));
-            android.text.StaticLayout layout = android.text.StaticLayout.Builder
-                    .obtain(values[0], 0, values[0].length(), new android.text.TextPaint(brush),
-                            Math.max(1, (int) (right - left)))
-                    .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-                    .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+            // Use the same logical-unit scale as the shapes. The Android font
+            // remains illustrative; print has explicit newlines, not automatic wrapping.
             canvas.save();
             canvas.translate(x, y);
-            layout.draw(canvas);
+            float unitScale = scale / referenceWidth;
+            canvas.scale(unitScale, unitScale);
+            brush.setTextSize(DEFAULT_FONT_SIZE);
+            brush.setTextAlign(Paint.Align.LEFT);
+            Paint.FontMetrics metrics = brush.getFontMetrics();
+            float baseline = -metrics.ascent;
+            float lineHeight = metrics.descent - metrics.ascent + metrics.leading;
+            for (String line : values[0].split("\n", -1)) {
+                canvas.drawText(line, 0, baseline, brush);
+                baseline += lineHeight;
+            }
             canvas.restore();
         }
         if (anchorVisible) {
