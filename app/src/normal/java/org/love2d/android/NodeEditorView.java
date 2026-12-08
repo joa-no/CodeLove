@@ -51,7 +51,7 @@ final class NodeEditorView extends FrameLayout {
     private final TextView saveStatus;
     private boolean lastDirty;
     private boolean loadFailed;
-    private Dialog catalogDialog;
+    private Dialog catalogDialog, choiceDialog;
     private android.widget.PopupWindow inlineEditor;
     private final LinearLayout toolbar;
     private final ScrollView toolbarScroll;
@@ -843,11 +843,18 @@ final class NodeEditorView extends FrameLayout {
     private void openNodeDialog(Dialog dialog, View panel, int widthDp, int heightDp,
                                 Runnable onDismiss) {
         catalogDialog = dialog;
-        dialog.setContentView(panel);
         dialog.setOnDismissListener(d -> {
-            if (catalogDialog == dialog) catalogDialog = null;
+            if (catalogDialog == dialog) {
+                if (choiceDialog != null) choiceDialog.dismiss();
+                catalogDialog = null;
+            }
             if (onDismiss != null) onDismiss.run();
         });
+        showDialogWindow(dialog, panel, widthDp, heightDp);
+    }
+
+    private void showDialogWindow(Dialog dialog, View panel, int widthDp, int heightDp) {
+        dialog.setContentView(panel);
         dialog.setCanceledOnTouchOutside(true);
         panel.requestFocus();
         dialog.show();
@@ -1129,33 +1136,22 @@ final class NodeEditorView extends FrameLayout {
         };
         if (named) result.setVisibility(View.GONE);
         // Keep the same name field when the type changes.
-        final android.widget.AutoCompleteTextView variableField;
-        final TextView variableList;
+        final EditText variableField;
+        final FrameLayout variableList;
         if (named) {
             TextView label = catalogText(activity.getString(parameterNameLabel(originalKind)), 12, Workspace.COLOR_MUTED);
             panel.addView(label, 3);
-            variableField = new android.widget.AutoCompleteTextView(activity);
+            variableField = new EditText(activity);
             styleVariantField(variableField, NodeGraph.ValueType.TEXT, originalName, NodeGraph.MAX_VARIABLE_NAME_LENGTH);
             variableField.setContentDescription(label.getText());
-            variableField.setThreshold(1);
             LinearLayout nameRow = new LinearLayout(activity);
             nameRow.setGravity(Gravity.CENTER_VERTICAL);
             nameRow.addView(variableField, new LinearLayout.LayoutParams(0, -2, 1f));
-            variableList = catalogText("⌄", 20, Workspace.COLOR_FOLDER);
-            variableList.setGravity(Gravity.CENTER);
-            variableList.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            variableList.setContentDescription(activity.getString(transport || originalKind.isTable()
-                    ? R.string.cl_node_existing_resources : R.string.cl_node_existing_variables));
-            variableList.setFocusable(true);
-            variableList.setOnClickListener(v -> {
-                variableField.requestFocus();
-                android.widget.ListAdapter adapter = variableField.getAdapter();
-                if (adapter instanceof android.widget.Filterable)
-                    ((android.widget.Filterable) adapter).getFilter().filter(null, countFound -> {
-                        if (dialog.isShowing() && variableField.getAdapter() == adapter && countFound > 0)
-                            variableField.showDropDown();
-                    });
-            });
+            int chooserTitle = transport || originalKind.isTable()
+                    ? R.string.cl_node_existing_resources : R.string.cl_node_existing_variables;
+            variableList = pickerButton(WorkspaceIconView.CHEVRON_DOWN, chooserTitle);
+            variableList.setOnClickListener(v -> showNamePicker(dialog, variableField,
+                    existingNames(current, node, chosen[0]), chooserTitle));
             LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(dp(44), dp(44));
             listParams.leftMargin = dp(4);
             nameRow.addView(variableList, listParams);
@@ -1178,7 +1174,6 @@ final class NodeEditorView extends FrameLayout {
             NodeGraph.Kind kind = chosen[0];
             if (variableField != null) {
                 java.util.TreeSet<String> names = existingNames(current, node, kind);
-                updateNameSuggestions(variableField, names);
                 variableList.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
             }
             boolean pair = kind.category == NodeGraph.Category.MATH
@@ -1360,49 +1355,199 @@ final class NodeEditorView extends FrameLayout {
         return names;
     }
 
-    private void updateNameSuggestions(android.widget.AutoCompleteTextView field,
-            java.util.Collection<String> names) {
-        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
-                activity, android.R.layout.simple_dropdown_item_1line, new java.util.ArrayList<>(names)) {
-            @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
-                TextView text = (TextView) super.getView(position, recycled, parent);
-                text.setTextColor(Workspace.COLOR_TEXT);
-                text.setBackgroundColor(Workspace.COLOR_PANEL);
-                return text;
-            }
-        };
-        field.dismissDropDown();
-        field.setThreshold(1);
-        field.setDropDownBackgroundDrawable(surface(Workspace.COLOR_PANEL, 8));
-        field.setAdapter(adapter);
+    private FrameLayout pickerButton(int icon, int title) {
+        FrameLayout button = iconControl(new WorkspaceIconView(activity, icon, Workspace.COLOR_FOLDER));
+        button.setBackground(surface(Workspace.COLOR_FIELD, 8));
+        labelControl(button, title);
+        return button;
     }
 
-    private LinearLayout resourceNameRow(Dialog dialog, android.widget.AutoCompleteTextView field,
-            java.util.Collection<String> names) {
-        updateNameSuggestions(field, names);
+    private LinearLayout pickerRow(EditText field, FrameLayout button) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(field, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (!names.isEmpty()) {
-            TextView button = catalogText("⌄", 20, Workspace.COLOR_FOLDER);
-            button.setGravity(Gravity.CENTER);
-            button.setBackground(surface(Workspace.COLOR_FIELD, 8));
-            button.setContentDescription(activity.getString(R.string.cl_node_existing_resources));
-            button.setFocusable(true);
-            button.setOnClickListener(v -> {
-                field.requestFocus();
-                android.widget.ListAdapter adapter = field.getAdapter();
-                if (adapter instanceof android.widget.Filterable)
-                    ((android.widget.Filterable) adapter).getFilter().filter(null, count -> {
-                        if (dialog.isShowing() && field.getAdapter() == adapter && count > 0)
-                            field.showDropDown();
-                    });
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(44), dp(44));
-            params.leftMargin = dp(4);
-            row.addView(button, params);
-        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(44), dp(44));
+        params.leftMargin = dp(4);
+        row.addView(button, params);
         return row;
+    }
+
+    private boolean pickerCurrent(Dialog parent, Dialog picker, NodeGraph current) {
+        return parent == catalogDialog && parent.isShowing() && picker == choiceDialog
+                && picker.isShowing() && graph == current && isShown() && landscapeAvailable;
+    }
+
+    private Dialog openPicker(Dialog parent, int title, LinearLayout content) {
+        if (parent != catalogDialog || !parent.isShowing() || choiceDialog != null) return null;
+        View focused = parent.getCurrentFocus();
+        if (focused != null) {
+            android.view.inputmethod.InputMethodManager ime =
+                    (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                            android.content.Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+            focused.clearFocus();
+        }
+        Dialog picker = new CodeLoveNotice.HostDialog(activity);
+        LinearLayout panel = dialogPanel();
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity, activity.getString(title),
+                android.R.string.cancel, -1, 0, false);
+        heading.close.setOnClickListener(v -> picker.dismiss());
+        panel.addView(heading);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        choiceDialog = picker;
+        picker.setOnDismissListener(d -> { if (choiceDialog == picker) choiceDialog = null; });
+        showDialogWindow(picker, panel, 400, 270);
+        return picker;
+    }
+
+    private void pickerItem(LinearLayout list, String label, int icon, boolean selected, Runnable action) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(6), dp(10), dp(6));
+        row.setMinimumHeight(dp(44));
+        row.setBackground(surface(selected ? Workspace.actionBackground(Workspace.COLOR_FOLDER)
+                : Workspace.COLOR_FIELD, 8));
+        if (icon >= 0) {
+            WorkspaceIconView image = new WorkspaceIconView(activity, icon, Workspace.COLOR_FOLDER);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(20), dp(20));
+            params.rightMargin = dp(10);
+            row.addView(image, params);
+        }
+        TextView text = catalogText(label, 14, selected ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.setFocusable(true);
+        row.setContentDescription(label);
+        row.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(4);
+        list.addView(row, params);
+    }
+
+    private LinearLayout pickerContent() {
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        return content;
+    }
+
+    private void showNamePicker(Dialog parent, EditText field, java.util.Collection<String> names, int title) {
+        if (names.isEmpty()) return;
+        NodeGraph current = graph;
+        LinearLayout list = pickerContent();
+        Dialog picker = openPicker(parent, title, list);
+        if (picker == null) return;
+        for (String name : names) pickerItem(list, name, -1, name.contentEquals(field.getText()), () -> {
+            if (pickerCurrent(parent, picker, current) && field.isAttachedToWindow()) field.setText(name);
+            picker.dismiss();
+        });
+    }
+
+    private LinearLayout resourceNameRow(Dialog dialog, EditText field, java.util.Collection<String> names) {
+        if (names.isEmpty()) {
+            LinearLayout row = pickerContent();
+            row.addView(field, new LinearLayout.LayoutParams(-1, -2));
+            return row;
+        }
+        FrameLayout button = pickerButton(WorkspaceIconView.CHEVRON_DOWN, R.string.cl_node_existing_resources);
+        button.setOnClickListener(v -> showNamePicker(dialog, field, names, R.string.cl_node_existing_resources));
+        return pickerRow(field, button);
+    }
+
+    private LinearLayout assetPathRow(Dialog parent, EditText field, NodeGraph.Kind kind) {
+        FrameLayout button = pickerButton(WorkspaceIconView.FOLDER, R.string.cl_node_choose_asset);
+        button.setEnabled(graphStorage != null);
+        button.setOnClickListener(v -> {
+            DirectSafStorage storage = graphStorage;
+            NodeGraph current = graph;
+            if (storage == null) return;
+            LinearLayout list = pickerContent();
+            Dialog picker = openPicker(parent, R.string.cl_node_choose_asset, list);
+            if (picker != null) browseAssets(parent, picker, list, field, storage, current,
+                    storage.getRoot(), kind == NodeGraph.Kind.IMAGE_LOAD);
+        });
+        return pickerRow(field, button);
+    }
+
+    private static boolean matchesAsset(String name, boolean image) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        String[] extensions = image
+                ? new String[]{".png", ".jpg", ".jpeg", ".bmp", ".tga", ".hdr", ".dds", ".ktx", ".pkm", ".astc"}
+                : new String[]{".ogg", ".oga", ".wav", ".mp3", ".flac", ".mod", ".xm", ".s3m", ".it"};
+        for (String extension : extensions) if (lower.endsWith(extension)) return true;
+        return false;
+    }
+
+    private String assetPath(DirectSafStorage storage, File entry) {
+        String root = storage.getRoot().getAbsolutePath() + File.separator;
+        String path = entry.getAbsolutePath();
+        return path.startsWith(root) ? path.substring(root.length()).replace(File.separatorChar, '/') : "";
+    }
+
+    private void browseAssets(Dialog parent, Dialog picker, LinearLayout list, EditText field,
+            DirectSafStorage storage, NodeGraph current, File directory, boolean image) {
+        list.removeAllViews();
+        TextView loading = catalogText(activity.getString(R.string.cl_node_asset_loading), 13, Workspace.COLOR_MUTED);
+        list.addView(loading);
+        new Thread(() -> {
+            java.util.List<DirectSafStorage.Entry> entries;
+            try {
+                entries = new java.util.ArrayList<>(storage.list(directory));
+                entries.sort((a, b) -> a.directory != b.directory ? (a.directory ? -1 : 1)
+                        : a.name.compareToIgnoreCase(b.name));
+            } catch (java.io.IOException | RuntimeException e) {
+                entries = null;
+            }
+            final java.util.List<DirectSafStorage.Entry> found = entries;
+            activity.runOnUiThread(() -> {
+                if (!pickerCurrent(parent, picker, current) || graphStorage != storage) return;
+                list.removeAllViews();
+                String path = assetPath(storage, directory);
+                TextView location = catalogText(path.isEmpty() ? "/" : path, 12, Workspace.COLOR_MUTED);
+                location.setPadding(0, 0, 0, dp(6));
+                list.addView(location);
+                if (!directory.equals(storage.getRoot()))
+                    pickerItem(list, "..", WorkspaceIconView.FOLDER, false,
+                            () -> browseAssets(parent, picker, list, field, storage, current,
+                                    directory.getParentFile(), image));
+                if (found == null) {
+                    list.addView(catalogText(activity.getString(R.string.cl_node_asset_error), 13, Workspace.COLOR_DANGER));
+                    return;
+                }
+                int count = 0;
+                for (DirectSafStorage.Entry entry : found) {
+                    if (NodeGraphStore.DIRECTORY.equals(entry.name)) continue;
+                    if (!entry.directory && !matchesAsset(entry.name, image)) continue;
+                    count++;
+                    pickerItem(list, entry.name, entry.directory ? WorkspaceIconView.FOLDER : -1,
+                            !entry.directory && assetPath(storage, entry.file).contentEquals(field.getText()), () -> {
+                        if (!pickerCurrent(parent, picker, current) || graphStorage != storage) return;
+                        if (entry.directory) {
+                            browseAssets(parent, picker, list, field, storage, current, entry.file, image);
+                        } else {
+                            list.removeAllViews();
+                            list.addView(catalogText(activity.getString(R.string.cl_node_asset_loading), 13, Workspace.COLOR_MUTED));
+                            new Thread(() -> {
+                                boolean valid;
+                                try {
+                                    storage.verifyExplorerDocument(entry.file, entry.documentId, false);
+                                    valid = true;
+                                } catch (java.io.IOException | RuntimeException e) { valid = false; }
+                                final boolean verified = valid;
+                                activity.runOnUiThread(() -> {
+                                    if (!pickerCurrent(parent, picker, current) || graphStorage != storage) return;
+                                    if (verified && field.isAttachedToWindow()) {
+                                        field.setText(assetPath(storage, entry.file));
+                                        picker.dismiss();
+                                    } else browseAssets(parent, picker, list, field, storage, current, directory, image);
+                                });
+                            }, "CodeLove-asset-verify").start();
+                        }
+                    });
+                }
+                if (count == 0) list.addView(catalogText(activity.getString(R.string.cl_node_asset_empty), 13, Workspace.COLOR_MUTED));
+            });
+        }, "CodeLove-asset-list").start();
     }
 
     private void addVariantChoice(LinearLayout row, String label, String description,
@@ -1679,8 +1824,8 @@ final class NodeEditorView extends FrameLayout {
                         || (node.kind.isTable() && node.kind != NodeGraph.Kind.TABLE_CREATE)
                         || (node.kind.isNamedPhysics() && node.kind != NodeGraph.Kind.PHYSICS_BODY)
                         || (node.kind.isAnimation() && node.kind != NodeGraph.Kind.ANIMATION_CREATE));
-                EditText value = numeric ? new ScrubNumberField() : chooseResource
-                        ? new android.widget.AutoCompleteTextView(activity) : new EditText(activity);
+                boolean chooseAsset = port == 0 && node.kind.isMediaLoad();
+                EditText value = numeric ? new ScrubNumberField() : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
@@ -1707,11 +1852,13 @@ final class NodeEditorView extends FrameLayout {
                     value.setMinLines(2);
                     value.setMaxLines(3);
                 }
-                if (chooseResource) {
+                if (chooseAsset) {
+                    cell.addView(assetPathRow(dialog, value, node.kind), new LinearLayout.LayoutParams(-1, -2));
+                } else if (chooseResource) {
                     java.util.Collection<String> names = existingNames(current, node, node.kind);
                     if (chooseReferenceInput && "sheet".equals(node.kind.inputAt(port).name))
                         names = existingNames(current, node, NodeGraph.Kind.IMAGE_DRAW);
-                    cell.addView(resourceNameRow(dialog, (android.widget.AutoCompleteTextView) value, names),
+                    cell.addView(resourceNameRow(dialog, value, names),
                             new LinearLayout.LayoutParams(-1, -2));
                 } else cell.addView(value, new LinearLayout.LayoutParams(-1, -2));
                 value.addTextChangedListener(new TextWatcher() {
@@ -2932,6 +3079,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
+        if (choiceDialog != null) choiceDialog.dismiss();
         if (catalogDialog != null) catalogDialog.dismiss();
         dismissInlineEditor();
         super.onDetachedFromWindow();

@@ -635,4 +635,8 @@
     <string name="cl_node_animation_name">Nombre de la animación</string>
     <string name="cl_node_help_physics">Crea un mundo y cuerpos rectangulares con nombres en love.load. Los cuerpos dinámicos se mueven y colisionan; los estáticos forman suelos y paredes. Actualiza la física una vez por love.update. Lee posiciones y ángulos para dibujar; los cuerpos no se dibujan automáticamente. El contacto comprueba la colisión actual, no todos los eventos de colisión.</string>
     <string name="cl_node_help_animations">Carga una hoja de sprites con Cargar imagen. Crea una animación con nombre a partir de la imagen cargada en love.load. Los fotogramas empiezan arriba a la izquierda y avanzan de izquierda a derecha, luego a la siguiente fila. Actualiza una vez en love.update y dibuja en love.draw. La animación se repite continuamente; los recortes se crean una sola vez.</string>
+    <string name="cl_node_choose_asset">Elegir archivo del proyecto</string>
+    <string name="cl_node_asset_loading">Cargando archivos…</string>
+    <string name="cl_node_asset_error">No se pudo listar esta carpeta.</string>
+    <string name="cl_node_asset_empty">No hay archivos compatibles en esta carpeta.</string>
 </resources>

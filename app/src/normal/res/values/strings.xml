@@ -635,4 +635,8 @@
     <string name="cl_node_animation_name">Animation name</string>
     <string name="cl_node_help_physics">Create one world and named rectangular bodies in love.load. Dynamic bodies move and collide; static bodies form floors and walls. Update physics once per love.update. Read body positions and angles to draw graphics; bodies are not drawn automatically. Touching checks current contact, not every collision event.</string>
     <string name="cl_node_help_animations">Load a sprite sheet using Load image. Create a named animation from the loaded image in love.load. Frames start at the top left and advance left to right, then to the next row. Update once in love.update and draw in love.draw. The animation repeats continuously; quads are created once.</string>
+    <string name="cl_node_choose_asset">Choose project file</string>
+    <string name="cl_node_asset_loading">Loading files…</string>
+    <string name="cl_node_asset_error">Could not list this folder.</string>
+    <string name="cl_node_asset_empty">No matching files in this folder.</string>
 </resources>
