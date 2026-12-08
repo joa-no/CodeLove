@@ -113,7 +113,8 @@ final class NodeGraphicPreview extends View {
         if (text && (viewport.x >= 1 || viewport.y >= viewHeight()
                 || viewport.x < -4 || viewport.y < -4)) return;
         // An offscreen rectangle anchor is not needed; its bounds are clipped below.
-        boolean useAnchor = anchorVisible || kind != NodeGraph.Kind.GRAPHICS_RECTANGLE;
+        boolean useAnchor = anchorVisible || (kind != NodeGraph.Kind.GRAPHICS_RECTANGLE
+                && kind != NodeGraph.Kind.PHYSICS_BODY);
         float x = useAnchor ? left + (float) (viewport.x * scale) : left;
         float y = useAnchor ? top + (float) (viewport.y * scale) : top;
         if (anchorVisible) {
@@ -127,13 +128,21 @@ final class NodeGraphicPreview extends View {
         }
         brush.setStyle(Paint.Style.FILL);
         brush.setColor(Workspace.COLOR_FOLDER);
-        if (kind == NodeGraph.Kind.GRAPHICS_RECTANGLE) {
+        if (kind == NodeGraph.Kind.GRAPHICS_RECTANGLE || kind == NodeGraph.Kind.PHYSICS_BODY) {
             // Clip normalized rectangle bounds before converting to float, including huge dimensions.
             float x1 = left + (float) (Math.max(0, Math.min(1, viewport.minX)) * scale);
             float y1 = top + (float) (Math.max(0, Math.min(viewHeight(), viewport.minY)) * scale);
             float x2 = left + (float) (Math.max(0, Math.min(1, viewport.maxX)) * scale);
             float y2 = top + (float) (Math.max(0, Math.min(viewHeight(), viewport.maxY)) * scale);
-            canvas.drawRect(x1, y1, x2, y2, brush);
+            if (kind == NodeGraph.Kind.PHYSICS_BODY) {
+                // Clip each actual edge, rather than adding a false collision edge at the screen border.
+                brush.setColor("true".equals(values[4]) ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
+                brush.setStrokeWidth(dp(1.5f));
+                if (viewport.minX >= 0) canvas.drawLine(x1, y1, x1, y2, brush);
+                if (viewport.maxX <= 1) canvas.drawLine(x2, y1, x2, y2, brush);
+                if (viewport.minY >= 0) canvas.drawLine(x1, y1, x2, y1, brush);
+                if (viewport.maxY <= viewHeight()) canvas.drawLine(x1, y2, x2, y2, brush);
+            } else canvas.drawRect(x1, y1, x2, y2, brush);
         } else if (kind == NodeGraph.Kind.GRAPHICS_CIRCLE) {
             canvas.drawCircle(x, y, (float) (viewport.radius * scale), brush);
         } else if (kind == NodeGraph.Kind.GRAPHICS_LINE) {

@@ -712,7 +712,34 @@ public final class NodeGraphCheck {
         require(math.dataSource(1) == null && nested.dataSource() == null, "Removing event removes all dt links");
     }
 
+    private static void checkBodyViewport() {
+        NodeGraph graph = new NodeGraph();
+        NodeGraph.Node body = graph.add(NodeGraph.Kind.PHYSICS_BODY, 0, 0);
+        String[] draft = {"200", "250", "100", "100", "true"};
+        String[] values = body.previewGraphics(draft);
+        require(values != null && !graph.setInputText(body, 2, "0"), "Body preview validates dimensions");
+        NodeGraph.GraphicViewport first = new NodeGraph.GraphicViewport(body.kind, values, 400, 800);
+        draft[3] = "600";
+        NodeGraph.GraphicViewport taller = new NodeGraph.GraphicViewport(body.kind, body.previewGraphics(draft), 400, 800);
+        require(first.minX == 0.375 && first.maxX == 0.625
+                && taller.minX == first.minX && taller.maxX == first.maxX
+                && first.y == taller.y && taller.visibility() == NodeGraph.GraphicViewport.Visibility.PARTIAL,
+                "Height changes do not rescale width; center stays fixed");
+        draft[0] = "100";
+        draft[1] = "400";
+        NodeGraph.GraphicViewport moved = new NodeGraph.GraphicViewport(body.kind, body.previewGraphics(draft), 400, 800);
+        require(moved.minX == 0.125 && moved.maxX == 0.375
+                && moved.visibility() == NodeGraph.GraphicViewport.Visibility.INSIDE, "Center position controls body bounds");
+        draft[0] = "1000";
+        require(new NodeGraph.GraphicViewport(body.kind, body.previewGraphics(draft), 800, 400)
+                .visibility() == NodeGraph.GraphicViewport.Visibility.OUTSIDE, "Offscreen body");
+        NodeGraph.Node runtime = graph.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        require(graph.connectData(runtime, body, 0) && body.previewGraphics(draft) == null,
+                "Runtime-dependent body position cannot be previewed");
+    }
+
     public static void main(String[] args) {
+        checkBodyViewport();
         checkUpdateDelta();
         checkPhysicsAndAnimation();
         checkFrameSequence();

@@ -642,8 +642,8 @@
     <string name="cl_node_asset_preview_note">Android preview only; game support may differ.</string>
     <string name="cl_node_media_stream_option">Music (Stream)</string>
     <string name="cl_node_media_static_option">Sound effect (Static)</string>
-    <string name="cl_node_body_dynamic_option">Dynamic (moves)</string>
-    <string name="cl_node_body_static_option">Static (fixed)</string>
+    <string name="cl_node_body_dynamic_option">Dynamic</string>
+    <string name="cl_node_body_static_option">Static</string>
     <string name="cl_node_animation_sequence">Frame sequence</string>
     <string name="cl_node_animation_select_frames">Select frames</string>
     <string name="cl_node_animation_first_frames">Use first frames</string>
@@ -653,4 +653,5 @@
     <string name="cl_node_help_manual_file">README.md</string>
     <string name="cl_node_delta_scope">dt can only be used by actions executed within love.update. Disconnect the link or move the calculation to love.update.</string>
     <string name="cl_node_delta_help">The numeric dt output is the elapsed time in seconds since the previous update. Use it in calculations executed within love.update, for example speed × dt.</string>
+    <string name="cl_node_graphic_center">Center</string>
 </resources>

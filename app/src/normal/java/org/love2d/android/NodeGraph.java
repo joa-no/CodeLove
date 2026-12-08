@@ -285,7 +285,7 @@ final class NodeGraph {
         boolean hasBooleanPreview() { return category == Category.COMPARISON || category == Category.LOGIC; }
         boolean hasShapePreview() {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
-                    || this == GRAPHICS_LINE || this == GRAPHICS_PRINT;
+                    || this == GRAPHICS_LINE || this == GRAPHICS_PRINT || this == PHYSICS_BODY;
         }
         boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia() || isTable()
                 || isNamedPhysics() || isAnimation(); }
@@ -484,10 +484,20 @@ final class NodeGraph {
                     : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[2]) / width : x;
             endY = kind == Kind.GRAPHICS_RECTANGLE ? y + Double.parseDouble(values[3]) / width
                     : kind == Kind.GRAPHICS_LINE ? Double.parseDouble(values[3]) / width : y;
-            minX = Math.min(x - radius, endX);
-            minY = Math.min(y - radius, endY);
-            maxX = Math.max(x + radius, endX);
-            maxY = Math.max(y + radius, endY);
+            if (kind == Kind.PHYSICS_BODY) {
+                // Box2D places a rectangular body by its center, not its top-left.
+                double halfW = Double.parseDouble(values[2]) / width / 2;
+                double halfH = Double.parseDouble(values[3]) / width / 2;
+                minX = x - halfW;
+                minY = y - halfH;
+                maxX = x + halfW;
+                maxY = y + halfH;
+            } else {
+                minX = Math.min(x - radius, endX);
+                minY = Math.min(y - radius, endY);
+                maxX = Math.max(x + radius, endX);
+                maxY = Math.max(y + radius, endY);
+            }
         }
 
         private boolean inside(double x, double y) {
@@ -506,7 +516,7 @@ final class NodeGraph {
                 return Visibility.OUTSIDE;
             if (minX >= 0 && minY >= 0 && maxX <= 1 && maxY <= viewHeight)
                 return Visibility.INSIDE;
-            if (kind == Kind.GRAPHICS_RECTANGLE) return Visibility.PARTIAL;
+            if (kind == Kind.GRAPHICS_RECTANGLE || kind == Kind.PHYSICS_BODY) return Visibility.PARTIAL;
             if (Math.max(Math.max(Math.abs(minX), Math.abs(maxX)),
                     Math.max(Math.abs(minY), Math.abs(maxY))) > maxComplexCoordinate)
                 return Visibility.UNAVAILABLE;

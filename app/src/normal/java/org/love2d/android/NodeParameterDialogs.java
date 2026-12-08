@@ -447,7 +447,7 @@ final class NodeParameterDialogs {
             graphicPreview.addView(viewportStatus, new LinearLayout.LayoutParams(-1, -2));
         }
         NodePhysicsPreview physics = hasPhysicsParameterPreview(node.kind)
-                ? new NodePhysicsPreview(activity, node.kind, sources, separate ? 1 : 0) : null;
+                ? new NodePhysicsPreview(activity, sources, separate ? 1 : 0) : null;
         LinearLayout physicsPreview = physics == null ? null : new LinearLayout(activity);
         if (physicsPreview != null) {
             physicsPreview.setOrientation(LinearLayout.VERTICAL);
@@ -506,7 +506,8 @@ final class NodeParameterDialogs {
                         + ": " + resultValue.getText());
             }
             if (graphic != null) {
-                String[] values = node.previewGraphics(draft);
+                String[] values = node.previewGraphics(java.util.Arrays.copyOfRange(draft,
+                        separate ? 1 : 0, draft.length));
                 graphic.setReference(reference.width(), reference.height());
                 previewStatus.setText(activity.getString(R.string.cl_node_graphic_preview,
                         reference.width(), reference.height()));
@@ -520,7 +521,9 @@ final class NodeParameterDialogs {
                 if (known) {
                     boolean text = node.kind == NodeGraph.Kind.GRAPHICS_PRINT;
                     boolean line = node.kind == NodeGraph.Kind.GRAPHICS_LINE;
-                    positionLabel.setText(line ? R.string.cl_node_graphic_start : R.string.cl_node_graphic_position);
+                    positionLabel.setText(line ? R.string.cl_node_graphic_start
+                            : node.kind == NodeGraph.Kind.PHYSICS_BODY ? R.string.cl_node_graphic_center
+                            : R.string.cl_node_graphic_position);
                     positionValue.setText(values[text ? 1 : 0] + ", " + values[text ? 2 : 1]);
                     dimensionLabel.setVisibility(text ? View.GONE : View.VISIBLE);
                     dimensionValue.setVisibility(text ? View.GONE : View.VISIBLE);
@@ -598,7 +601,10 @@ final class NodeParameterDialogs {
                     choices.addView(option, horizontalChoices
                             ? new android.widget.RadioGroup.LayoutParams(0, -2, 1f)
                             : new android.widget.RadioGroup.LayoutParams(-1, ui.dp(compactMedia ? 44 : 48)));
-                    if (horizontalChoices) option.setMinHeight(ui.dp(44));
+                    if (horizontalChoices) {
+                        option.setMinHeight(ui.dp(44));
+                        option.setSingleLine(false);
+                    }
                 }
                 choices.check("true".equals(draft[index]) ? trueId : falseId);
                 choices.setOnCheckedChangeListener((group, checkedId) -> {
@@ -799,7 +805,7 @@ final class NodeParameterDialogs {
     }
 
     private static boolean hasPhysicsParameterPreview(NodeGraph.Kind kind) {
-        return kind == NodeGraph.Kind.PHYSICS_WORLD || kind == NodeGraph.Kind.PHYSICS_BODY
+        return kind == NodeGraph.Kind.PHYSICS_WORLD
                 || kind == NodeGraph.Kind.PHYSICS_VELOCITY || kind == NodeGraph.Kind.PHYSICS_IMPULSE;
     }
 

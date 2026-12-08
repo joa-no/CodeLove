@@ -10,15 +10,13 @@ import android.view.View;
 
 /** Diagram of literal parameters only; does not simulate the game or read runtime bodies. */
 final class NodePhysicsPreview extends View {
-    private final NodeGraph.Kind kind;
     private final NodeGraph.Node[] sources;
     private final int offset;
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
     private String[] values;
 
-    NodePhysicsPreview(Activity activity, NodeGraph.Kind kind, NodeGraph.Node[] sources, int offset) {
+    NodePhysicsPreview(Activity activity, NodeGraph.Node[] sources, int offset) {
         super(activity);
-        this.kind = kind;
         this.sources = sources;
         this.offset = offset;
     }
@@ -49,9 +47,8 @@ final class NodePhysicsPreview extends View {
         brush.setColor(Workspace.COLOR_BORDER);
         canvas.drawLine(dp(8), cy, width - dp(8), cy, brush);
         canvas.drawLine(cx, dp(8), cx, height - dp(8), brush);
-        boolean body = kind == NodeGraph.Kind.PHYSICS_BODY;
-        double a = number(body ? 2 : 0), b = number(body ? 3 : 1);
-        if (!Double.isFinite(a) || !Double.isFinite(b) || (body && (a <= 0 || b <= 0))) {
+        double a = number(0), b = number(1);
+        if (!Double.isFinite(a) || !Double.isFinite(b)) {
             brush.setStyle(Paint.Style.FILL);
             brush.setColor(Workspace.COLOR_MUTED);
             brush.setTextSize(dp(11));
@@ -61,39 +58,26 @@ final class NodePhysicsPreview extends View {
         }
         brush.setColor(Workspace.COLOR_FOLDER);
         brush.setStrokeWidth(dp(2));
-        if (body) {
-            // Fit the collision rectangle without distorting its proportions.
-            double largest = Math.max(a, b);
-            float extent = Math.max(1, Math.min(width, height) / 2 - dp(14));
-            float halfW = (float) (extent * (a / largest));
-            float halfH = (float) (extent * (b / largest));
-            boolean known = sources[offset + 4] == null && values != null;
-            boolean moving = known && "true".equals(values[offset + 4]);
-            brush.setColor(!known || moving ? Workspace.COLOR_FOLDER : Workspace.COLOR_MUTED);
-            canvas.drawRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH, brush);
-        } else {
-            double largest = Math.max(Math.abs(a), Math.abs(b));
-            if (largest > 0) {
-                double nx = a / largest, ny = b / largest;
-                double norm = Math.hypot(nx, ny);
-                float radius = Math.max(1, Math.min(width, height) / 2 - dp(12));
-                float dx = (float) (nx / norm * radius);
-                float dy = (float) (ny / norm * radius);
-                float ex = cx + dx, ey = cy + dy;
-                canvas.drawLine(cx, cy, ex, ey, brush);
-                float angle = (float) Math.atan2(dy, dx), head = dp(9);
-                canvas.drawLine(ex, ey, ex - head * (float)Math.cos(angle - 0.45),
-                        ey - head * (float)Math.sin(angle - 0.45), brush);
-                canvas.drawLine(ex, ey, ex - head * (float)Math.cos(angle + 0.45),
-                        ey - head * (float)Math.sin(angle + 0.45), brush);
-            }
+        double largest = Math.max(Math.abs(a), Math.abs(b));
+        if (largest > 0) {
+            double nx = a / largest, ny = b / largest;
+            double norm = Math.hypot(nx, ny);
+            float radius = Math.max(1, Math.min(width, height) / 2 - dp(12));
+            float dx = (float) (nx / norm * radius);
+            float dy = (float) (ny / norm * radius);
+            float ex = cx + dx, ey = cy + dy;
+            canvas.drawLine(cx, cy, ex, ey, brush);
+            float angle = (float) Math.atan2(dy, dx), head = dp(9);
+            canvas.drawLine(ex, ey, ex - head * (float)Math.cos(angle - 0.45),
+                    ey - head * (float)Math.sin(angle - 0.45), brush);
+            canvas.drawLine(ex, ey, ex - head * (float)Math.cos(angle + 0.45),
+                    ey - head * (float)Math.sin(angle + 0.45), brush);
         }
         brush.setStyle(Paint.Style.FILL);
         canvas.drawCircle(cx, cy, dp(3), brush);
         brush.setTextSize(dp(11));
         brush.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(body ? values[offset + 2] + " × " + values[offset + 3]
-                : "X: " + values[offset] + "  Y: " + values[offset + 1], cx, height - dp(4), brush);
+        canvas.drawText("X: " + values[offset] + "  Y: " + values[offset + 1], cx, height - dp(4), brush);
     }
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);

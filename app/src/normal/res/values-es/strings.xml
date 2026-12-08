@@ -642,8 +642,8 @@
     <string name="cl_node_asset_preview_note">Vista previa de Android; la compatibilidad del juego puede ser diferente.</string>
     <string name="cl_node_media_stream_option">Música (Stream)</string>
     <string name="cl_node_media_static_option">Efecto sonoro (Static)</string>
-    <string name="cl_node_body_dynamic_option">Dinámico (se mueve)</string>
-    <string name="cl_node_body_static_option">Estático (fijo)</string>
+    <string name="cl_node_body_dynamic_option">Dinámico</string>
+    <string name="cl_node_body_static_option">Estático</string>
     <string name="cl_node_animation_sequence">Secuencia de fotogramas</string>
     <string name="cl_node_animation_select_frames">Seleccionar fotogramas</string>
     <string name="cl_node_animation_first_frames">Usar primeros fotogramas</string>
@@ -653,4 +653,5 @@
     <string name="cl_node_help_manual_file">es.md</string>
     <string name="cl_node_delta_scope">dt solo puede usarse en acciones ejecutadas dentro de love.update. Desconecta el enlace o mueve el cálculo a love.update.</string>
     <string name="cl_node_delta_help">La salida numérica dt representa el tiempo en segundos desde la actualización anterior. Úsala en cálculos ejecutados dentro de love.update, por ejemplo velocidad × dt.</string>
+    <string name="cl_node_graphic_center">Centro</string>
 </resources>
