@@ -376,6 +376,7 @@ final class NodeParameterDialogs {
         final boolean compactMedia = animationCreator || drawMedia || originalKind == NodeGraph.Kind.PHYSICS_BODY
                 || originalKind == NodeGraph.Kind.AUDIO_LOAD;
         boolean separate = node.kind.parameterType != null && node.kind != NodeGraph.Kind.PRINT;
+        final int offset = separate ? 1 : 0;
         int count = node.kind.inputCount() + (separate ? 1 : 0);
         if (count == 0) return;
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
