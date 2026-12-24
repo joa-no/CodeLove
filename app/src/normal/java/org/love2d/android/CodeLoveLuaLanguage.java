@@ -11,8 +11,11 @@ package org.love2d.android;
 
 import android.os.Bundle;
 
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
@@ -45,7 +48,7 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
     private static final Pattern FUNCTION_HEADER = Pattern.compile(
         "(?s).*\\bfunction\\s*(?:[\\w_.:]*\\s*)?\\([^)]*\\)\\s*$");
 
-    private final AnalyzeManager analyzer = new LuaAnalyzer();
+    private final LuaAnalyzer analyzer = new LuaAnalyzer();
     private final SymbolPairMatch symbolPairs = new SymbolPairMatch.DefaultSymbolPairs();
     private final NewlineHandler[] newlineHandlers =
         new NewlineHandler[] { new EmptyTableNewlineHandler() };
@@ -136,12 +139,14 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
         if (prefix.isEmpty()) return;
 
         final int maxResults = 24;
-        int count = 0;
-        for (String candidate : LoveApiCatalog.SUGGESTIONS) {
-            publisher.checkCancelled();
-            if (!candidate.startsWith(prefix) || candidate.equals(prefix)) continue;
-            publisher.addItem(new SimpleCompletionItem(candidate, prefix.length(), candidate));
-            if (++count >= maxResults) break;
+        Set<String> offered = new HashSet<>();
+        for (String[] candidates : new String[][] {analyzer.names, LoveApiCatalog.SUGGESTIONS}) {
+            for (String candidate : candidates) {
+                publisher.checkCancelled();
+                if (!candidate.startsWith(prefix) || candidate.equals(prefix) || !offered.add(candidate)) continue;
+                publisher.addItem(new SimpleCompletionItem(candidate, prefix.length(), candidate));
+                if (offered.size() >= maxResults) return;
+            }
         }
     }
 
@@ -157,10 +162,13 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
 
     /** Mapeia trechos absolutos do lexer para spans por linha do Sora. */
     private static final class LuaAnalyzer extends SimpleAnalyzeManager<Void> {
+        private volatile String[] names = new String[0];
+
         @Override
         protected Styles analyze(StringBuilder content, Delegate<Void> delegate) {
             final int length = content.length();
-            final List<int[]> tokens = LuaSyntax.scan(content.toString());
+            Set<String> declarations = new LinkedHashSet<>();
+            final List<int[]> tokens = LuaSyntax.scan(content.toString(), declarations);
             final MappedSpans.Builder builder = new MappedSpans.Builder();
             final int defaultColor = EditorColorScheme.TEXT_NORMAL;
             int line = 0;
@@ -208,6 +216,8 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
                 line++;
             }
 
+            if (delegate.isCancelled()) return null;
+            names = declarations.toArray(new String[0]);
             builder.determine(line);
             return new Styles(builder.build());
         }

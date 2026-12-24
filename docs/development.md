@@ -101,3 +101,22 @@ Keep test scripts, dependency inventories, release source packaging and license/
 Before ending a maintenance cycle, check for obsolete files, unused code, redundant workflows, dependency and licensing changes, and outdated documentation. Keep release evidence and remove only obsolete temporary branches and test artifacts. Android UI and runtime changes still require a maintainer-dispatched build and device testing before a release. See [rebuild and relink instructions](rebuild-and-relink.md) and [dependency audit](dependency-audit.md).
 
 The `love.update` event exposes a numeric `dt` data port in addition to its existing execution output. The data edge stores the source node index using the existing format; no additional header or migration is needed. Generation emits the actual callback argument and validates all event-rooted execution/data dependencies, including nested flow and shared expressions, before exposing source. Other events cannot consume `dt` directly or indirectly. Preview, Save and Play report the localized scope error; invalid metadata cannot authorize obsolete-companion cleanup. Existing diagrams without this link keep their exact generated Lua and serialization. Test both outputs, speed × dt, nested flow, wrong-event rejection, unlink/delete, round trip and older diagrams.
+
+## Editor and runtime regression checks
+
+Run the configuration and completion checks with JDK 17 from the repository root.
+
+```sh
+classes=$(mktemp -d)
+src=app/src/normal/java/org/love2d/android
+javac --release 17 -d "$classes" "$src/LuaSyntax.java" "$src/RuntimeConfig.java" \
+    app/src/testOffline/java/org/love2d/android/EditorRuntimeCheck.java
+java -cp "$classes" org.love2d.android.EditorRuntimeCheck
+```
+
+Check these cases on Android before release.
+
+- Open a .love file from another app. With audio playing, press Home, return, then remove the game from Recents. Check silence while hidden, playback on return and no lingering audio after removal. The IDE runtime uses OpenAL device pause when the external activity stops. Embedded exports are unchanged.
+- Compare a missing conf.lua with an empty file and a blank file in both a project and an archive. Check portrait startup and explicit landscape settings. The startup check treats more than 4096 whitespace bytes as configured to bound archive reads.
+- Compare image and animation previews to Play using the same reference size. Check both orientations, offsets, rotation and clipping. Dimensions show the scaled image or single frame before rotation. A 1600 × 960 image at 0.005 occupies 8 × 4.8 game units.
+- Type joga after declaring local jogador. Verify suggestions after renaming and switching files, alongside Lua and LÖVE completions. Names come from the current file's lexical analysis without scope resolution or table field inference.

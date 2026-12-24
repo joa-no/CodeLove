@@ -12,6 +12,8 @@ import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.View;
 
+import java.math.BigDecimal;
+
 /** Local, automatically fitted shape sample; not a simulation of the game canvas. */
 final class NodeGraphicPreview extends View {
     // Default font size in the pinned LÖVE 12 runtime (logical game units).
@@ -77,8 +79,8 @@ final class NodeGraphicPreview extends View {
                 if (mediaWidth <= 0 || mediaHeight <= 0) {
                     visibility = NodeGraph.GraphicViewport.Visibility.UNAVAILABLE;
                 } else {
-                    double w = mediaWidth * Math.abs(mediaScale);
-                    double h = mediaHeight * Math.abs(mediaScale);
+                    double w = mediaWidth * mediaScale;
+                    double h = mediaHeight * mediaScale;
                     double radians = Math.toRadians(mediaAngle);
                     double cos = Math.cos(radians), sin = Math.sin(radians);
                     double[] xs = {0, w * cos, -h * sin, w * cos - h * sin};
@@ -106,8 +108,13 @@ final class NodeGraphicPreview extends View {
         invalidate();
     }
 
-    int mediaWidth() { return mediaWidth; }
-    int mediaHeight() { return mediaHeight; }
+    boolean hasMediaSize() { return mediaWidth > 0 && mediaHeight > 0; }
+
+    String mediaDimensions() {
+        BigDecimal factor = BigDecimal.valueOf(Math.abs(mediaScale));
+        return factor.multiply(BigDecimal.valueOf(mediaWidth)).stripTrailingZeros().toPlainString()
+                + " × " + factor.multiply(BigDecimal.valueOf(mediaHeight)).stripTrailingZeros().toPlainString();
+    }
 
     private static double bounded(double value) {
         return Double.isFinite(value) ? Math.max(-100000, Math.min(100000, value)) : 0;
@@ -156,7 +163,7 @@ final class NodeGraphicPreview extends View {
         canvas.save();
         canvas.clipRect(left, top, right, bottom);
         if (assetPreview != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
-            drawMedia(canvas, left, top, scale);
+            drawMedia(canvas, left, top, scale / referenceWidth);
         } else if (viewport != null && visibility != NodeGraph.GraphicViewport.Visibility.UNAVAILABLE) {
             drawShape(canvas, left, top, scale);
         }
@@ -177,12 +184,12 @@ final class NodeGraphicPreview extends View {
         canvas.drawText(end, endLeft, bottom + dp(10), brush);
     }
 
-    private void drawMedia(Canvas canvas, float left, float top, float scale) {
+    private void drawMedia(Canvas canvas, float left, float top, float unitScale) {
         Bitmap image = assetPreview.previewBitmap();
         if (image == null || image.isRecycled() || mediaWidth <= 0 || mediaHeight <= 0) return;
-        float x = left + (float) (mediaX * scale);
-        float y = top + (float) (mediaY * scale);
-        float magnitude = (float) Math.min(10000, Math.abs(mediaScale));
+        float x = left + (float) (mediaX * unitScale);
+        float y = top + (float) (mediaY * unitScale);
+        double magnitude = Math.abs(mediaScale);
         if (magnitude <= 0) return;
         Rect source = new Rect(0, 0, image.getWidth(), image.getHeight());
         if (mediaAnimation) {
@@ -199,11 +206,10 @@ final class NodeGraphicPreview extends View {
             source.set(x1, y1, Math.min(image.getWidth(), Math.max(x1 + 1, x2)),
                     Math.min(image.getHeight(), Math.max(y1 + 1, y2)));
         }
-        float width = (float) Math.min(100000, mediaWidth * magnitude * scale);
-        float height = (float) Math.min(100000, mediaHeight * magnitude * scale);
+        float width = (float) (mediaWidth * magnitude * unitScale);
+        float height = (float) (mediaHeight * magnitude * unitScale);
         RectF destination = new RectF(x, y, x + width, y + height);
         canvas.save();
-        canvas.clipRect(left, top, left + scale, top + (float) viewHeight() * scale);
         canvas.rotate((float) mediaAngle, x, y);
         if (mediaScale < 0) canvas.scale(-1, -1, x, y);
         brush.setStyle(Paint.Style.FILL);

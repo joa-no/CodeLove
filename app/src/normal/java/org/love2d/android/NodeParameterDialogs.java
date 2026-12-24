@@ -535,7 +535,7 @@ final class NodeParameterDialogs {
                     }
                     graphic.setMediaPreview(assetPreview, known ? transform : null,
                             draftKind[0] == NodeGraph.Kind.ANIMATION_DRAW);
-                    boolean available = known && graphic.mediaWidth() > 0 && graphic.mediaHeight() > 0;
+                    boolean available = known && graphic.hasMediaSize();
                     previewDetails.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
                     viewportStatus.setText(graphic.statusResource());
                     if (available) {
@@ -544,7 +544,7 @@ final class NodeParameterDialogs {
                         dimensionLabel.setVisibility(View.VISIBLE);
                         dimensionValue.setVisibility(View.VISIBLE);
                         dimensionLabel.setText(R.string.cl_node_graphic_dimensions);
-                        dimensionValue.setText(graphic.mediaWidth() + " × " + graphic.mediaHeight());
+                        dimensionValue.setText(graphic.mediaDimensions());
                     }
                 } else {
                     String[] values = node.previewGraphics(java.util.Arrays.copyOfRange(draft,

@@ -30,6 +30,12 @@ final class LuaSyntax {
 
     /** Devolve trechos {inicio, fim, tipo} em ordem, sem sobreposicao. */
     static List<int[]> scan(String text) {
+        return scan(text, null);
+    }
+
+    static List<int[]> scan(String text, Set<String> names) {
+        int tables = 0;
+        char previous = 0;
         List<int[]> out = new ArrayList<int[]>();
         int n = text.length();
         int i = 0;
@@ -52,6 +58,15 @@ final class LuaSyntax {
                 i = end;
                 continue;
             }
+
+            if (Character.isWhitespace(c)) {
+                i++;
+                continue;
+            }
+            char before = previous;
+            previous = c;
+            if (c == '{') tables++;
+            if (c == '}' && tables > 0) tables--;
 
             if (c == '"' || c == '\'') {
                 int end = scanQuoted(text, i, c);
@@ -82,8 +97,17 @@ final class LuaSyntax {
                 while (end < n && isIdentChar(text.charAt(end))) {
                     end++;
                 }
-                if (KEYWORDS.contains(text.substring(i, end))) {
+                String word = text.substring(i, end);
+                if (KEYWORDS.contains(word)) {
                     out.add(new int[]{i, end, KEYWORD});
+                    if (names != null && (word.equals("local") || word.equals("function"))) {
+                        collectDeclaration(text, end, word.equals("function"), names);
+                    }
+                } else if (names != null && tables == 0 && before != '.' && before != ':') {
+                    int next = skipSpace(text, end);
+                    if (next < n && text.charAt(next) == '=' && !text.startsWith("==", next)) {
+                        names.add(word);
+                    }
                 }
                 i = end;
                 continue;
@@ -92,6 +116,32 @@ final class LuaSyntax {
             i++;
         }
         return out;
+    }
+
+    private static int skipSpace(String text, int i) {
+        while (i < text.length() && Character.isWhitespace(text.charAt(i))) i++;
+        return i;
+    }
+
+    // File-level suggestions only. Table fields are not independent variables.
+    private static void collectDeclaration(String text, int offset, boolean function, Set<String> names) {
+        int start = skipSpace(text, offset);
+        while (start < text.length() && isIdentStart(text.charAt(start))) {
+            int end = start + 1;
+            while (end < text.length() && isIdentChar(text.charAt(end))) end++;
+            if (KEYWORDS.contains(text.substring(start, end))) return;
+            if (function) {
+                while (end + 1 < text.length() && (text.charAt(end) == '.' || text.charAt(end) == ':')
+                        && isIdentStart(text.charAt(end + 1))) {
+                    end += 2;
+                    while (end < text.length() && isIdentChar(text.charAt(end))) end++;
+                }
+            }
+            names.add(text.substring(start, end));
+            int next = skipSpace(text, end);
+            if (function || next >= text.length() || text.charAt(next) != ',') return;
+            start = skipSpace(text, next + 1);
+        }
     }
 
     private static boolean isDigit(char c) {

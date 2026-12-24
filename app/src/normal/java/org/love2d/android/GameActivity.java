@@ -102,6 +102,8 @@ public class GameActivity extends SDLActivity {
     private int lastStatsFrames;
     private boolean statsUnavailable;
     private static native int nativeFrameStats();
+    private static native boolean nativeSetArchiveAudioPaused(boolean paused);
+    private boolean archiveAudioPaused;
     private final Runnable standaloneConsolePoller = new Runnable() {
         @Override public void run() {
             if (!standaloneRuntime || !standaloneConsoleOpen
@@ -205,7 +207,7 @@ public class GameActivity extends SDLActivity {
                     finish();
                     return;
                 }
-                defaultWindowOrientationPending = !new java.io.File(project, "conf.lua").exists();
+                defaultWindowOrientationPending = !RuntimeConfig.hasContent(new java.io.File(project, "conf.lua"));
                 args = new String[]{"--renderers", renderer, project};
             }
             try {
@@ -755,6 +757,19 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    // An external game may stop pumping SDL events while its activity is hidden.
+    @Override
+    protected void onStop() {
+        if (externalArchiveRuntime && !archiveAudioPaused) {
+            try {
+                archiveAudioPaused = nativeSetArchiveAudioPaused(true);
+            } catch (UnsatisfiedLinkError unavailable) {
+                Log.w(TAG, "External audio pause unavailable", unavailable);
+            }
+        }
+        super.onStop();
+    }
+
     @Override
     protected void onPause() {
         lastStatsNanos = 0;
@@ -787,6 +802,10 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (archiveAudioPaused) {
+            nativeSetArchiveAudioPaused(false);
+            archiveAudioPaused = false;
+        }
         // Reaplica a orientacao escolhida apos retornar do segundo plano.
         // O SDL/Android pode restaurar a orientacao do sistema durante a retomada.
         if (standaloneRuntime && standaloneConsoleOpen && standaloneConsole != null) {

@@ -77,7 +77,10 @@ final class LoveArchivePlayback {
     static boolean hasConf(File archive) throws IOException {
         try (ZipFile zip = new ZipFile(archive)) {
             ZipEntry conf = zip.getEntry("conf.lua");
-            return conf != null && !conf.isDirectory();
+            if (conf == null || conf.isDirectory()) return false;
+            try (InputStream input = zip.getInputStream(conf)) {
+                return RuntimeConfig.hasContent(input);
+            }
         }
     }
 
