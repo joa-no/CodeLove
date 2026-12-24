@@ -32,11 +32,6 @@ add_subdirectory(megasource)
 # Preview-only instrumentation: generate an explicitly marked wrapper from
 # the pinned LÖVE source, leaving the upstream submodule and embed flavor intact.
 if(CODELOVE_PREVIEW_METRICS)
-    # Only the IDE runtime hosts external archives.
-    target_sources(love PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/codelove/ArchiveAudio.cpp")
-    target_include_directories(love PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/megasource/libs/openal-soft/include")
-    target_link_libraries(love OpenAL)
-
     set(metrics_original "${MEGA_LOVE}/src/modules/graphics/wrap_Graphics.cpp")
     set(metrics_header "${CMAKE_CURRENT_SOURCE_DIR}/codelove/PreviewMetrics.h")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS

@@ -116,7 +116,7 @@ java -cp "$classes" org.love2d.android.EditorRuntimeCheck
 
 Check these cases on Android before release.
 
-- Open a .love file from another app. With audio playing, press Home, return, then remove the game from Recents. Check silence while hidden, playback on return and no lingering audio after removal. The IDE runtime uses OpenAL device pause when the external activity stops. Embedded exports are unchanged.
+- Launch a .love file from a file manager. Press Home during playback and check that audio stops before opening CodeLove. Opening the editor must not resume the game. Repeat by switching apps and locking the screen. A fully hidden external game closes through the same path as the X button, losing unsaved game state. Verify a fresh launch, explicit restart, rotation, a temporary overlay with the game still visible, and ordinary editor Play. Embedded exports are unchanged.
 - Compare a missing conf.lua with an empty file and a blank file in both a project and an archive. Check portrait startup and explicit landscape settings. The startup check treats more than 4096 whitespace bytes as configured to bound archive reads.
 - Compare image and animation previews to Play using the same reference size. Check both orientations, offsets, rotation and clipping. Dimensions show the scaled image or single frame before rotation. A 1600 × 960 image at 0.005 occupies 8 × 4.8 game units.
 - Type joga after declaring local jogador. Verify suggestions after renaming and switching files, alongside Lua and LÖVE completions. Names come from the current file's lexical analysis without scope resolution or table field inference.
