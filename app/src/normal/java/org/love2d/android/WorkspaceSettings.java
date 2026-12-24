@@ -132,6 +132,18 @@ final class WorkspaceSettings {
         appearanceDividerLp.setMargins(0, host.dp(10), 0, host.dp(10));
         content.addView(appearanceDivider, appearanceDividerLp);
 
+        content.addView(buildSettingsRow(
+            WorkspaceIconView.CODE, activity.getString(R.string.cl_syntax_theme),
+            activity.getString(syntaxPalette(prefs).label), v -> {
+                if (settingsDialog != null) settingsDialog.dismiss();
+                showSyntaxChooser();
+            }));
+        View syntaxDivider = new View(activity);
+        syntaxDivider.setBackgroundColor(COLOR_BORDER);
+        LinearLayout.LayoutParams syntaxDividerLp = new LinearLayout.LayoutParams(-1, host.dp(1));
+        syntaxDividerLp.setMargins(0, host.dp(10), 0, host.dp(10));
+        content.addView(syntaxDivider, syntaxDividerLp);
+
         String language = prefs.getString(PREF_LANGUAGE, "auto");
         int languageNameId = "pt".equals(language) ? R.string.cl_language_pt
             : "en".equals(language) ? R.string.cl_language_en
@@ -563,10 +575,49 @@ final class WorkspaceSettings {
     }
 
     /** Idioma do Android ou escolha manual. Sem alterar os comandos Lua. */
+    private void showSyntaxChooser() {
+        LuaSyntaxPalette[] palettes = LuaSyntaxPalette.values();
+        int[] names = new int[palettes.length];
+        CharSequence[] previews = new CharSequence[palettes.length];
+        String sample = "local x = 10  -- Lua\nprint(\"CodeLove\")";
+        java.util.List<int[]> spans = LuaSyntax.scan(sample);
+        for (int i = 0; i < palettes.length; i++) {
+            LuaSyntaxPalette palette = palettes[i];
+            names[i] = palette.label;
+            android.text.SpannableString preview = new android.text.SpannableString(sample);
+            for (int[] span : spans) {
+                int color = palette.color(span[2], isLightTheme());
+                preview.setSpan(new android.text.style.ForegroundColorSpan(color),
+                        span[0], span[1], android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            previews[i] = preview;
+        }
+        showChoices(R.string.cl_syntax_theme, names, previews, syntaxPalette(prefs).label,
+                index -> host.changeSyntaxPalette(palettes[index]));
+    }
+
     private void showLanguageChooser() {
+        String[] values = {"auto", "pt", "en", "es"};
+        int[] names = {R.string.cl_theme_auto, R.string.cl_language_pt,
+            R.string.cl_language_en, R.string.cl_language_es};
+        int[] descriptions = {R.string.cl_language_auto_desc, R.string.cl_language_pt_desc,
+            R.string.cl_language_en_desc, R.string.cl_language_es_desc};
+        String current = prefs.getString(PREF_LANGUAGE, "auto");
+        CharSequence[] labels = new CharSequence[values.length];
+        int selected = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(current)) selected = i;
+            labels[i] = activity.getString(descriptions[i]);
+        }
+        showChoices(R.string.cl_language, names, labels, names[selected],
+                index -> host.changeLanguage(values[index]));
+    }
+
+    private void showChoices(int titleId, int[] names, CharSequence[] descriptions,
+                             int selectedLabel, java.util.function.IntConsumer select) {
         if (activity.isFinishing()) return;
 
-        // The header and Cancel stay anchored; only the language options scroll.
+        // The header and Cancel stay anchored; only the options scroll.
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackground(host.box(COLOR_PANEL, 18, false));
@@ -584,7 +635,7 @@ final class WorkspaceSettings {
         header.addView(brand);
 
         TextView title = new TextView(activity);
-        title.setText(activity.getString(R.string.cl_language));
+        title.setText(activity.getString(titleId));
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -599,16 +650,10 @@ final class WorkspaceSettings {
         options.setOrientation(LinearLayout.VERTICAL);
         options.setPadding(host.dp(20), host.dp(4), host.dp(20), host.dp(8));
 
-        String[] values = {"auto", "pt", "en", "es"};
-        int[] names = {R.string.cl_theme_auto, R.string.cl_language_pt,
-            R.string.cl_language_en, R.string.cl_language_es};
-        int[] descriptions = {R.string.cl_language_auto_desc, R.string.cl_language_pt_desc,
-            R.string.cl_language_en_desc, R.string.cl_language_es_desc};
-        String current = prefs.getString(PREF_LANGUAGE, "auto");
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
-        for (int i = 0; i < values.length; i++) {
-            final String value = values[i];
-            boolean selected = value.equals(current);
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            boolean selected = names[i] == selectedLabel;
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -623,8 +668,10 @@ final class WorkspaceSettings {
             name.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             labels.addView(name);
             TextView description = new TextView(activity);
-            description.setText(activity.getString(descriptions[i]));
-            description.setTextColor(COLOR_MUTED);
+            description.setText(descriptions[i]);
+            boolean code = titleId == R.string.cl_syntax_theme;
+            if (code) description.setTypeface(Typeface.MONOSPACE);
+            description.setTextColor(code ? COLOR_TEXT : COLOR_MUTED);
             description.setTextSize(12);
             labels.addView(description);
             row.addView(labels, new LinearLayout.LayoutParams(
@@ -639,7 +686,7 @@ final class WorkspaceSettings {
                 (selected ? activity.getString(R.string.cl_selected) : ""));
             row.setOnClickListener(v -> {
                 dialog.dismiss();
-                host.changeLanguage(value);
+                select.accept(index);
             });
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

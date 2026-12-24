@@ -65,19 +65,6 @@ final class CodeEditor {
     private static final String TAG = "CodeLove";
     private static final long MAX_BYTES = 512L * 1024L;
 
-    private static int COLOR_KEYWORD = 0xFFC4A5FF;
-    private static int COLOR_NUMBER = 0xFFF2A65A;
-    private static int COLOR_STRING = 0xFF7EE0B5;
-    private static int COLOR_COMMENT = 0xFF6B7189;
-
-    /** Mantem realce Lua legivel tanto no escuro quanto no claro. */
-    static void configureSyntaxTheme(boolean light) {
-        COLOR_KEYWORD = light ? 0xFF6E47B9 : 0xFFC4A5FF;
-        COLOR_NUMBER = light ? 0xFFA45112 : 0xFFF2A65A;
-        COLOR_STRING = light ? 0xFF16805A : 0xFF7EE0B5;
-        COLOR_COMMENT = light ? 0xFF66738B : 0xFF6B7189;
-    }
-
     private final Activity activity;
     private final OverlayUi ui;
     private final Listener listener;
@@ -1859,10 +1846,14 @@ final class CodeEditor {
         }
     }
 
-    /** Indicadores arredondados, sem alterar o gesto de arrastar do Sora. */
-    /** Updates the existing Sora instance without replacing its document or listeners. */
-    /** A fresh scheme for each Sora instance, including read-only Node previews. */
+    /** Read-only Node previews keep the original palette. */
     static io.github.rosemoe.sora.widget.schemes.EditorColorScheme createSoraColorScheme() {
+        return createSoraColorScheme(LuaSyntaxPalette.DEFAULT);
+    }
+
+    private static io.github.rosemoe.sora.widget.schemes.EditorColorScheme createSoraColorScheme(
+            LuaSyntaxPalette palette) {
+        boolean light = Workspace.isLightTheme();
         io.github.rosemoe.sora.widget.schemes.EditorColorScheme soraColors =
             new io.github.rosemoe.sora.widget.schemes.EditorColorScheme();
         soraColors.setColor(
@@ -1910,10 +1901,10 @@ final class CodeEditor {
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SELECTION_HANDLE,
             Workspace.COLOR_FOLDER);
-        soraColors.setColor(CodeLoveLuaLanguage.KEYWORD_COLOR_ID, COLOR_KEYWORD);
-        soraColors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, COLOR_NUMBER);
-        soraColors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, COLOR_STRING);
-        soraColors.setColor(CodeLoveLuaLanguage.COMMENT_COLOR_ID, COLOR_COMMENT);
+        soraColors.setColor(CodeLoveLuaLanguage.KEYWORD_COLOR_ID, palette.color(LuaSyntax.KEYWORD, light));
+        soraColors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, palette.color(LuaSyntax.NUMBER, light));
+        soraColors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, palette.color(LuaSyntax.STRING, light));
+        soraColors.setColor(CodeLoveLuaLanguage.COMMENT_COLOR_ID, palette.color(LuaSyntax.COMMENT, light));
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.PROBLEM_ERROR,
             Workspace.isLightTheme() ? 0xFFB3261E : 0xFFFF8C86);
@@ -1942,7 +1933,9 @@ final class CodeEditor {
 
     void applySoraAppearance() {
         if (luaDiagnostics != null) luaDiagnostics.applyAppearance();
-        soraInput.setColorScheme(createSoraColorScheme());
+        LuaSyntaxPalette palette = Workspace.syntaxPalette(
+            activity.getSharedPreferences("codelove", android.content.Context.MODE_PRIVATE));
+        soraInput.setColorScheme(createSoraColorScheme(palette));
         final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
         final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC;
         // Mantem o scroll arrastavel do Sora, com indicador neutro arredondado.

@@ -7,6 +7,11 @@
     <string name="cl_settings_close">Cerrar configuración</string>
     <string name="cl_settings_desc">Preferencias e información de la aplicación</string>
     <string name="cl_appearance">Apariencia</string>
+    <string name="cl_syntax_theme">Colores de sintaxis</string>
+    <string name="cl_syntax_default">Predeterminado</string>
+    <string name="cl_syntax_ocean">Océano</string>
+    <string name="cl_syntax_sunset">Atardecer</string>
+    <string name="cl_syntax_forest">Bosque</string>
     <string name="cl_theme_status">Tema: %1$s</string>
     <string name="cl_theme_auto_android">Automático (Android)</string>
     <string name="cl_theme_auto">Automático</string>

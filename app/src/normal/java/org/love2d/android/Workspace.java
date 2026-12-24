@@ -47,6 +47,7 @@ public final class Workspace {
     static final String PREF_WORKSPACE_ORIENTATION = "workspace_orientation";
     static final String PREF_APPEARANCE = "appearance_theme";
     private static final String PREF_ACCENT = "appearance_accent";
+    private static final String PREF_SYNTAX = "editor_syntax_palette";
     static final String PREF_LANGUAGE = "workspace_language";
     private static final String PREF_PANEL_FRACTION = "landscape_panel_fraction";
     private static volatile Workspace currentInstance;
@@ -128,7 +129,6 @@ public final class Workspace {
             COLOR_ACCENT_TEXT = 0xFF0D0F16;
         }
         COLOR_FOLDER = activeAccent.color(lightThemeActive);
-        CodeEditor.configureSyntaxTheme(lightThemeActive);
     }
 
     private static boolean resolveLightTheme(String selected, Context context) {
@@ -652,6 +652,16 @@ public final class Workspace {
         }
 
         applyAppearancePreference(PREF_APPEARANCE, selected);
+    }
+
+    static LuaSyntaxPalette syntaxPalette(SharedPreferences prefs) {
+        return LuaSyntaxPalette.fromId(prefs.getString(PREF_SYNTAX, LuaSyntaxPalette.DEFAULT.id));
+    }
+
+    void changeSyntaxPalette(LuaSyntaxPalette selected) {
+        if (selected == syntaxPalette(prefs)) return;
+        prefs.edit().putString(PREF_SYNTAX, selected.id).apply();
+        if (editor != null) editor.applySoraAppearance();
     }
 
     void changeAccent(CodeLoveAccent selected) {
