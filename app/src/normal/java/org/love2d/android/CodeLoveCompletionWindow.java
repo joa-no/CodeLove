@@ -26,6 +26,7 @@ import io.github.rosemoe.sora.event.Unsubscribe;
 import io.github.rosemoe.sora.lang.completion.CompletionItem;
 import io.github.rosemoe.sora.widget.component.EditorAutoCompletion;
 import io.github.rosemoe.sora.widget.component.EditorCompletionAdapter;
+import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
 
 final class CodeLoveCompletionWindow extends EditorAutoCompletion {
     private final CodeLoveCompletionAdapter rows;
@@ -33,7 +34,7 @@ final class CodeLoveCompletionWindow extends EditorAutoCompletion {
 
     CodeLoveCompletionWindow(io.github.rosemoe.sora.widget.CodeEditor editor) {
         super(editor);
-        rows = new CodeLoveCompletionAdapter();
+        rows = new CodeLoveCompletionAdapter(editor);
         setAdapter(rows);
         // Nao aplicar o destaque generico do Sora por cima do prefixo proprio.
         setHighlightMatchedLabel(false);
@@ -116,6 +117,12 @@ final class CodeLoveCompletionWindow extends EditorAutoCompletion {
     }
 
     private static final class CodeLoveCompletionAdapter extends EditorCompletionAdapter {
+        private final io.github.rosemoe.sora.widget.CodeEditor editor;
+
+        CodeLoveCompletionAdapter(io.github.rosemoe.sora.widget.CodeEditor editor) {
+            this.editor = editor;
+        }
+
         @Override
         public int getItemHeight() {
             float dp = getContext().getResources().getDisplayMetrics().density;
@@ -146,20 +153,21 @@ final class CodeLoveCompletionWindow extends EditorAutoCompletion {
             String candidate = item.label == null ? "" : item.label.toString();
             SpannableString styled = new SpannableString(candidate);
             int typedLength = Math.min(candidate.length(), Math.max(0, item.prefixLength));
-            int matched = Workspace.accent().matchedText(Workspace.isLightTheme());
+            EditorColorScheme scheme = editor.getColorScheme();
+            int matched = scheme.getColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED);
             if (typedLength > 0) {
                 styled.setSpan(new ForegroundColorSpan(matched),
                     0, typedLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             if (typedLength < candidate.length()) {
-                styled.setSpan(new ForegroundColorSpan(Workspace.COLOR_MUTED),
+                styled.setSpan(new ForegroundColorSpan(scheme.getColor(EditorColorScheme.COMPLETION_WND_TEXT_SECONDARY)),
                     typedLength, candidate.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             text.setText(styled);
 
             if (selected) {
                 GradientDrawable selectedBackground = new GradientDrawable();
-                selectedBackground.setColor(Workspace.accent().completionBackground(Workspace.isLightTheme()));
+                selectedBackground.setColor(scheme.getColor(EditorColorScheme.COMPLETION_WND_ITEM_CURRENT));
                 selectedBackground.setCornerRadius(6 * density);
                 text.setBackground(selectedBackground);
             } else {

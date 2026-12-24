@@ -22,7 +22,30 @@ public final class EditorRuntimeCheck {
         if (!actual.equals(Set.of(expected))) throw new AssertionError(prefix + " -> " + actual);
     }
 
+    private static void syntax(String code, String... expected) {
+        var tokens = LuaSyntax.scan(code);
+        var actual = new java.util.ArrayList<String>();
+        int end = 0;
+        for (int[] token : tokens) {
+            if (token[0] < end || token[1] <= token[0] || token[1] > code.length()) {
+                throw new AssertionError("Invalid syntax span");
+            }
+            actual.add(code.substring(token[0], token[1]) + ":" + token[2]);
+            end = token[1];
+        }
+        if (!actual.equals(java.util.List.of(expected))) throw new AssertionError(actual);
+    }
+
     public static void main(String[] args) throws Exception {
+        syntax("local x = 10 -- Lua", "local:0", "x:4", "=:6", "10:1", "-- Lua:3");
+        syntax("love.graphics.print(\"hello\", player.x + 1)",
+                "love:7", ".:6", "graphics:7", ".:6", "print:7", "\"hello\":2",
+                "player:4", ".:6", "x:4", "+:6", "1:1");
+        syntax("function player:move() end", "function:0", "player:4", "::6", "move:5", "end:0");
+        syntax("object.love.draw() .. name", "object:4", ".:6", "love:4", ".:6",
+                "draw:5", ".:6", ".:6", "name:4");
+        syntax("-- love.draw()\nprint([[love.draw()]])", "-- love.draw():3", "print:5",
+                "[[love.draw()]]:2");
         config("", false);
         config("\ufeff \t\r\n", false);
         config(" \nfunction love.conf(t) t.window.resizable = false end", true);

@@ -42,6 +42,10 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
     static final int NUMBER_COLOR_ID = 202;
     static final int STRING_COLOR_ID = 203;
     static final int COMMENT_COLOR_ID = 204;
+    static final int IDENTIFIER_COLOR_ID = 205;
+    static final int FUNCTION_COLOR_ID = 206;
+    static final int OPERATOR_COLOR_ID = 207;
+    static final int API_COLOR_ID = 208;
 
     private static final Pattern BLOCK_KEYWORD = Pattern.compile(
         "(?s).*\\b(then|do|else|repeat)\\s*$");
@@ -160,6 +164,10 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
             case LuaSyntax.NUMBER: return NUMBER_COLOR_ID;
             case LuaSyntax.STRING: return STRING_COLOR_ID;
             case LuaSyntax.COMMENT: return COMMENT_COLOR_ID;
+            case LuaSyntax.IDENTIFIER: return IDENTIFIER_COLOR_ID;
+            case LuaSyntax.FUNCTION: return FUNCTION_COLOR_ID;
+            case LuaSyntax.OPERATOR: return OPERATOR_COLOR_ID;
+            case LuaSyntax.API: return API_COLOR_ID;
             default: return EditorColorScheme.TEXT_NORMAL;
         }
     }

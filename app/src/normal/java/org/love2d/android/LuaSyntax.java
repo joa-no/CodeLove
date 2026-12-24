@@ -19,6 +19,10 @@ final class LuaSyntax {
     static final int NUMBER = 1;
     static final int STRING = 2;
     static final int COMMENT = 3;
+    static final int IDENTIFIER = 4;
+    static final int FUNCTION = 5;
+    static final int OPERATOR = 6;
+    static final int API = 7;
 
     private static final Set<String> KEYWORDS = new HashSet<String>(Arrays.asList(
         "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto",
@@ -37,6 +41,7 @@ final class LuaSyntax {
         List<String> tables = new ArrayList<>();
         String path = null;
         char previous = 0;
+        boolean loveChain = false;
         List<int[]> out = new ArrayList<int[]>();
         int n = text.length();
         int i = 0;
@@ -66,6 +71,9 @@ final class LuaSyntax {
             }
             char before = previous;
             previous = c;
+            if ((!isIdentStart(c) && c != '.' && c != ':') || (c == '.' && before == '.')) {
+                loveChain = false;
+            }
             // Preserve the assignment target across whitespace and comments.
             // A null entry isolates anonymous constructors from their parent.
             String prior = path;
@@ -114,23 +122,34 @@ final class LuaSyntax {
                 }
                 String word = text.substring(i, end);
                 if (KEYWORDS.contains(word)) {
+                    loveChain = false;
                     out.add(new int[]{i, end, KEYWORD});
                     if (names != null && (word.equals("local") || word.equals("function"))) {
                         collectDeclaration(text, end, word.equals("function"), names);
                     }
-                } else if (names != null) {
-                    if (before == '.') {
-                        path = member(prior, word);
-                    } else if (tables.isEmpty()) {
-                        if (before != ':') path = word;
-                    } else if (before == '{' || before == ',' || before == ';') {
-                        path = member(tables.get(tables.size() - 1), word);
+                } else {
+                    boolean memberAccess = before == '.' || before == ':';
+                    loveChain = memberAccess ? loveChain : word.equals("love");
+                    int next = skipSpace(text, end);
+                    boolean call = next < n && text.charAt(next) == '(';
+                    out.add(new int[]{i, end, loveChain ? API : call ? FUNCTION : IDENTIFIER});
+                    if (names != null) {
+                        if (before == '.') {
+                            path = member(prior, word);
+                        } else if (tables.isEmpty()) {
+                            if (before != ':') path = word;
+                        } else if (before == '{' || before == ',' || before == ';') {
+                            path = member(tables.get(tables.size() - 1), word);
+                        }
                     }
                 }
                 i = end;
                 continue;
             }
 
+            if ("+-*/%^#=~<>.:&|".indexOf(c) >= 0) {
+                out.add(new int[]{i, i + 1, OPERATOR});
+            }
             i++;
         }
         return out;

@@ -7,11 +7,13 @@
     <string name="cl_settings_close">Cerrar configuración</string>
     <string name="cl_settings_desc">Preferencias e información de la aplicación</string>
     <string name="cl_appearance">Apariencia</string>
-    <string name="cl_syntax_theme">Colores de sintaxis</string>
-    <string name="cl_syntax_default">Predeterminado</string>
+    <string name="cl_syntax_theme">Temas del editor</string>
+    <string name="cl_syntax_default">CodeLove (predeterminado)</string>
     <string name="cl_syntax_ocean">Océano</string>
     <string name="cl_syntax_sunset">Atardecer</string>
     <string name="cl_syntax_forest">Bosque</string>
+    <string name="cl_syntax_amoled">AMOLED</string>
+    <string name="cl_syntax_dracula">Drácula</string>
     <string name="cl_theme_status">Tema: %1$s</string>
     <string name="cl_theme_auto_android">Automático (Android)</string>
     <string name="cl_theme_auto">Automático</string>

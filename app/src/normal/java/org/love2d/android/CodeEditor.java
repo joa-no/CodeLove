@@ -41,6 +41,8 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.Locale;
 
+import io.github.rosemoe.sora.widget.schemes.EditorColorScheme;
+
 final class CodeEditor {
     interface Storage {
         String readText(File file, long maxBytes) throws IOException;
@@ -1847,97 +1849,79 @@ final class CodeEditor {
     }
 
     /** Read-only Node previews keep the original palette. */
-    static io.github.rosemoe.sora.widget.schemes.EditorColorScheme createSoraColorScheme() {
+    static EditorColorScheme createSoraColorScheme() {
         return createSoraColorScheme(LuaSyntaxPalette.DEFAULT);
     }
 
-    private static io.github.rosemoe.sora.widget.schemes.EditorColorScheme createSoraColorScheme(
-            LuaSyntaxPalette palette) {
+    private static EditorColorScheme createSoraColorScheme(LuaSyntaxPalette palette) {
         boolean light = Workspace.isLightTheme();
-        io.github.rosemoe.sora.widget.schemes.EditorColorScheme soraColors =
-            new io.github.rosemoe.sora.widget.schemes.EditorColorScheme();
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.WHOLE_BACKGROUND,
-            Workspace.COLOR_PANEL);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER_BACKGROUND,
-            Workspace.COLOR_PANEL);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_NORMAL,
-            Workspace.COLOR_TEXT);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER,
-            Workspace.COLOR_MUTED);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER_CURRENT,
-            Workspace.COLOR_FOLDER);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SELECTION_INSERT,
-            Workspace.COLOR_FOLDER);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SELECTED_TEXT_BACKGROUND,
-            Workspace.accent().selection(Workspace.isLightTheme()));
-        // Janela de autocomplete: reutiliza a paleta real do CodeLove,
-        // inclusive quando a aparencia estiver no tema claro/automatico.
-        // O layout padrao do Sora ja suporta bordas arredondadas (8dp).
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_BACKGROUND,
-            Workspace.COLOR_FIELD);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_CORNER,
-            Workspace.COLOR_BORDER);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_TEXT_PRIMARY,
-            Workspace.COLOR_TEXT);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_TEXT_SECONDARY,
-            Workspace.COLOR_MUTED);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_TEXT_MATCHED,
-            Workspace.COLOR_FOLDER);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.COMPLETION_WND_ITEM_CURRENT,
-            Workspace.accent().completionBackground(Workspace.isLightTheme()));
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SELECTION_HANDLE,
-            Workspace.COLOR_FOLDER);
-        soraColors.setColor(CodeLoveLuaLanguage.KEYWORD_COLOR_ID, palette.color(LuaSyntax.KEYWORD, light));
-        soraColors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, palette.color(LuaSyntax.NUMBER, light));
-        soraColors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, palette.color(LuaSyntax.STRING, light));
-        soraColors.setColor(CodeLoveLuaLanguage.COMMENT_COLOR_ID, palette.color(LuaSyntax.COMMENT, light));
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.PROBLEM_ERROR,
-            Workspace.isLightTheme() ? 0xFFB3261E : 0xFFFF8C86);
-        // Paleta neutra para controles utilitarios; a cor primaria fica nos destaques.
-        // Cores compartilhadas entre o tema Sora e os indicadores arredondados.
-        final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
-        final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC;
-        final int actionIconColor = Workspace.isLightTheme() ? 0xFF596173 : 0xFFC9CEDA;
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SCROLL_BAR_THUMB,
-            scrollNormalColor);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SCROLL_BAR_THUMB_PRESSED,
-            scrollPressedColor);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.SCROLL_BAR_TRACK,
-            0x00000000);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_ACTION_WINDOW_BACKGROUND,
-            Workspace.COLOR_FIELD);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_ACTION_WINDOW_ICON_COLOR,
-            actionIconColor);
-        return soraColors;
+        LuaSyntaxPalette.Surface surface = palette.surface(light);
+        boolean standard = surface == null;
+        int background = standard ? Workspace.COLOR_PANEL : surface.background();
+        int text = standard ? Workspace.COLOR_TEXT : surface.text();
+        int muted = standard ? Workspace.COLOR_MUTED : surface.muted();
+        int accent = standard ? Workspace.COLOR_FOLDER : surface.accent();
+        int popup = standard ? Workspace.COLOR_FIELD : surface.popup();
+        int border = standard ? Workspace.COLOR_BORDER : surface.border();
+        int selection = standard ? Workspace.accent().selection(light) : surface.selection();
+        int matched = standard ? Workspace.accent().matchedText(light) : accent;
+        int completionSelection = standard ? Workspace.accent().completionBackground(light)
+            : surface.currentLine();
+        int scrollNormal = standard ? (light ? 0xFF777777 : 0xFFAAAAAA) : muted;
+        int scrollPressed = standard ? (light ? 0xFF555555 : 0xFFCCCCCC) : accent;
+        int actionIcon = standard ? (light ? 0xFF596173 : 0xFFC9CEDA) : text;
+
+        EditorColorScheme colors = new EditorColorScheme();
+        colors.setColor(EditorColorScheme.WHOLE_BACKGROUND, background);
+        colors.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, background);
+        colors.setColor(EditorColorScheme.TEXT_NORMAL, text);
+        colors.setColor(EditorColorScheme.LINE_NUMBER, muted);
+        colors.setColor(EditorColorScheme.LINE_NUMBER_CURRENT, accent);
+        colors.setColor(EditorColorScheme.SELECTION_INSERT, accent);
+        colors.setColor(EditorColorScheme.SELECTION_HANDLE, accent);
+        colors.setColor(EditorColorScheme.SELECTED_TEXT_BACKGROUND, selection);
+        colors.setColor(EditorColorScheme.COMPLETION_WND_BACKGROUND, popup);
+        colors.setColor(EditorColorScheme.COMPLETION_WND_CORNER, border);
+        colors.setColor(EditorColorScheme.COMPLETION_WND_TEXT_PRIMARY, text);
+        colors.setColor(EditorColorScheme.COMPLETION_WND_TEXT_SECONDARY, muted);
+        colors.setColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED, matched);
+        colors.setColor(EditorColorScheme.COMPLETION_WND_ITEM_CURRENT, completionSelection);
+        colors.setColor(EditorColorScheme.PROBLEM_ERROR, light ? 0xFFB3261E : 0xFFFF8C86);
+        colors.setColor(EditorColorScheme.SCROLL_BAR_THUMB, scrollNormal);
+        colors.setColor(EditorColorScheme.SCROLL_BAR_THUMB_PRESSED, scrollPressed);
+        colors.setColor(EditorColorScheme.SCROLL_BAR_TRACK, 0x00000000);
+        colors.setColor(EditorColorScheme.TEXT_ACTION_WINDOW_BACKGROUND, popup);
+        colors.setColor(EditorColorScheme.TEXT_ACTION_WINDOW_ICON_COLOR, actionIcon);
+        // Preserve the original Sora defaults for the CodeLove theme and Node previews.
+        if (!standard) {
+            colors.setColor(EditorColorScheme.LINE_DIVIDER, border);
+            colors.setColor(EditorColorScheme.CURRENT_LINE, surface.currentLine());
+            colors.setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_BACKGROUND, surface.currentLine());
+            colors.setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_BORDER, accent);
+            colors.setColor(EditorColorScheme.BLOCK_LINE, border);
+            colors.setColor(EditorColorScheme.BLOCK_LINE_CURRENT, muted);
+            colors.setColor(EditorColorScheme.LINE_NUMBER_PANEL, popup);
+            colors.setColor(EditorColorScheme.LINE_NUMBER_PANEL_TEXT, text);
+        }
+        colors.setColor(CodeLoveLuaLanguage.KEYWORD_COLOR_ID, palette.color(LuaSyntax.KEYWORD, light, text));
+        colors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, palette.color(LuaSyntax.NUMBER, light, text));
+        colors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, palette.color(LuaSyntax.STRING, light, text));
+        colors.setColor(CodeLoveLuaLanguage.COMMENT_COLOR_ID, palette.color(LuaSyntax.COMMENT, light, text));
+        colors.setColor(CodeLoveLuaLanguage.IDENTIFIER_COLOR_ID, palette.color(LuaSyntax.IDENTIFIER, light, text));
+        colors.setColor(CodeLoveLuaLanguage.FUNCTION_COLOR_ID, palette.color(LuaSyntax.FUNCTION, light, text));
+        colors.setColor(CodeLoveLuaLanguage.OPERATOR_COLOR_ID, palette.color(LuaSyntax.OPERATOR, light, text));
+        colors.setColor(CodeLoveLuaLanguage.API_COLOR_ID, palette.color(LuaSyntax.API, light, text));
+        return colors;
     }
 
     void applySoraAppearance() {
         if (luaDiagnostics != null) luaDiagnostics.applyAppearance();
         LuaSyntaxPalette palette = Workspace.syntaxPalette(
             activity.getSharedPreferences("codelove", android.content.Context.MODE_PRIVATE));
-        soraInput.setColorScheme(createSoraColorScheme(palette));
-        final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;
-        final int scrollPressedColor = Workspace.isLightTheme() ? 0xFF555555 : 0xFFCCCCCC;
+        EditorColorScheme scheme = createSoraColorScheme(palette);
+        soraInput.setColorScheme(scheme);
+        final int scrollNormalColor = scheme.getColor(EditorColorScheme.SCROLL_BAR_THUMB);
+        final int scrollPressedColor = scheme.getColor(EditorColorScheme.SCROLL_BAR_THUMB_PRESSED);
         // Mantem o scroll arrastavel do Sora, com indicador neutro arredondado.
         StateListDrawable scrollbarThumb = new StateListDrawable();
         scrollbarThumb.addState(new int[]{android.R.attr.state_pressed},
@@ -1956,10 +1940,15 @@ final class CodeEditor {
         io.github.rosemoe.sora.widget.component.EditorTextActionWindow selectionWindow =
             soraInput.getComponent(
                 io.github.rosemoe.sora.widget.component.EditorTextActionWindow.class);
-        GradientDrawable selectionBackground = box(Workspace.COLOR_FIELD, 14, true);
+        LuaSyntaxPalette.Surface surface = palette.surface(Workspace.isLightTheme());
+        GradientDrawable selectionBackground = box(
+            scheme.getColor(EditorColorScheme.TEXT_ACTION_WINDOW_BACKGROUND), 14, true);
+        if (surface != null) {
+            selectionBackground.setStroke(Math.max(1, dp(1)), surface.border());
+        }
         selectionWindow.getView().setBackground(selectionBackground);
         selectionWindow.getView().setElevation(dp(7));
-        styleSelectionActions(selectionWindow.getView());
+        styleSelectionActions(selectionWindow.getView(), surface);
     }
 
     private Drawable thinScrollThumb(int color, boolean vertical) {
@@ -1975,20 +1964,24 @@ final class CodeEditor {
     }
 
     /** Tematiza os botoes existentes; nao recria suas acoes de edicao. */
-    private void styleSelectionActions(View root) {
+    private void styleSelectionActions(View root, LuaSyntaxPalette.Surface surface) {
         if (!(root instanceof ViewGroup)) return;
         ViewGroup group = (ViewGroup) root;
         for (int i = 0; i < group.getChildCount(); i++) {
             View item = group.getChildAt(i);
             if (item instanceof ImageButton) {
-                GradientDrawable pressed = box(
-                    Workspace.accent().pressedBackground(Workspace.isLightTheme()), 10, false);
+                int background = surface == null ? Workspace.COLOR_FIELD : surface.popup();
+                int pressedColor = surface == null
+                    ? Workspace.accent().pressedBackground(Workspace.isLightTheme()) : surface.selection();
+                int rippleColor = surface == null
+                    ? Workspace.accent().ripple(Workspace.isLightTheme())
+                    : (surface.accent() & 0x00FFFFFF) | 0x30000000;
+                GradientDrawable pressed = box(pressedColor, 10, false);
                 RippleDrawable ripple = new RippleDrawable(
-                    ColorStateList.valueOf(Workspace.accent().ripple(Workspace.isLightTheme())),
-                    box(Workspace.COLOR_FIELD, 10, false), pressed);
+                    ColorStateList.valueOf(rippleColor), box(background, 10, false), pressed);
                 item.setBackground(ripple);
             } else if (item instanceof ViewGroup) {
-                styleSelectionActions(item);
+                styleSelectionActions(item, surface);
             }
         }
     }
