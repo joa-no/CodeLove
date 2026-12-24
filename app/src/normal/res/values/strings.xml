@@ -92,7 +92,6 @@
     <string name="cl_cannot_move">Could not move the item.</string>
     <string name="cl_choose_folder_failure">Could not open the Android folder picker.</string>
     <string name="cl_folder_selected">Folder selected successfully.</string>
-    <string name="cl_android_folder_error">Android encountered an unexpected error processing this folder. Try again.</string>
     <string name="cl_create">Create</string>
     <string name="cl_invalid_file_name">Invalid file name.</string>
     <string name="cl_invalid_folder_name">Invalid folder name.</string>
@@ -120,12 +119,9 @@
     <string name="cl_saf_identify">Could not identify the selected folder.</string>
     <string name="cl_saf_access">Android could not access the selected folder. Select it again.</string>
     <string name="cl_saf_identify_retry">Could not identify the selected folder. Try again.</string>
-    <string name="cl_saf_invalid_project">Invalid project folder.</string>
+
     <string name="cl_saf_permission">This folder did not grant read and write permission.</string>
-    <string name="cl_saf_persist">Android could not save permanent access to this folder.</string>
-    <string name="cl_saf_persist_verify">Android did not confirm permanent access to this folder.</string>
-    <string name="cl_saf_register_save">Access was granted, but the project registration could not be saved.</string>
-    <string name="cl_saf_register_failure">Could not register this folder in CodeLove.</string>
+
     <string name="cl_back_to_codelove">Back to CodeLove</string>
     <string name="cl_fileops_enter">Enter a name.</string>
     <string name="cl_fileops_disallowed">This name is not allowed.</string>
@@ -674,4 +670,22 @@
     <string name="cl_node_delta_scope">dt can only be used by actions executed within love.update. Disconnect the link or move the calculation to love.update.</string>
     <string name="cl_node_delta_help">The numeric dt output is the elapsed time in seconds since the previous update. Use it in calculations executed within love.update, for example speed × dt.</string>
     <string name="cl_node_graphic_center">Center</string>
+    <string name="cl_storage_permission_title">Storage access</string>
+    <string name="cl_storage_permission_detail">Allow storage access to select and edit project folders directly on your device.</string>
+    <string name="cl_storage_permission_action">Allow access</string>
+    <string name="cl_storage_permission_denied">Storage access was not granted. Select a folder again to retry.</string>
+    <string name="cl_local_access_lost">The project folder is unavailable. Check storage access or select the folder again.</string>
+    <string name="cl_storage_register_failed">Could not save the selected project folder.</string>
+    <string name="cl_storage_locations">Storage locations</string>
+    <string name="cl_storage_internal">Internal storage</string>
+    <string name="cl_storage_parent">‹ Parent folder</string>
+    <string name="cl_storage_new_folder">New folder</string>
+    <string name="cl_storage_folder_name">Folder name</string>
+    <string name="cl_storage_no_subfolders">No subfolders</string>
+    <string name="cl_storage_resolve_legacy">Resolve the pending recovery of the previous project before changing its storage.</string>
+    <string name="cl_storage_legacy_recovery">Recover previous project</string>
+    <string name="cl_storage_keep_legacy">The previous SAF project has pending recovery. Continue with the new folder and keep those recovery records for later?</string>
+    <string name="cl_storage_continue">Continue</string>
+    <string name="cl_storage_legacy_reauthorize">Select the original SAF folder again to restore access to its pending recovery.</string>
+    <string name="cl_storage_legacy_wrong_folder">Select the same previously authorized folder.</string>
 </resources>

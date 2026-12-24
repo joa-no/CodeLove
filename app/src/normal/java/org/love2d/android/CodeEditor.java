@@ -915,10 +915,10 @@ final class CodeEditor {
         }
     }
 
-    boolean hasPendingNodeRecovery(ProjectStorage saf) {
-        if (saf == null) return false;
+    boolean hasPendingRecovery(ProjectStorage storage) {
+        if (storage == null) return false;
         try {
-            return !recovery.pendingNodeTargets(saf.recoveryProject()).isEmpty();
+            return !recovery.pendingTargets(storage.recoveryProject()).isEmpty();
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot inspect recovery records", error);
             return false;

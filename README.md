@@ -50,7 +50,7 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 ## Features
 
 - Lua and LÖVE syntax highlighting, autocomplete, parameter hints, auto-pairs, indentation and line numbers.
-- File tabs, explicit saving and direct project-folder access through Android's Storage Access Framework (SAF).
+- File tabs, explicit saving and direct local project-folder access with a built-in folder picker. Android's Storage Access Framework (SAF) is used for import and export.
 - Experimental Node Editor (1.4.0 development branch): visual Lua/LÖVE programming in landscape mode. The regular text editor remains the primary editor.
 - Create, move, rename and delete files and folders.
 - Run and restart projects with the integrated LÖVE runtime, or open `.love` archives directly and import them as editable projects.

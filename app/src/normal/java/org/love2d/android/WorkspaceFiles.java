@@ -55,6 +55,7 @@ final class WorkspaceFiles {
     private TextView selectionCount;
     private View moveSelectionButton, deleteSelectionButton;
     private EditText search;
+    private TextView projectPath;
     private TextView treeLanguageNote;
     private int treeLanguageNoteRes;
 
@@ -79,6 +80,15 @@ final class WorkspaceFiles {
     void populatePanel(LinearLayout panel) {
         panel.addView(buildSearch(), new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        projectPath = new TextView(activity);
+        projectPath.setTextSize(12);
+        projectPath.setMaxLines(2);
+        projectPath.setEllipsize(TextUtils.TruncateAt.START);
+        projectPath.setPadding(host.dp(6), host.dp(5), host.dp(6), 0);
+        host.bindAppearance(() -> projectPath.setTextColor(COLOR_MUTED));
+        projectPath.setVisibility(View.GONE);
+        panel.addView(projectPath, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView scroll = new ScrollView(activity);
         treeBox = new LinearLayout(activity);
@@ -214,6 +224,12 @@ final class WorkspaceFiles {
 
     void renderTree() {
         updateSelectionFooter();
+        if (projectPath != null) {
+            ProjectStorage storage = host.storage();
+            boolean local = storage != null && storage.isLocal();
+            projectPath.setVisibility(local ? View.VISIBLE : View.GONE);
+            if (local) projectPath.setText(storage.getRoot().getAbsolutePath());
+        }
         treeBox.removeAllViews();
         visibleTreeRows.clear();
         treeLanguageNote = null;

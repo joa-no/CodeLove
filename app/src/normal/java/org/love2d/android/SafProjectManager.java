@@ -3,7 +3,6 @@
 
 package org.love2d.android;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -18,11 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Registra as pastas escolhidas pelo usuario e valida a raiz do projeto.
- *
- * Este componente nao cria copia de trabalho. A URI SAF persistida e a fonte
- * de verdade do projeto externo; o acesso aos documentos e feito por
- * ProjectStorage.
+ * SAF import destination inspection and transitional restoration of old projects.
+ * New workspace selections are registered by LocalProjectManager.
  */
 final class SafProjectManager {
     private static final String PREFS_NAME = "codelove_saf";
@@ -65,18 +61,6 @@ final class SafProjectManager {
     }
 
     private SafProjectManager() {
-    }
-
-    static String getDisplayName(Context context, Uri treeUri) {
-        try {
-            String documentId = DocumentsContract.getTreeDocumentId(treeUri);
-            String name = queryDisplayName(context, treeUri, documentId);
-            if (name != null) return name;
-        } catch (Exception ignored) {
-        }
-        String fallback = treeUri == null ? null : treeUri.getLastPathSegment();
-        return fallback == null || fallback.trim().isEmpty()
-            ? context.getString(R.string.cl_fallback_project) : fallback;
     }
 
     static ProjectSelection inspectProject(Context context, Uri treeUri) {
@@ -124,78 +108,30 @@ final class SafProjectManager {
         return null;
     }
 
-    static String register(Activity activity, Uri treeUri, int grantedFlags,
-                           String projectDocumentId, String displayName) {
-        if (treeUri == null || !"content".equals(treeUri.getScheme())
-            || projectDocumentId == null || projectDocumentId.isEmpty()) {
-            return activity.getString(R.string.cl_saf_invalid_project);
-        }
-
-        int requiredFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-        boolean hadPermission = hasPersistedReadWritePermission(activity, treeUri);
-        int persistableFlags = hadPermission
-            ? requiredFlags : (grantedFlags & requiredFlags);
-
-        if (!hadPermission) {
-            if (persistableFlags != requiredFlags) {
-                return activity.getString(R.string.cl_saf_permission);
-            }
-            try {
-                activity.getContentResolver().takePersistableUriPermission(
-                    treeUri, persistableFlags);
-            } catch (SecurityException e) {
-                return activity.getString(R.string.cl_saf_persist);
-            }
-            if (!hasPersistedReadWritePermission(activity, treeUri)) {
-                return activity.getString(R.string.cl_saf_persist_verify);
-            }
-        }
-
-        SharedPreferencesHelper helper =
-            new SharedPreferencesHelper(activity.getSharedPreferences(
-                PREFS_NAME, Context.MODE_PRIVATE));
-
+    /** Accept a renewed grant only for the already registered legacy tree. */
+    static boolean reauthorizeLegacy(Context context, Uri tree, int flags) {
+        List<RegisteredProject> old = getRegisteredProjects(context);
+        if (tree == null || old.isEmpty() || !old.get(0).treeUri.equals(tree)) return false;
+        if (hasPersistedReadWritePermission(context, tree)) return true;
+        int required = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        if ((flags & required) != required) return false;
         try {
-            JSONArray stored = new JSONArray(helper.getProjects());
-            JSONArray projects = new JSONArray();
-
-            JSONObject entry = new JSONObject();
-            entry.put("uri", treeUri.toString());
-            entry.put("projectDocumentId", projectDocumentId);
-            entry.put("name", displayName == null ? activity.getString(R.string.cl_fallback_project) : displayName);
-            entry.put("flags", persistableFlags);
-            projects.put(entry);
-
-            if (!helper.saveProjects(projects.toString())) {
-                if (!hadPermission) releasePermission(activity, treeUri, persistableFlags);
-                return activity.getString(R.string.cl_saf_register_save);
-            }
-
-            // O CodeLove trabalha com um projeto externo ativo por vez.
-            // Depois que a nova selecao foi persistida, descarta autorizacoes
-            // antigas para evitar restaurar uma URI obsoleta na proxima abertura.
-            for (int i = 0; i < stored.length(); i++) {
-                JSONObject previous = stored.optJSONObject(i);
-                if (previous == null) continue;
-                String previousUri = previous.optString("uri", "");
-                if (previousUri.isEmpty() || treeUri.toString().equals(previousUri)) continue;
-                try {
-                    Uri oldTreeUri = Uri.parse(previousUri);
-                    int oldFlags = previous.optInt("flags", requiredFlags) & requiredFlags;
-                    if (oldFlags == 0) oldFlags = requiredFlags;
-                    if (hasPersistedReadWritePermission(activity, oldTreeUri)) {
-                        releasePermission(activity, oldTreeUri, oldFlags);
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-        } catch (Exception e) {
-            if (!hadPermission) releasePermission(activity, treeUri, persistableFlags);
-            return activity.getString(R.string.cl_saf_register_failure);
+            context.getContentResolver().takePersistableUriPermission(tree, required);
+            return hasPersistedReadWritePermission(context, tree);
+        } catch (SecurityException e) {
+            return false;
         }
+    }
 
-        return null;
+    static void clearRegistration(Context context) {
+        List<RegisteredProject> old = getRegisteredProjects(context);
+        if (!context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_PROJECTS).commit()) {
+            android.util.Log.w("CodeLove", "Could not remove legacy project registration");
+            return;
+        }
+        int required = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        for (RegisteredProject project : old) releasePermission(context, project.treeUri, required);
     }
 
     static List<RegisteredProject> getRegisteredProjects(Context context) {
@@ -244,19 +180,4 @@ final class SafProjectManager {
         return false;
     }
 
-    private static final class SharedPreferencesHelper {
-        private final android.content.SharedPreferences prefs;
-
-        SharedPreferencesHelper(android.content.SharedPreferences prefs) {
-            this.prefs = prefs;
-        }
-
-        String getProjects() {
-            return prefs.getString(KEY_PROJECTS, "[]");
-        }
-
-        boolean saveProjects(String value) {
-            return prefs.edit().putString(KEY_PROJECTS, value).commit();
-        }
-    }
 }

@@ -152,7 +152,7 @@ public final class Workspace {
     private final int margin;
 
     private File activeProject = null; // identificador virtual do projeto aberto
-    private volatile ProjectStorage activeSafStorage = null; // fonte direta SAF, quando aplicavel
+    private volatile ProjectStorage activeProjectStorage = null; // selected project storage
 
     private OverlayUi ui;
     private SharedPreferences prefs;
@@ -255,7 +255,7 @@ public final class Workspace {
         workspace.settings.showInitialOrientationChooser();
         workspace.root.post(() -> {
             if (!workspace.disposed && currentInstance == workspace)
-                workspace.editor.showRecoveryNotice(workspace.activeSafStorage);
+                workspace.editor.showRecoveryNotice(workspace.activeProjectStorage);
         });
     }
 
@@ -274,7 +274,7 @@ public final class Workspace {
         drawerProgress = session.drawerOpen ? 1f : 0f;
 
         if (editor != null) {
-            editor.restoreThemeTabs(session.tabs, activeSafStorage);
+            editor.restoreThemeTabs(session.tabs, activeProjectStorage);
         }
         applyLayout();
         files.renderTree();
@@ -1278,6 +1278,16 @@ public final class Workspace {
 
     static void handleActivityResult(Activity activity, int requestCode,
                                      int resultCode, Intent data) {
+        if (requestCode == WorkspaceProjects.REQUEST_LEGACY_RECOVERY_TREE) {
+            Workspace workspace = currentInstance;
+            if (workspace != null && workspace.activity == activity && !workspace.disposed)
+                workspace.projects.handleLegacyRecoveryResult(resultCode, data);
+            return;
+        }
+        if (requestCode == WorkspaceProjects.REQUEST_STORAGE_SETTINGS) {
+            handleStoragePermissionResult(activity);
+            return;
+        }
         if (requestCode == WorkspaceProjects.REQUEST_IMPORT_LOVE_FILE || requestCode == WorkspaceProjects.REQUEST_IMPORT_LOVE_DESTINATION) {
             Workspace workspace = currentInstance;
             if (workspace != null && workspace.activity == activity && !workspace.disposed) {
@@ -1314,32 +1324,12 @@ public final class Workspace {
                 Log.w(TAG, "APK result handler unavailable", e);
             }
         }
-        if (requestCode != WorkspaceProjects.REQUEST_ADD_PROJECT_TREE) return;
+    }
 
+    static void handleStoragePermissionResult(Activity activity) {
         Workspace workspace = currentInstance;
-        if (workspace == null || workspace.activity != activity
-            || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
-
-        try {
-            Uri treeUri = data.getData();
-            int grantedFlags = data.getFlags()
-                & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-
-            SafProjectManager.ProjectSelection selection =
-                SafProjectManager.inspectProject(activity, treeUri);
-            if (!selection.isValid()) {
-                workspace.showProjectNotice(selection.error);
-                return;
-            }
-
-            workspace.projects.finishSafSelection(treeUri, grantedFlags, selection, null);
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Falha inesperada ao processar a pasta selecionada pelo SAF", e);
-            workspace.showProjectNotice(
-                activity.getString(R.string.cl_android_folder_error));
-        }
+        if (workspace != null && workspace.activity == activity && !workspace.disposed)
+            workspace.projects.storagePermissionResult();
     }
 
     static boolean isInside(File file, File dir) {
@@ -1442,7 +1432,7 @@ public final class Workspace {
     }
 
     File project() { return activeProject; }
-    ProjectStorage storage() { return activeSafStorage; }
+    ProjectStorage storage() { return activeProjectStorage; }
     CodeEditor editor() { return editor; }
     OverlayUi overlay() { return ui; }
     boolean isDisposed() { return disposed; }
@@ -1452,5 +1442,5 @@ public final class Workspace {
     LinearLayout placeholder() { return placeholder; }
     WorkspaceIconView saveIcon() { return saveIcon; }
     void setProjectFile(File file) { activeProject = file; }
-    void setProjectStorage(ProjectStorage storage) { activeSafStorage = storage; }
+    void setProjectStorage(ProjectStorage storage) { activeProjectStorage = storage; }
 }

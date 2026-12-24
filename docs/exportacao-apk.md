@@ -12,7 +12,7 @@ Select Universal (default) to preserve all native architectures in the bundled t
 
 ## Size estimate and export progress
 
-The Android settings panel estimates the retained runtime size for the selected ABI plus the saved project size, before project compression. The final signed APK may differ due to compression, icon replacement, alignment and signature overhead. The estimate uses SAF metadata in the background; if a provider does not report file sizes, the estimate is unavailable without blocking export.
+The Android settings panel estimates the retained runtime size for the selected ABI plus the saved project size, before project compression. The final signed APK may differ due to compression, icon replacement, alignment and signature overhead. The estimate uses project file metadata in the background; unavailable sizes do not block export.
 
 Generation shows four real stages (archive, runtime preparation, assembly, signing and verification). The rounded progress bar represents completed stages, not elapsed time. After the signed APK is ready, Android opens the destination picker. Saving has a separate byte-based progress indicator and a final verification step, without artificial delays.
 
@@ -47,7 +47,7 @@ Internet and Vibration are enabled by default; Bluetooth and Microphone are opt-
 The export pipeline is located in `app/src/normal/java/org/love2d/android/`.
 
 1. CI bundles an unsigned standalone LÖVE runtime template in CodeLove.
-2. `GameExportArchive` reads the project via SAF, requires `main.lua`, validates paths and limits, and prepares a temporary `.love` archive.
+2. `GameExportArchive` reads the selected project through ProjectStorage, requires `main.lua`, validates paths and limits, and prepares a temporary `.love` archive.
 3. `OfflineGameApk.writeUnsignedAssets` embeds the game, updates the manifest and icon, preserves native library alignment and adds `META-INF/CODELOVE.txt`.
 4. `OfflineApkSigner` signs the APK with the game's PKCS#12 identity and verifies its signature.
 5. `GameExportApk` saves the APK to the user-selected destination and verifies the written bytes.
@@ -56,12 +56,12 @@ Export does not modify the original project files. Exported games contain the st
 
 ## Recovering an unavailable project
 
-A persisted Android folder grant does not guarantee that the directory still exists. CodeLove checks the saved SAF project before restoring it. If a folder is moved, renamed, removed or its grant is unavailable, the editor remains usable and offers to select the project again. The previous registration is retained until a new selection replaces it; no settings, signing keys or project files are deleted by this recovery.
+CodeLove checks the saved local folder identity, storage permission and actual directory listing before restoring it. If a folder is moved, renamed, removed, replaced or access is unavailable, the editor remains usable and offers to select the project again. The previous registration is retained until a new selection replaces it; no settings, signing keys or project files are deleted by this recovery. Existing SAF projects may be restored temporarily for legacy recovery.
 
 Regression checks on Android (use a disposable project, never a real signing key or valuable project):
-- Select a project inside a granted folder, close CodeLove, rename or move the granted parent externally, then reopen. The editor must open without crashing and offer reselection.
-- Repeat with a deleted project, a revoked grant, and a still-valid folder. The valid project must restore normally.
-- Rename the granted folder while CodeLove is open, then return to the editor. Directory listing must report the access failure rather than crash; open unsaved tabs must not be discarded automatically.
+- Select a local project, close CodeLove, rename or move its folder externally, then reopen. The editor must open without crashing and offer reselection.
+- Repeat with a deleted project, revoked storage access, and a still-valid folder. The valid project must restore normally.
+- Rename the selected folder while CodeLove is open, then return to the editor. Directory listing must report the access failure rather than crash; open unsaved tabs must not be discarded automatically.
 - Install an updated CodeLove APK over an existing installation with an unavailable saved project. Confirm startup succeeds, settings remain unchanged, and a test signing identity remains accessible. Re-select a valid project and verify playback and export.
 
 ## Compatibility

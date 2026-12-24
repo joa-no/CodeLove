@@ -40,6 +40,13 @@ jobs:
         distribution: zulu
         java-version: 17
         cache: gradle
+    - name: Check local project path boundaries
+      run: |
+        mkdir -p "$RUNNER_TEMP/local-storage-paths"
+        javac --release 17 -d "$RUNNER_TEMP/local-storage-paths" \
+          app/src/normal/java/org/love2d/android/LocalStoragePaths.java \
+          app/src/testOffline/java/org/love2d/android/LocalStoragePathsCheck.java
+        java -cp "$RUNNER_TEMP/local-storage-paths" org.love2d.android.LocalStoragePathsCheck
     - name: Check editor text and export safeguards
       run: |
         mkdir -p "$RUNNER_TEMP/editor-safeguards"

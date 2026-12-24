@@ -69,6 +69,21 @@ final class ProjectStorage implements CodeEditor.Storage {
                 rootDocumentId, displayName, treeUri.toString() + "#" + rootDocumentId);
     }
 
+    static ProjectStorage local(Context context, File selected) throws IOException {
+        LocalProjectFileAccess access = new LocalProjectFileAccess(context, selected);
+        Entry root = access.rootEntry();
+        return new ProjectStorage(context, access, root.file, root.uri, root.documentId,
+                root.name, localIdentity(root.file, root.documentId));
+    }
+
+    static String localIdentity(File root, String documentId) {
+        return "local:" + Uri.fromFile(root).toString() + "#" + documentId;
+    }
+
+    boolean isLocal() { return access instanceof LocalProjectFileAccess; }
+
+    String rootIdentity() { return rootDocumentId; }
+
     private ProjectStorage(Context context, ProjectFileAccess access, File root, Uri rootUri,
                            String rootDocumentId, String displayName, String projectIdentity) {
         this.access = access;
@@ -145,10 +160,6 @@ final class ProjectStorage implements CodeEditor.Storage {
 
     String recoveryProject() {
         return projectIdentity;
-    }
-
-    boolean matchesProject(Uri uri, String documentId) {
-        return uri != null && projectIdentity.equals(uri.toString() + "#" + documentId);
     }
 
     synchronized EditorRecoveryStore.Target recoveryTarget(File file) throws IOException {
@@ -429,7 +440,7 @@ final class ProjectStorage implements CodeEditor.Storage {
             return false;
         }
         if (replacement.length > MAX_EDITOR_TEXT_BYTES) {
-            android.util.Log.w("CodeLove", "Arquivo editado excede o limite SAF: " + file);
+            android.util.Log.w("CodeLove", "Arquivo editado excede o limite de tamanho: " + file);
             return false;
         }
 
@@ -464,7 +475,7 @@ final class ProjectStorage implements CodeEditor.Storage {
                 throw verificationError;
             }
         } catch (Exception e) {
-            android.util.Log.w("CodeLove", "Falha ao proteger arquivo SAF antes do Save: "
+            android.util.Log.w("CodeLove", "Falha ao proteger arquivo antes do Save: "
                 + file, e);
             return false;
         }
@@ -472,7 +483,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         try {
             writeDocumentBytes(document, replacement);
             if (!Arrays.equals(replacement, readDocumentBytes(document))) {
-                throw new IOException("O provedor SAF nao confirmou o conteudo salvo.");
+                throw new IOException("O armazenamento nao confirmou o conteudo salvo.");
             }
             try {
                 recovery.delete(EditorRecoveryStore.SAVE, target);
@@ -482,7 +493,7 @@ final class ProjectStorage implements CodeEditor.Storage {
             }
             return true;
         } catch (Exception writeError) {
-            android.util.Log.w("CodeLove", "Falha ao salvar arquivo SAF: " + file,
+            android.util.Log.w("CodeLove", "Falha ao salvar arquivo: " + file,
                 writeError);
             // A partial write and a concurrent external edit cannot reliably
             // be distinguished through SAF. Never overwrite unknown bytes here.
@@ -804,7 +815,7 @@ final class ProjectStorage implements CodeEditor.Storage {
             }
             return ok;
         } catch (Exception e) {
-            android.util.Log.w("CodeLove", "Falha ao apagar documento SAF: " + file, e);
+            android.util.Log.w("CodeLove", "Falha ao apagar documento: " + file, e);
             return false;
         }
     }
@@ -1070,7 +1081,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         }
     }
 
-    private static void validateName(String name) throws IOException {
+    static void validateName(String name) throws IOException {
         if (name == null || name.trim().isEmpty()
             || name.equals(".") || name.equals("..")
             || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
@@ -1078,7 +1089,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         }
     }
 
-    private static String mimeFor(String name) {
+    static String mimeFor(String name) {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         // text/plain faz alguns DocumentsProviders acrescentarem .txt ao nome.
         // Lua e texto para o editor, mas usa um MIME proprio para preservar .lua.

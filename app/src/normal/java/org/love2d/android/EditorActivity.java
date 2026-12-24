@@ -111,6 +111,13 @@ public final class EditorActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == WorkspaceProjects.REQUEST_STORAGE_LEGACY)
+            Workspace.handleStoragePermissionResult(this);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (updater != null && updater.onActivityResult(requestCode)) return;

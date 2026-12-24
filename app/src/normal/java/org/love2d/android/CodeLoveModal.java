@@ -803,7 +803,7 @@ final class CodeLoveModal {
         return body;
     }
 
-    private static Dialog show(Activity activity, android.view.View content) {
+    static Dialog show(Activity activity, android.view.View content) {
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
         dialog.setContentView(content);
         dialog.setCanceledOnTouchOutside(false);
@@ -821,7 +821,7 @@ final class CodeLoveModal {
         return dialog;
     }
 
-    private static TextView button(Activity activity, String name, boolean primary) {
+    static TextView button(Activity activity, String name, boolean primary) {
         TextView view = text(activity, name, 15,
                 primary ? Workspace.actionText(Workspace.COLOR_FOLDER) : Workspace.COLOR_TEXT);
         view.setTypeface(Typeface.DEFAULT_BOLD);
@@ -833,7 +833,7 @@ final class CodeLoveModal {
         return view;
     }
 
-    private static TextView text(Activity activity, String value, int size, int color) {
+    static TextView text(Activity activity, String value, int size, int color) {
         TextView view = new TextView(activity);
         view.setText(value);
         view.setTextColor(color);
@@ -841,7 +841,7 @@ final class CodeLoveModal {
         return view;
     }
 
-    private static GradientDrawable background(Activity activity, int color,
+    static GradientDrawable background(Activity activity, int color,
                                                int radius, boolean border) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(color);

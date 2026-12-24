@@ -5,7 +5,10 @@ package org.love2d.android;
 
 import static org.love2d.android.Workspace.*;
 
+import android.Manifest;
 import android.app.Activity;
+import android.os.Build;
+import android.provider.Settings;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.Log;
@@ -17,12 +20,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Project restoration, SAF selection, .love import and verified export entry points. */
+/** Local project selection/restoration, SAF import and verified export entry points. */
 final class WorkspaceProjects {
     private final Workspace host;
     private final Activity activity;
     private final RelativeLayout root;
-    static final int REQUEST_ADD_PROJECT_TREE = 4102;
+    static final int REQUEST_STORAGE_SETTINGS = 4210;
+    static final int REQUEST_STORAGE_LEGACY = 4211;
+    static final int REQUEST_LEGACY_RECOVERY_TREE = 4212;
     static final int REQUEST_IMPORT_LOVE_FILE = 4190;
     static final int REQUEST_IMPORT_LOVE_DESTINATION = 4191;
     private Uri pendingLoveImport;
@@ -40,6 +45,23 @@ final class WorkspaceProjects {
     boolean isCheckingExport() { return checkingExportProject; }
 
     void importPreviouslyRegisteredProjects() {
+        LocalProjectManager.Selection local = LocalProjectManager.saved(activity);
+        if (local != null) {
+            try {
+                ProjectStorage storage = LocalProjectManager.restore(activity, local);
+                storage.list(storage.getRoot());
+                attachRestoredProject(storage);
+                ProjectStorage legacy = legacyProject();
+                if (legacy != null && !hasLegacyRecovery(legacy))
+                    SafProjectManager.clearRegistration(activity);
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "Cannot restore local project", e);
+                host.showProjectNotice(activity.getString(R.string.cl_local_access_lost));
+            }
+            return;
+        }
+        // Legacy SAF selections remain available until the user selects a local
+        // folder. No URI-to-path guess or unattended recovery migration.
         List<SafProjectManager.RegisteredProject> projects =
             SafProjectManager.getRegisteredProjects(activity);
         if (projects.isEmpty()) return;
@@ -65,6 +87,10 @@ final class WorkspaceProjects {
             host.showProjectNotice(activity.getString(R.string.cl_access_lost));
             return;
         }
+        attachRestoredProject(storage);
+    }
+
+    private void attachRestoredProject(ProjectStorage storage) {
         host.setProjectStorage(storage);
         host.setProjectFile(storage.getRoot());
         host.files.expand(host.project());
@@ -81,12 +107,13 @@ final class WorkspaceProjects {
     void showAddMenu(View anchor) {
         if (importingLove || host.files.isBatchInProgress()) return;
         if (host.project() == null || host.storage() == null) {
-            List<String> labels = Arrays.asList(
-                activity.getString(R.string.cl_select_main_folder),
-                activity.getString(R.string.cl_love_import));
-            List<Runnable> actions = Arrays.asList(this::addExistingProject, this::chooseLoveImport);
-            host.overlay().showMenu(anchor, labels, actions, Arrays.asList(
-                    WorkspaceIconView.FOLDER, WorkspaceIconView.ANDROID));
+            List<String> labels = new ArrayList<>(Arrays.asList(
+                    activity.getString(R.string.cl_select_main_folder),
+                    activity.getString(R.string.cl_love_import)));
+            List<Runnable> actions = new ArrayList<>(Arrays.asList(this::addExistingProject, this::chooseLoveImport));
+            List<Integer> icons = new ArrayList<>(Arrays.asList(WorkspaceIconView.FOLDER, WorkspaceIconView.ANDROID));
+            addLegacyAction(labels, actions, icons);
+            host.overlay().showMenu(anchor, labels, actions, icons);
             return;
         }
 
@@ -109,13 +136,14 @@ final class WorkspaceProjects {
         icons.add(WorkspaceIconView.ANDROID);
         actions.add(this::chooseLoveImport);
         final ProjectStorage storage = host.storage();
-        if (host.editor().hasPendingNodeRecovery(storage)) {
+        if (host.editor().hasPendingRecovery(storage)) {
             labels.add(activity.getString(R.string.cl_recovery_title));
             icons.add(WorkspaceIconView.UNDO);
             actions.add(() -> {
                 if (!host.isDisposed() && host.storage() == storage) host.editor().showRecoveryNotice(storage);
             });
         }
+        addLegacyAction(labels, actions, icons);
         host.overlay().showMenu(anchor, labels, actions, icons);
     }
 
@@ -295,32 +323,61 @@ final class WorkspaceProjects {
                     CodeLoveNotice.success(activity, R.string.cl_love_import_saved_only);
                     return;
                 }
-                String error = SafProjectManager.register(activity, treeUri, flags,
-                    imported.documentId, imported.name);
-                if (error != null) {
-                    host.showProjectNotice(error + "\n" + activity.getString(R.string.cl_love_import_saved_only));
+                File folder = LocalStorageAccess.importedFolder(activity, treeUri, imported.documentId);
+                if (folder == null || !folder.getName().equals(imported.name) || !finishLocalSelection(folder, null, false)) {
+                    CodeLoveNotice.success(activity, R.string.cl_love_import_saved_only);
                     return;
                 }
-                selectDirectProject(new ProjectStorage(activity, treeUri,
-                    imported.documentId, imported.name));
-                host.dismissProjectNotice();
                 CodeLoveNotice.success(activity, R.string.cl_love_import_done);
             });
         }, "CodeLove-love-import").start();
     }
 
     void addExistingProject() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-        try {
-            activity.startActivityForResult(intent, REQUEST_ADD_PROJECT_TREE);
-        } catch (Exception e) {
-            CodeLoveNotice.error(activity, R.string.cl_choose_folder_failure);
-            Log.e(TAG, "Falha ao abrir o seletor SAF", e);
+        if (host.isDisposed() || importingLove || host.files.isBatchInProgress()
+                || host.playback.isPreparing() || host.playback.isPlaying() || LoveArchivePlayback.isBusy()) return;
+        if (LocalStorageAccess.hasPermission(activity)) {
+            openLocalPicker();
+            return;
         }
+        CodeLoveModal.confirm(activity, activity.getString(R.string.cl_storage_permission_title),
+                activity.getString(R.string.cl_storage_permission_detail),
+                activity.getString(R.string.cl_storage_permission_action), this::requestLocalPermission, () -> {});
+    }
+
+    private void requestLocalPermission() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    activity.startActivityForResult(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + activity.getPackageName())), REQUEST_STORAGE_SETTINGS);
+                } catch (android.content.ActivityNotFoundException unavailable) {
+                    activity.startActivityForResult(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                            REQUEST_STORAGE_SETTINGS);
+                }
+            } else {
+                activity.requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_STORAGE_LEGACY);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Cannot request storage access", e);
+            CodeLoveNotice.error(activity, R.string.cl_storage_permission_denied);
+        }
+    }
+
+    void storagePermissionResult() {
+        if (host.isDisposed() || !host.isCurrent() || activity.isFinishing() || activity.isDestroyed()) return;
+        if (LocalStorageAccess.hasPermission(activity)) openLocalPicker();
+        else CodeLoveNotice.show(activity, R.string.cl_storage_permission_denied);
+    }
+
+    private void openLocalPicker() {
+        if (host.isDisposed() || !host.isCurrent() || activity.isFinishing() || activity.isDestroyed()
+                || !LocalStorageAccess.hasPermission(activity)) return;
+        LocalProjectManager.Selection saved = LocalProjectManager.saved(activity);
+        File initial = host.storage() != null && host.storage().isLocal() ? host.storage().getRoot()
+                : saved == null ? null : saved.folder;
+        LocalFolderPicker.show(activity, initial, folder -> finishLocalSelection(folder, null, true));
     }
 
     /** A listing failure is not proof of deletion: the provider may recover. */
@@ -329,73 +386,164 @@ final class WorkspaceProjects {
             storage.list(storage.getRoot());
             return true;
         } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
-            Log.w(TAG, "Cannot list SAF project", e);
+            Log.w(TAG, "Cannot list project", e);
             return false;
         }
     }
 
-    /** The optional confirmed storage identifies exactly the unavailable session
-     * whose unsaved visual changes the user agreed to discard. */
-    void finishSafSelection(Uri treeUri, int grantedFlags,
-                                    SafProjectManager.ProjectSelection selection,
-                                    ProjectStorage confirmedDiscard) {
-        if (host.isDisposed() || !host.isCurrent() || activity.isFinishing()
-                || activity.isDestroyed() || host.editor() == null) return;
-        if (confirmedDiscard != null && host.storage() != confirmedDiscard) return;
+    private ProjectStorage legacyProject() {
+        List<SafProjectManager.RegisteredProject> registered = SafProjectManager.getRegisteredProjects(activity);
+        if (registered.isEmpty()) return null;
+        SafProjectManager.RegisteredProject old = registered.get(0);
+        ProjectStorage current = host.storage();
+        String identity = old.treeUri.toString() + "#" + old.documentId;
+        if (current != null && !current.isLocal() && identity.equals(current.recoveryProject())) return current;
+        return new ProjectStorage(activity, old.treeUri, old.documentId, old.displayName);
+    }
+
+    private boolean hasLegacyRecovery(ProjectStorage legacy) {
+        if (legacy == null) return false;
         try {
-            boolean sameProject = host.storage() != null
-                    && host.storage().matchesProject(treeUri, selection.documentId);
+            EditorRecoveryStore recovery = new EditorRecoveryStore(
+                    new File(activity.getNoBackupFilesDir(), EditorRecoveryStore.DIRECTORY));
+            return !recovery.pendingTargets(legacy.recoveryProject()).isEmpty();
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot verify legacy recovery", error);
+            return true; // Keep the registration when its recovery status is unknown.
+        }
+    }
+
+    private void addLegacyAction(List<String> labels, List<Runnable> actions, List<Integer> icons) {
+        ProjectStorage legacy = legacyProject();
+        if (legacy == null || host.storage() == legacy || !hasLegacyRecovery(legacy)) return;
+        labels.add(activity.getString(R.string.cl_storage_legacy_recovery));
+        icons.add(WorkspaceIconView.UNDO);
+        actions.add(() -> openLegacyRecovery(legacy, true));
+    }
+
+    private void openLegacyRecovery(ProjectStorage legacy, boolean offerGrant) {
+        if (legacy == null || host.isDisposed() || !host.isCurrent() || host.files.isBatchInProgress()
+                || host.playback.isPreparing() || host.playback.isPlaying()) return;
+        if (!host.editor().closeAllTabs()) return;
+        if (!canListProject(legacy)) {
+            if (offerGrant) {
+                // This picker is a recovery-only exception for a previously stored
+                // SAF tree: it cannot register a new workspace.
+                CodeLoveModal.confirm(activity, activity.getString(R.string.cl_storage_legacy_recovery),
+                        activity.getString(R.string.cl_storage_legacy_reauthorize),
+                        activity.getString(R.string.cl_storage_permission_action),
+                        () -> requestLegacyRecoveryGrant(), () -> {});
+            } else host.showProjectNotice(activity.getString(R.string.cl_access_lost));
+            return;
+        }
+        // Temporary recovery session only: the newly registered local folder
+        // remains the normal startup selection.
+        selectDirectProject(legacy);
+        host.dismissProjectNotice();
+    }
+
+    private void requestLegacyRecoveryGrant() {
+        List<SafProjectManager.RegisteredProject> old = SafProjectManager.getRegisteredProjects(activity);
+        if (old.isEmpty()) return;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, old.get(0).treeUri);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        try {
+            activity.startActivityForResult(intent, REQUEST_LEGACY_RECOVERY_TREE);
+        } catch (RuntimeException e) {
+            CodeLoveNotice.error(activity, R.string.cl_choose_folder_failure);
+        }
+    }
+
+    void handleLegacyRecoveryResult(int result, Intent data) {
+        if (result != Activity.RESULT_OK || data == null || host.isDisposed() || !host.isCurrent()) return;
+        if (!SafProjectManager.reauthorizeLegacy(activity, data.getData(), data.getFlags())) {
+            CodeLoveNotice.error(activity, R.string.cl_storage_legacy_wrong_folder);
+            return;
+        }
+        openLegacyRecovery(legacyProject(), false);
+    }
+
+    private boolean finishLocalSelection(File folder, ProjectStorage confirmedDiscard, boolean reportSuccess) {
+        return finishLocalSelection(folder, confirmedDiscard, reportSuccess, false);
+    }
+
+    private boolean finishLocalSelection(File folder, ProjectStorage confirmedDiscard,
+                                         boolean reportSuccess, boolean deferLegacyRecovery) {
+        if (host.isDisposed() || !host.isCurrent() || activity.isFinishing()
+                || activity.isDestroyed() || host.editor() == null || host.files.isBatchInProgress()
+                || host.playback.isPreparing() || host.playback.isPlaying() || LoveArchivePlayback.isBusy())
+            return false;
+        if (confirmedDiscard != null && host.storage() != confirmedDiscard) return false;
+        try {
+            ProjectStorage candidate = ProjectStorage.local(activity, folder);
+            ProjectStorage previous = host.storage();
+            boolean sameProject = previous != null && previous.isLocal()
+                    && previous.recoveryProject().equals(candidate.recoveryProject());
             boolean discardGraph = false;
             if (!sameProject && (host.editor().hasUnsavedTabs() || host.editor().hasUnsavedNodeGraphs())) {
-                // Do not discard text drafts or bypass normal save guards for accessible projects.
-                if (host.editor().hasUnsavedTabs() || host.storage() == null
-                        || canListProject(host.storage())) {
-                    host.editor().closeAllTabs();
-                    return;
+                if (host.editor().hasUnsavedTabs() || previous == null || canListProject(previous)) {
+                    host.editor().closeAllTabs(); // Normal save-before-close notice; do not switch.
+                    return false;
                 }
                 if (confirmedDiscard == null) {
-                    final ProjectStorage previous = host.storage();
+                    // Existing explicit escape hatch for an unavailable graph session.
                     CodeLoveModal.confirm(activity,
                             activity.getString(R.string.cl_node_project_unavailable),
                             activity.getString(R.string.cl_node_project_unavailable_detail),
                             activity.getString(R.string.cl_node_project_discard_continue),
-                            () -> finishSafSelection(treeUri, grantedFlags, selection, previous),
-                            () -> {});
-                    return;
+                            () -> finishLocalSelection(folder, previous, reportSuccess, deferLegacyRecovery), () -> {});
+                    return false;
                 }
                 discardGraph = true;
             }
 
-            ProjectStorage destination = sameProject ? host.storage()
-                    : new ProjectStorage(activity, treeUri, selection.documentId, selection.displayName);
-            // Validate the new folder while the picker grant is still available.
-            // Failure must not register a replacement or discard the old graph.
-            if (!sameProject && !canListProject(destination)) {
-                host.showProjectNotice(activity.getString(R.string.cl_access_lost));
-                return;
+            if (!canListProject(candidate)) {
+                host.showProjectNotice(activity.getString(R.string.cl_local_access_lost));
+                return false;
             }
-
-            String error = SafProjectManager.register(activity, treeUri, grantedFlags,
-                    selection.documentId, selection.displayName);
-            if (error != null) {
-                host.showProjectNotice(error);
-                return;
+            ProjectStorage legacy = legacyProject();
+            boolean keepLegacy = hasLegacyRecovery(legacy);
+            if (keepLegacy && !deferLegacyRecovery && (previous == legacy
+                    || LocalProjectManager.saved(activity) == null)) {
+                if (previous == legacy && canListProject(legacy)) {
+                    CodeLoveNotice.show(activity, R.string.cl_storage_resolve_legacy);
+                    host.editor().showRecoveryNotice(legacy);
+                    return false;
+                }
+                if (reportSuccess) {
+                    final ProjectStorage discard = confirmedDiscard;
+                    CodeLoveModal.confirm(activity, activity.getString(R.string.cl_storage_legacy_recovery),
+                            activity.getString(R.string.cl_storage_keep_legacy),
+                            activity.getString(R.string.cl_storage_continue),
+                            () -> finishLocalSelection(folder, discard, true, true), () -> {});
+                }
+                return false;
             }
-
+            ProjectStorage destination = sameProject ? previous : candidate;
+            if (!LocalProjectManager.register(activity, destination)) {
+                host.showProjectNotice(activity.getString(R.string.cl_storage_register_failed));
+                return false;
+            }
+            // Persist the replacement before releasing the previous legacy grant.
+            // A failure to release it cannot erase the newly selected folder.
+            if (!keepLegacy) SafProjectManager.clearRegistration(activity);
             if (sameProject) {
                 host.editor().reconcileExternalTabs();
                 host.files.renderTree();
                 host.saveState();
             } else {
-                // Only discard after explicit consent and successful destination registration.
                 if (discardGraph) host.editor().discardNodeChanges();
                 selectDirectProject(destination);
             }
             host.dismissProjectNotice();
-            CodeLoveNotice.success(activity, R.string.cl_folder_selected);
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Cannot finish SAF project selection", e);
-            host.showProjectNotice(activity.getString(R.string.cl_android_folder_error));
+            if (reportSuccess) CodeLoveNotice.success(activity, R.string.cl_folder_selected);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Cannot select local project", e);
+            host.showProjectNotice(activity.getString(R.string.cl_local_access_lost));
+            return false;
         }
     }
 

@@ -92,7 +92,6 @@
     <string name="cl_cannot_move">Não consegui mover o item.</string>
     <string name="cl_choose_folder_failure">Não foi possível abrir o seletor de pastas do Android.</string>
     <string name="cl_folder_selected">Pasta selecionada com sucesso.</string>
-    <string name="cl_android_folder_error">O Android encontrou um erro inesperado ao processar essa pasta. Tente novamente.</string>
     <string name="cl_create">Criar</string>
     <string name="cl_invalid_file_name">Nome de arquivo inválido.</string>
     <string name="cl_invalid_folder_name">Nome de pasta inválido.</string>
@@ -120,12 +119,9 @@
     <string name="cl_saf_identify">Não consegui identificar a pasta selecionada.</string>
     <string name="cl_saf_access">O Android não permitiu acessar a pasta selecionada. Selecione-a novamente.</string>
     <string name="cl_saf_identify_retry">Não consegui identificar a pasta selecionada. Tente novamente.</string>
-    <string name="cl_saf_invalid_project">A pasta do projeto é inválida.</string>
+
     <string name="cl_saf_permission">Essa pasta não concedeu permissão de leitura e escrita.</string>
-    <string name="cl_saf_persist">O Android não permitiu guardar o acesso permanente a essa pasta.</string>
-    <string name="cl_saf_persist_verify">O Android não confirmou a autorização persistente dessa pasta.</string>
-    <string name="cl_saf_register_save">O acesso foi concedido, mas não consegui salvar o registro do projeto.</string>
-    <string name="cl_saf_register_failure">Não consegui registrar essa pasta no CodeLove.</string>
+
     <string name="cl_back_to_codelove">Voltar ao CodeLove</string>
     <string name="cl_fileops_enter">Digite um nome.</string>
     <string name="cl_fileops_disallowed">Esse nome não é permitido.</string>
@@ -674,4 +670,22 @@
     <string name="cl_node_delta_scope">dt só pode ser usado por ações executadas dentro de love.update. Desconecte o vínculo ou mova o cálculo para love.update.</string>
     <string name="cl_node_delta_help">A saída numérica dt representa o tempo em segundos desde a atualização anterior. Use-a em cálculos executados dentro de love.update, por exemplo velocidade × dt.</string>
     <string name="cl_node_graphic_center">Centro</string>
+    <string name="cl_storage_permission_title">Acesso ao armazenamento</string>
+    <string name="cl_storage_permission_detail">Permita o acesso ao armazenamento para selecionar e editar pastas de projetos diretamente no dispositivo.</string>
+    <string name="cl_storage_permission_action">Permitir acesso</string>
+    <string name="cl_storage_permission_denied">O acesso ao armazenamento não foi concedido. Selecione uma pasta novamente para tentar de novo.</string>
+    <string name="cl_local_access_lost">A pasta do projeto está indisponível. Verifique o acesso ao armazenamento ou selecione a pasta novamente.</string>
+    <string name="cl_storage_register_failed">Não foi possível registrar a pasta selecionada.</string>
+    <string name="cl_storage_locations">Locais de armazenamento</string>
+    <string name="cl_storage_internal">Armazenamento interno</string>
+    <string name="cl_storage_parent">‹ Pasta anterior</string>
+    <string name="cl_storage_new_folder">Nova pasta</string>
+    <string name="cl_storage_folder_name">Nome da pasta</string>
+    <string name="cl_storage_no_subfolders">Nenhuma subpasta</string>
+    <string name="cl_storage_resolve_legacy">Resolva a recuperação pendente do projeto anterior antes de migrar o armazenamento.</string>
+    <string name="cl_storage_legacy_recovery">Recuperar projeto anterior</string>
+    <string name="cl_storage_keep_legacy">O projeto SAF anterior tem uma recuperação pendente. Continuar com a nova pasta e manter esses registros de recuperação para depois?</string>
+    <string name="cl_storage_continue">Continuar</string>
+    <string name="cl_storage_legacy_reauthorize">Selecione novamente a pasta SAF original para recuperar o acesso aos registros pendentes.</string>
+    <string name="cl_storage_legacy_wrong_folder">Selecione a mesma pasta autorizada anteriormente.</string>
 </resources>

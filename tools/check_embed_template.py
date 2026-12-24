@@ -35,6 +35,12 @@ EDITOR_CLASSES = (
     b"Lorg/love2d/android/ProjectStorage",
     b"Lorg/love2d/android/ProjectFileAccess;",
     b"Lorg/love2d/android/SafProjectFileAccess;",
+    b"Lorg/love2d/android/LocalProjectFileAccess;",
+    b"Lorg/love2d/android/LocalProjectManager",
+    b"Lorg/love2d/android/LocalProjectMediaProvider;",
+    b"Lorg/love2d/android/LocalStorageAccess",
+    b"Lorg/love2d/android/LocalStoragePaths;",
+    b"Lorg/love2d/android/LocalFolderPicker;",
     b"Lorg/love2d/android/EditorActivity;",
     b"Lorg/love2d/android/MainActivity;",
     b"Lio/github/rosemoe/",
@@ -53,6 +59,14 @@ def check(path: Path) -> None:
         )
         if not dex_files or "AndroidManifest.xml" not in entries:
             raise SystemExit("Missing runtime DEX or Android manifest")
+        manifest = apk.read("AndroidManifest.xml")
+        for permission in (
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+        ):
+            if permission.encode() in manifest or permission.encode("utf-16le") in manifest:
+                raise SystemExit(f"Editor storage permission leaked into embed APK: {permission}")
         dex = b"".join(apk.read(name) for name in dex_files)
         if b"Lorg/love2d/android/GameActivity;" not in dex:
             raise SystemExit("The LÖVE runtime GameActivity is missing")

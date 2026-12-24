@@ -92,7 +92,6 @@
     <string name="cl_cannot_move">No se pudo mover el elemento.</string>
     <string name="cl_choose_folder_failure">No se pudo abrir el selector de carpetas de Android.</string>
     <string name="cl_folder_selected">Carpeta seleccionada correctamente.</string>
-    <string name="cl_android_folder_error">Android encontró un error inesperado al procesar esta carpeta. Inténtalo de nuevo.</string>
     <string name="cl_create">Crear</string>
     <string name="cl_invalid_file_name">Nombre de archivo no válido.</string>
     <string name="cl_invalid_folder_name">Nombre de carpeta no válido.</string>
@@ -120,12 +119,9 @@
     <string name="cl_saf_identify">No se pudo identificar la carpeta seleccionada.</string>
     <string name="cl_saf_access">Android no permitió acceder a la carpeta seleccionada. Selecciónala de nuevo.</string>
     <string name="cl_saf_identify_retry">No se pudo identificar la carpeta seleccionada. Inténtalo de nuevo.</string>
-    <string name="cl_saf_invalid_project">La carpeta del proyecto no es válida.</string>
+
     <string name="cl_saf_permission">Esta carpeta no concedió permisos de lectura y escritura.</string>
-    <string name="cl_saf_persist">Android no pudo guardar el acceso permanente a esta carpeta.</string>
-    <string name="cl_saf_persist_verify">Android no confirmó el acceso permanente a esta carpeta.</string>
-    <string name="cl_saf_register_save">Se concedió acceso, pero no se pudo guardar el registro del proyecto.</string>
-    <string name="cl_saf_register_failure">No se pudo registrar esta carpeta en CodeLove.</string>
+
     <string name="cl_back_to_codelove">Volver a CodeLove</string>
     <string name="cl_fileops_enter">Introduce un nombre.</string>
     <string name="cl_fileops_disallowed">Ese nombre no está permitido.</string>
@@ -674,4 +670,22 @@
     <string name="cl_node_delta_scope">dt solo puede usarse en acciones ejecutadas dentro de love.update. Desconecta el enlace o mueve el cálculo a love.update.</string>
     <string name="cl_node_delta_help">La salida numérica dt representa el tiempo en segundos desde la actualización anterior. Úsala en cálculos ejecutados dentro de love.update, por ejemplo velocidad × dt.</string>
     <string name="cl_node_graphic_center">Centro</string>
+    <string name="cl_storage_permission_title">Acceso al almacenamiento</string>
+    <string name="cl_storage_permission_detail">Permite el acceso al almacenamiento para seleccionar y editar carpetas de proyectos directamente en el dispositivo.</string>
+    <string name="cl_storage_permission_action">Permitir acceso</string>
+    <string name="cl_storage_permission_denied">No se concedió acceso al almacenamiento. Selecciona una carpeta nuevamente para reintentar.</string>
+    <string name="cl_local_access_lost">La carpeta del proyecto no está disponible. Comprueba el acceso al almacenamiento o selecciona la carpeta nuevamente.</string>
+    <string name="cl_storage_register_failed">No se pudo guardar la carpeta seleccionada.</string>
+    <string name="cl_storage_locations">Ubicaciones de almacenamiento</string>
+    <string name="cl_storage_internal">Almacenamiento interno</string>
+    <string name="cl_storage_parent">‹ Carpeta anterior</string>
+    <string name="cl_storage_new_folder">Nueva carpeta</string>
+    <string name="cl_storage_folder_name">Nombre de la carpeta</string>
+    <string name="cl_storage_no_subfolders">Sin subcarpetas</string>
+    <string name="cl_storage_resolve_legacy">Resuelve la recuperación pendiente del proyecto anterior antes de migrar su almacenamiento.</string>
+    <string name="cl_storage_legacy_recovery">Recuperar proyecto anterior</string>
+    <string name="cl_storage_keep_legacy">El proyecto SAF anterior tiene una recuperación pendiente. ¿Continuar con la nueva carpeta y conservar los registros de recuperación para después?</string>
+    <string name="cl_storage_continue">Continuar</string>
+    <string name="cl_storage_legacy_reauthorize">Selecciona de nuevo la carpeta SAF original para recuperar el acceso a los registros pendientes.</string>
+    <string name="cl_storage_legacy_wrong_folder">Selecciona la misma carpeta autorizada anteriormente.</string>
 </resources>
