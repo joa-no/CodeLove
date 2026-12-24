@@ -65,6 +65,12 @@ Before a direct SAF save truncates a document, the editor stages both original a
 
 Both record types live in the app's private no-backup directory, use the existing 512 KiB editor limit and survive ordinary process termination. They do not survive clearing app data/uninstall, do not guarantee the last keystroke or power-loss durability, and need the same accessible document for in-place recovery. They are not a project backup. Validation still needs real Android tests for interrupted saves, process death, conflicts, storage failures, tab changes and successful cleanup.
 
+## Node volume and RGBA input
+
+Volume and the four channels of both color nodes accept manual values from 0 through 1, with a comma or period as the decimal separator. Color sliders have ten intervals. Volume drags adjust the starting value by 0.1 per step, stopping at the endpoints. Typed precision is preserved until the control is moved. Connected inputs and unchanged legacy color values are left intact.
+
+On Android, check both volume editors, color and background. Type 0.35, save, reopen, then drag in both directions. Check invalid paste, cancellation and the endpoints. Ensure coordinates, dimensions and image scale still accept values above 1.
+
 ## Floating console
 
 Copy sends the entire displayed log snapshot to the Android clipboard, including off-screen lines. It excludes FPS, renderer information and the unavailable message. Clear discards the in-memory capture without restarting the game or modifying files. Both actions are disabled while the log is empty.

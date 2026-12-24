@@ -758,6 +758,21 @@ public final class NodeGraphCheck {
         checkConnectionSelection();
         checkGraphicPreviews();
         checkMathPreviews();
+        for (int step = 0; step <= 10; step++) {
+            String expected = step == 0 ? "0" : step == 10 ? "1" : "0." + step;
+            require(expected.equals(NodeGraph.scrubUnit("0", step))
+                    && expected.equals(NodeGraph.scrubUnit("1", step - 10)), "Tenths in both directions");
+        }
+        require("0.45".equals(NodeGraph.scrubUnit("0,35", 1))
+                && "0.25".equals(NodeGraph.scrubUnit("0.35", -1))
+                && "0,35".equals(NodeGraph.scrubUnit("0,35", 0)), "Preserve typed precision");
+        require("0".equals(NodeGraph.scrubUnit("0.05", -1))
+                && "1".equals(NodeGraph.scrubUnit("0.95", 1))
+                && "1".equals(NodeGraph.scrubUnit("0", Long.MAX_VALUE)), "Clamp unit scrub");
+        require(NodeGraph.scrubUnit(".", 1) == null && NodeGraph.inUnitInterval(".35")
+                && NodeGraph.inUnitInterval("1e-1") && !NodeGraph.inUnitInterval("-0.01")
+                && !NodeGraph.inUnitInterval("1.00000000000000001")
+                && !NodeGraph.inUnitInterval("NaN"), "Unit interval validation");
         require("83".equals(NodeGraph.scrubNumber("80", 3)), "Scrub increases");
         require("-2.5".equals(NodeGraph.scrubNumber("0.5", -3)), "Scrub preserves fractions and sign");
         require("-0.3".equals(NodeGraph.scrubNumber("0.7", -1)), "Scrub avoids binary rounding artifacts");

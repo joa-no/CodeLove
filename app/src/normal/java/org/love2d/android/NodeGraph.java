@@ -951,6 +951,28 @@ final class NodeGraph {
     }
 
 
+    static boolean inUnitInterval(String value) {
+        if (validatedText(ValueType.NUMBER, value) == null) return false;
+        try {
+            java.math.BigDecimal number = new java.math.BigDecimal(value.trim());
+            return number.signum() >= 0 && number.compareTo(java.math.BigDecimal.ONE) <= 0;
+        } catch (NumberFormatException invalidExponent) {
+            return false;
+        }
+    }
+
+    static String scrubUnit(String original, long steps) {
+        if (original == null) return null;
+        String normalized = original.replace(',', '.');
+        if (!inUnitInterval(normalized)) return null;
+        if (steps == 0) return original;
+        // Convert through the runtime number to bound the scale of exponent literals.
+        return java.math.BigDecimal.valueOf(Double.parseDouble(normalized))
+                .add(java.math.BigDecimal.valueOf(steps, 1))
+                .max(java.math.BigDecimal.ZERO).min(java.math.BigDecimal.ONE)
+                .stripTrailingZeros().toPlainString();
+    }
+
     /** Numeric scrub uses the same finite-number grammar as manual edits. */
     static String scrubNumber(String original, long delta) {
         String normalized = validatedText(ValueType.NUMBER, original == null ? null : original.replace(',', '.'));
@@ -1014,10 +1036,7 @@ final class NodeGraph {
             }
         }
         if (port == 0 && kind.isMediaLoad() && !validMediaPath(valid)) return null;
-        if (port == 0 && kind == Kind.AUDIO_VOLUME) {
-            double volume = Double.parseDouble(valid);
-            if (volume < 0 || volume > 1) return null;
-        }
+        if (port == 0 && kind == Kind.AUDIO_VOLUME && !inUnitInterval(valid)) return null;
         return valid;
     }
 
@@ -1143,10 +1162,7 @@ final class NodeGraph {
     static boolean validColorEdit(String previous, String value) {
         if (value == null) return false;
         if (value.equals(previous)) return true;
-        String valid = validatedText(ValueType.NUMBER, value);
-        if (valid == null) return false;
-        double number = Double.parseDouble(valid);
-        return number >= 0 && number <= 1;
+        return inUnitInterval(value);
     }
 
     /** Validate the entire draft before changing any channel. Connected fallbacks stay intact. */

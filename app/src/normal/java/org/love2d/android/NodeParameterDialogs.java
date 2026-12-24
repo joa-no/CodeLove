@@ -24,7 +24,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import java.util.Locale;
 
 /** Detached parameter drafts, previews, validation and inline editing. */
 final class NodeParameterDialogs {
@@ -326,6 +325,24 @@ final class NodeParameterDialogs {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ui.dp(38), 1f);
         params.setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
         row.addView(button, params);
+    }
+
+    // Install after the initial value so opening a legacy diagram never rewrites a channel.
+    private static void restrictUnitInput(EditText field) {
+        // Let the range filter see the entire paste, including signs and decimal commas.
+        if (field.getKeyListener() instanceof android.text.method.DigitsKeyListener)
+            field.setKeyListener(android.text.method.TextKeyListener.getInstance());
+        field.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        android.text.InputFilter range = (source, start, end, dest, from, to) -> {
+            if (end - start + dest.length() - (to - from) > NodeGraph.MAX_TEXT_LENGTH)
+                return dest.subSequence(from, to);
+            String next = (dest.subSequence(0, from).toString() + source.subSequence(start, end)
+                    + dest.subSequence(to, dest.length())).replace(',', '.');
+            if (next.isEmpty() || next.equals(".") || NodeGraph.inUnitInterval(next)) return null;
+            return dest.subSequence(from, to);
+        };
+        field.setFilters(new android.text.InputFilter[]{range});
     }
 
     private EditText variantField(NodeGraph.ValueType type, String value, int maxLength) {
@@ -663,7 +680,9 @@ final class NodeParameterDialogs {
                         || (node.kind.isAnimation() && !node.kind.isAnimationCreator()));
                 boolean chooseAsset = port == 0 && node.kind.isMediaLoad();
                 boolean frameField = animationCreator && port == 3;
-                EditText value = numeric && !frameField ? new NodeScrubNumberField(activity) : new EditText(activity);
+                boolean volume = node.kind == NodeGraph.Kind.AUDIO_VOLUME && port == 0;
+                EditText value = numeric && !frameField
+                        ? new NodeScrubNumberField(activity, volume) : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
@@ -699,6 +718,7 @@ final class NodeParameterDialogs {
                 } else value.setFilters(new android.text.InputFilter[]{lengthFilter});
                 value.setContentDescription(labels[i]);
                 value.setText(original[i]);
+                if (volume) restrictUnitInput(value);
                 value.setMinHeight(ui.dp(compactMedia ? 40 : 48));
                 if (multiline) {
                     value.setMinLines(2);
@@ -1088,7 +1108,7 @@ final class NodeParameterDialogs {
             label.setTypeface(Typeface.DEFAULT_BOLD);
             row.addView(label, new LinearLayout.LayoutParams(ui.dp(26), -2));
             SeekBar slider = new SeekBar(activity);
-            slider.setMax(100);
+            slider.setMax(10);
             styleColorSlider(slider, tint);
             slider.setContentDescription(channel);
             row.addView(slider, new LinearLayout.LayoutParams(0, ui.dp(48), 1f));
@@ -1120,10 +1140,9 @@ final class NodeParameterDialogs {
                         | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
                 value.setImeOptions(EditorInfo.IME_ACTION_DONE
                         | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-                value.setFilters(new android.text.InputFilter[]{
-                        new android.text.InputFilter.LengthFilter(NodeGraph.MAX_TEXT_LENGTH)});
                 value.setContentDescription(channel);
                 value.setText(original[i]);
+                restrictUnitInput(value);
                 row.addView(value, new LinearLayout.LayoutParams(ui.dp(80), ui.dp(48)));
                 slider.setProgress(colorProgress(original[i]));
                 value.addTextChangedListener(new TextWatcher() {
@@ -1138,7 +1157,7 @@ final class NodeParameterDialogs {
                 });
                 slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                     @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                        if (fromUser) value.setText(String.format(Locale.ROOT, "%.2f", progress / 100.0));
+                        if (fromUser) value.setText(NodeGraph.scrubUnit("0", progress));
                     }
                     @Override public void onStartTrackingTouch(SeekBar bar) {}
                     @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -1322,7 +1341,7 @@ final class NodeParameterDialogs {
     }
 
     private static int colorProgress(String value) {
-        return (int) Math.round(Math.max(0, Math.min(1, Double.parseDouble(value))) * 100);
+        return (int) Math.round(Math.max(0, Math.min(1, Double.parseDouble(value))) * 10);
     }
 
     void dismissInlineEditor() {
@@ -1415,6 +1434,7 @@ final class NodeParameterDialogs {
             styleVariantField(field, type, original, port < 0 && kind.hasNamedParameter()
                     ? kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
                     : NodeGraph.MAX_TEXT_LENGTH);
+            if (kind == NodeGraph.Kind.AUDIO_VOLUME && port == 0) restrictUnitInput(field);
             field.setContentDescription(label);
             field.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}

@@ -14,10 +14,16 @@ final class NodeScrubNumberField extends EditText {
     private final Paint arrows = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
     private boolean scrubEnabled = true, tracking, dragging;
+    private final boolean unitInterval;
     private float downX, downY;
     private String initial;
 
-    NodeScrubNumberField(Activity activity) { super(activity); }
+    NodeScrubNumberField(Activity activity) { this(activity, false); }
+
+    NodeScrubNumberField(Activity activity, boolean unitInterval) {
+        super(activity);
+        this.unitInterval = unitInterval;
+    }
 
     void setScrubEnabled(boolean enabled) {
         scrubEnabled = enabled;
@@ -60,8 +66,12 @@ final class NodeScrubNumberField extends EditText {
                     getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 if (dragging) {
-                    long delta = Math.round(dx / getResources().getDisplayMetrics().density);
-                    String adjusted = NodeGraph.scrubNumber(initial, delta);
+                    // Leave enough room for all ten steps after Android's touch threshold.
+                    long delta = unitInterval
+                            ? Math.round(Math.copySign(Math.max(0f, Math.abs(dx) - slop), dx) / dp(12))
+                            : Math.round(dx / getResources().getDisplayMetrics().density);
+                    String adjusted = unitInterval ? NodeGraph.scrubUnit(initial, delta)
+                            : NodeGraph.scrubNumber(initial, delta);
                     if (adjusted != null && !adjusted.contentEquals(getText())) setText(adjusted);
                 }
                 return true;
