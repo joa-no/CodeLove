@@ -502,6 +502,7 @@ final class CodeEditor {
         emptyTitle.setText(activity.getString(R.string.cl_empty_open));
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
+        luaDiagnostics.applyLanguage();
         nodeEditor.applyLanguage();
         nodeHelp.setContentDescription(activity.getString(R.string.cl_node_help_title));
         traditionalFileTitle.setText(R.string.cl_node_traditional_title);
@@ -1916,18 +1917,6 @@ final class CodeEditor {
         soraColors.setColor(
             io.github.rosemoe.sora.widget.schemes.EditorColorScheme.PROBLEM_ERROR,
             Workspace.isLightTheme() ? 0xFFB3261E : 0xFFFF8C86);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_BACKGROUND,
-            Workspace.COLOR_FIELD);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_BRIEF_MSG,
-            Workspace.COLOR_TEXT);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_DETAILED_MSG,
-            Workspace.COLOR_MUTED);
-        soraColors.setColor(
-            io.github.rosemoe.sora.widget.schemes.EditorColorScheme.DIAGNOSTIC_TOOLTIP_ACTION,
-            Workspace.COLOR_FOLDER);
         // Paleta neutra para controles utilitarios; a cor primaria fica nos destaques.
         // Cores compartilhadas entre o tema Sora e os indicadores arredondados.
         final int scrollNormalColor = Workspace.isLightTheme() ? 0xFF777777 : 0xFFAAAAAA;

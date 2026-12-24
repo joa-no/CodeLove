@@ -20,7 +20,6 @@ import java.util.concurrent.Executors;
 
 import io.github.rosemoe.sora.event.ContentChangeEvent;
 import io.github.rosemoe.sora.event.EditorReleaseEvent;
-import io.github.rosemoe.sora.lang.diagnostic.DiagnosticDetail;
 import io.github.rosemoe.sora.lang.diagnostic.DiagnosticProvider;
 import io.github.rosemoe.sora.lang.diagnostic.DiagnosticRegion;
 
@@ -93,6 +92,13 @@ final class CodeLoveLuaDiagnostics {
     }
 
     View getStatusView() { return status; }
+
+    void applyLanguage() {
+        if (closed || status.getVisibility() != View.VISIBLE) return;
+        statusText.setText(displayed == null
+                ? activity.getString(R.string.cl_lua_diagnostics_unavailable)
+                : diagnosticText(displayed));
+    }
 
     void applyAppearance() {
         int color = Workspace.isLightTheme() ? 0xFFB3261E : 0xFFFF8C86;
@@ -208,19 +214,18 @@ final class CodeLoveLuaDiagnostics {
     private void apply(LuaDiagnostic result) {
         displayed = result;
         if (result.hasRegion() && result.end <= editor.getText().length()) {
-            region = new DiagnosticRegion(result.start, result.end, DiagnosticRegion.SEVERITY_ERROR,
-                    1L, new DiagnosticDetail(activity.getString(R.string.cl_lua_syntax_error),
-                            diagnosticText(result), null, null));
+            // Keep Sora's underline. The status row owns the message and tap-for-details action.
+            region = new DiagnosticRegion(result.start, result.end, DiagnosticRegion.SEVERITY_ERROR, 1L);
             editor.invalidateDiagnostics();
         }
-        statusText.setText(diagnosticText(result));
         status.setVisibility(View.VISIBLE);
+        applyLanguage();
     }
 
     private void unavailable() {
         clear();
-        statusText.setText(R.string.cl_lua_diagnostics_unavailable);
         status.setVisibility(View.VISIBLE);
+        applyLanguage();
     }
 
     private void clear() {
