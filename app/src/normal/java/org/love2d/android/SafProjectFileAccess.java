@@ -35,8 +35,7 @@ final class SafProjectFileAccess implements ProjectFileAccess {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                DocumentsContract.Document.COLUMN_SIZE
             }, null, null, null);
         if (cursor == null) throw new IOException("O Android nao conseguiu listar essa pasta.");
 
@@ -60,9 +59,7 @@ final class SafProjectFileAccess implements ProjectFileAccess {
                 Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id);
                 ProjectStorage.Entry entry = new ProjectStorage.Entry(child, childUri, id, dir, name, mime);
                 int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
-                int modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
                 if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) entry.size = cursor.getLong(sizeColumn);
-                if (modifiedColumn >= 0 && !cursor.isNull(modifiedColumn)) entry.modified = cursor.getLong(modifiedColumn);
                 result.add(entry);
             }
         } finally {

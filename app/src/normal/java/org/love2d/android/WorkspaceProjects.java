@@ -49,7 +49,6 @@ final class WorkspaceProjects {
         if (local != null) {
             try {
                 ProjectStorage storage = LocalProjectManager.restore(activity, local);
-                storage.list(storage.getRoot());
                 attachRestoredProject(storage);
                 ProjectStorage legacy = legacyProject();
                 if (legacy != null && !hasLegacyRecovery(legacy))
@@ -98,10 +97,9 @@ final class WorkspaceProjects {
         host.placeholder().setVisibility(View.GONE);
         if (host.editor() != null) host.editor().setStorage(storage);
         // O painel foi criado antes de recuperar o projeto salvo.
-        // Reativa e atualiza o Play assim que o projeto SAF e restaurado.
+        // Reativa e atualiza o Play assim que o projeto e restaurado.
         host.updatePlayButton();
         host.files.renderTree();
-        host.playback.queueRuntimePreparation();
     }
 
     void showAddMenu(View anchor) {
@@ -156,7 +154,7 @@ final class WorkspaceProjects {
                 host.toast(activity.getString(R.string.cl_export_project_required));
                 return;
             }
-            // A SAF folder can be selected without being a valid LÖVE project.
+            // A folder can be selected without being a valid LÖVE project.
             // Check its actual root, not the virtual File or the active editor tab.
             checkingExportProject = true;
             new Thread(() -> {
@@ -587,7 +585,6 @@ final class WorkspaceProjects {
 
         host.editor().setStorage(storage);
         if (storage != null) {
-            host.playback.queueRuntimePreparation();
         } else {
             host.playback.deleteRuntimeProject();
         }

@@ -158,7 +158,7 @@ final class WorkspacePlayback {
                 File prepared = null;
                 try {
                     if (generation == runtimePreparationGeneration)
-                        prepared = prepareRuntimeSnapshot(storage, true, previewTarget, previewLua, previewBinding, generation);
+                        prepared = prepareRuntimeSnapshot(storage, previewTarget, previewLua, previewBinding, generation);
                 } finally {
                     final File ready = prepared;
                     activity.runOnUiThread(() -> {
@@ -212,17 +212,7 @@ final class WorkspacePlayback {
     private static final java.util.concurrent.ExecutorService RUNTIME_QUEUE =
         java.util.concurrent.Executors.newSingleThreadExecutor();
 
-    void queueRuntimePreparation() {
-        final ProjectStorage storage = host.storage();
-        if (storage == null || host.isDisposed() || preparingPlayback || playing || host.files.isBatchInProgress()) return;
-        final long generation = ++runtimePreparationGeneration;
-        RUNTIME_QUEUE.execute(() -> {
-            if (generation == runtimePreparationGeneration)
-                prepareRuntimeSnapshot(storage, false, null, null, null, generation);
-        });
-    }
-
-    private File prepareRuntimeSnapshot(ProjectStorage storage, boolean announceFailure,
+    private File prepareRuntimeSnapshot(ProjectStorage storage,
             EditorRecoveryStore.Target previewTarget, String previewLua, NodeGraph.SourceBinding previewBinding,
             long generation) {
         if (host.isDisposed() || !host.isCurrent() || storage != host.storage()
@@ -238,7 +228,6 @@ final class WorkspacePlayback {
                 storage.deleteLocalSnapshot(runtimeProject);
             }
             runtimeProject = destination;
-            if (!announceFailure) return destination;
             if (host.isDisposed() || !host.isCurrent() || storage != host.storage()
                     || generation != runtimePreparationGeneration) return null;
             // The editor owns only the mutable preparation directory. A running
@@ -249,26 +238,24 @@ final class WorkspacePlayback {
             return published;
         } catch (IOException | RuntimeException e) {
             Log.w(TAG, "Falha ao preparar o projeto para execucao", e);
-            if (announceFailure) {
-                activity.runOnUiThread(() -> {
-                    if (!host.isDisposed() && hostResumed && host.isCurrent() && storage == host.storage()
-                            && generation == runtimePreparationGeneration) {
-                        if (e instanceof ProjectStorage.InterruptedSaveException) {
-                            ProjectStorage.InterruptedSaveException interrupted =
-                                    (ProjectStorage.InterruptedSaveException) e;
-                            CodeLoveModal.message(activity,
-                                    activity.getString(R.string.cl_recovery_pending_save),
-                                    activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
-                                    activity.getString(android.R.string.ok));
-                        } else if (e instanceof ProjectStorage.NodePreviewConflictException) {
-                            host.editor().reconcileExternalTabs();
-                            CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
-                        } else {
-                            host.toast(activity.getString(R.string.cl_locale_export_15));
-                        }
+            activity.runOnUiThread(() -> {
+                if (!host.isDisposed() && hostResumed && host.isCurrent() && storage == host.storage()
+                        && generation == runtimePreparationGeneration) {
+                    if (e instanceof ProjectStorage.InterruptedSaveException) {
+                        ProjectStorage.InterruptedSaveException interrupted =
+                                (ProjectStorage.InterruptedSaveException) e;
+                        CodeLoveModal.message(activity,
+                                activity.getString(R.string.cl_recovery_pending_save),
+                                activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
+                                activity.getString(android.R.string.ok));
+                    } else if (e instanceof ProjectStorage.NodePreviewConflictException) {
+                        host.editor().reconcileExternalTabs();
+                        CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
+                    } else {
+                        host.toast(activity.getString(R.string.cl_locale_export_15));
                     }
-                });
-            }
+                }
+            });
             return null;
         }
     }

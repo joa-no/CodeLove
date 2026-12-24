@@ -90,6 +90,15 @@ final class LocalStorageAccess {
         throw new IOException("Select an accessible folder within shared storage");
     }
 
+    /** A primary volume or a known removable volume, independent of its mount device number. */
+    static String volumeKey(Context context, File folder) throws IOException {
+        for (Volume volume : volumes(context)) {
+            if (LocalStoragePaths.selectable(volume.root, folder))
+                return volume.primary ? "primary" : volume.uuid == null ? null : "uuid:" + volume.uuid;
+        }
+        throw new IOException("Project volume unavailable");
+    }
+
     /** Recognize the platform external-storage provider's local volume ID convention.
      * Other providers may be cloud-backed or virtual; never infer a path from their IDs.
      */

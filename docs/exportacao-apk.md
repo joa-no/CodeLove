@@ -56,11 +56,11 @@ Export does not modify the original project files. Exported games contain the st
 
 ## Recovering an unavailable project
 
-CodeLove checks the saved local folder identity, storage permission and actual directory listing before restoring it. If a folder is moved, renamed, removed, replaced or access is unavailable, the editor remains usable and offers to select the project again. The previous registration is retained until a new selection replaces it; no settings, signing keys or project files are deleted by this recovery. Existing SAF projects may be restored temporarily for legacy recovery.
+CodeLove checks the saved local folder path, mounted volume, identity, storage permission and actual directory listing before restoring it. A changed filesystem ID after a confirmed reboot may restore the same path on the same recognized volume. If a folder is moved, renamed, removed, replaced during the same boot or access is unavailable, the editor remains usable and offers to select the project again. Recovery records from earlier mount identities remain available for review and copying, without automatically writing to a different file. The previous registration is retained until a new selection replaces it; no settings, signing keys or project files are deleted by this recovery. Existing SAF projects may be restored temporarily for legacy recovery.
 
 Regression checks on Android (use a disposable project, never a real signing key or valuable project):
 - Select a local project, close CodeLove, rename or move its folder externally, then reopen. The editor must open without crashing and offer reselection.
-- Repeat with a deleted project, revoked storage access, and a still-valid folder. The valid project must restore normally.
+- Repeat with a deleted project, revoked storage access, and a still-valid folder. The valid project must restore normally. Reboot Android with a selected folder and disposable pending draft; verify folder restoration and recovery review.
 - Rename the selected folder while CodeLove is open, then return to the editor. Directory listing must report the access failure rather than crash; open unsaved tabs must not be discarded automatically.
 - Install an updated CodeLove APK over an existing installation with an unavailable saved project. Confirm startup succeeds, settings remain unchanged, and a test signing identity remains accessible. Re-select a valid project and verify playback and export.
 

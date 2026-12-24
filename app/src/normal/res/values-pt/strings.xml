@@ -321,6 +321,11 @@
     <string name="cl_recovery_node_finish">Concluir salvamento</string>
     <string name="cl_recovery_node_previous">Restaurar anterior</string>
     <string name="cl_recovery_review">Revisar</string>
+    <string name="cl_recovery_detached">A identidade do arquivo mudou ou o arquivo está indisponível. Revise e copie as versões guardadas. Nenhum arquivo do projeto será sobrescrito.</string>
+    <string name="cl_recovery_edited_version">Versão editada</string>
+    <string name="cl_recovery_previous_version">Versão anterior</string>
+    <string name="cl_recovery_copy_version">Copiar texto</string>
+    <string name="cl_recovery_version_copied">Texto de recuperação copiado</string>
     <string name="cl_lua_possible_line">Possível origem, linha %1$d — %2$s</string>
     <string name="cl_lua_detected_line">O Lua detectou o erro na linha %1$d.</string>
     <string name="cl_lua_expected_near">Esperado %1$s perto de %2$s</string>

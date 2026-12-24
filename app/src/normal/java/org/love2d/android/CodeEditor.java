@@ -142,7 +142,7 @@ final class CodeEditor {
         }
     }
 
-    /** Copia temporaria dos textos/cursores, sem referencia a Activity ou SAF antigo. */
+    /** Copia temporaria dos textos/cursores, sem referencia a Activity ou armazenamento anterior. */
     static final class ThemeTab {
         final File file;
         final String text;
@@ -721,7 +721,7 @@ final class CodeEditor {
         return nodeEditor.isDirty(tab.file, tab.recoveryTarget);
     }
 
-    /** The Node Save action uses the same source tab, SAF journal and manual save path. */
+    /** The Node Save action uses the same source tab, recovery journal and manual save path. */
     private void saveNodeDiagram(NodeGraph graph, String previousMetadata) {
         if (!nodeMode || file == null || !(storage instanceof ProjectStorage)
                 || !nodeEditor.isCurrentGraph(graph)) return;
@@ -918,24 +918,24 @@ final class CodeEditor {
     boolean hasPendingRecovery(ProjectStorage storage) {
         if (storage == null) return false;
         try {
-            return !recovery.pendingTargets(storage.recoveryProject()).isEmpty();
+            return !storage.pendingRecoveryTargets().isEmpty();
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot inspect recovery records", error);
             return false;
         }
     }
 
-    void showRecoveryNotice(ProjectStorage saf) {
-        if (saf == null || activity.isFinishing() || activity.isDestroyed()) return;
+    void showRecoveryNotice(ProjectStorage projectStorage) {
+        if (projectStorage == null || activity.isFinishing() || activity.isDestroyed()) return;
         try {
             ArrayList<CodeLoveModal.RecoveryItem> items = new ArrayList<>();
             boolean pairOpen = false;
-            for (EditorRecoveryStore.Target target : recovery.pendingTargets(saf.recoveryProject())) {
+            for (EditorRecoveryStore.Target target : projectStorage.pendingRecoveryTargets()) {
                 if (hasRecoveryTab(target)) {
                     if (recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) pairOpen = true;
                     continue;
                 }
-                CodeLoveModal.RecoveryItem item = recoveryItem(saf, target);
+                CodeLoveModal.RecoveryItem item = recoveryItem(projectStorage, target);
                 if (item != null) items.add(item);
             }
             if (items.isEmpty() && pairOpen)
@@ -953,32 +953,52 @@ final class CodeEditor {
         return false;
     }
 
-    private CodeLoveModal.RecoveryItem recoveryItem(ProjectStorage saf, EditorRecoveryStore.Target target) throws IOException {
+    private CodeLoveModal.RecoveryItem recoveryItem(ProjectStorage projectStorage, EditorRecoveryStore.Target target) throws IOException {
         EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
+        if (projectStorage.isLocal()) {
+            // A previous mount or an external move may have changed the recorded identity.
+            // Show those records without attaching their bytes to a different document.
+            try {
+                if (pair != null) {
+                    projectStorage.resolveRecoveryTarget(pair.target);
+                    projectStorage.resolveRecoveryTarget(pair.companion);
+                } else {
+                    EditorRecoveryStore.Record saved = recovery.load(EditorRecoveryStore.SAVE, target);
+                    projectStorage.resolveRecoveryTarget(saved == null ? target : saved.target);
+                }
+            } catch (IOException | RuntimeException unavailable) {
+                if (pair != null) return detachedRecoveryItem(projectStorage, EditorRecoveryStore.NODE_SAVE, pair);
+                EditorRecoveryStore.Record saved = recovery.load(EditorRecoveryStore.SAVE, target);
+                if (saved != null) return detachedRecoveryItem(projectStorage, EditorRecoveryStore.SAVE, saved);
+                if (recovery.isPendingNodeCompanion(target)) return null;
+                EditorRecoveryStore.Record draft = recovery.load(EditorRecoveryStore.DRAFT, target);
+                return draft == null ? null : detachedRecoveryItem(projectStorage, EditorRecoveryStore.DRAFT, draft);
+            }
+        }
         if (pair != null) {
             return new CodeLoveModal.RecoveryItem(pair.target.path,
                     activity.getString(R.string.cl_recovery_node_pair),
                     activity.getString(R.string.cl_recovery_review),
-                    () -> reviewNodePair(saf, pair.target),
+                    () -> reviewNodePair(projectStorage, pair.target),
                     activity.getString(R.string.cl_recovery_discard_record),
-                    () -> confirmDiscardNodePair(saf, pair));
+                    () -> confirmDiscardNodePair(projectStorage, pair));
         }
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)) {
             return new CodeLoveModal.RecoveryItem(target.path,
                     activity.getString(R.string.cl_recovery_pending_save),
                     activity.getString(R.string.cl_recovery_review),
-                    () -> reviewPendingSave(saf, target), null, null);
+                    () -> reviewPendingSave(projectStorage, target), null, null);
         }
         if (!recovery.hasRecord(EditorRecoveryStore.DRAFT, target)
                 || recovery.isPendingNodeCompanion(target)) return null;
         return new CodeLoveModal.RecoveryItem(target.path, null,
                 activity.getString(R.string.cl_recovery_restore_draft),
-                () -> recoverListedDraft(saf, target),
+                () -> recoverListedDraft(projectStorage, target),
                 activity.getString(R.string.cl_recovery_discard_draft), () -> {
                     // Never discard an unresolved save journal.
                     if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
                             || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target))
-                        return recoveryItem(saf, target);
+                        return recoveryItem(projectStorage, target);
                     if (recovery.isPendingNodeCompanion(target)) return null;
                     if (hasRecoveryTab(target)) throw new IOException("Document already open");
                     recovery.clearDraft(target);
@@ -986,84 +1006,128 @@ final class CodeEditor {
                 });
     }
 
-    private CodeLoveModal.RecoveryItem reviewNodePair(ProjectStorage saf,
+    private CodeLoveModal.RecoveryItem detachedRecoveryItem(ProjectStorage project, int kind,
+                                                              EditorRecoveryStore.Record record) {
+        return new CodeLoveModal.RecoveryItem(record.target.path,
+                activity.getString(R.string.cl_recovery_detached),
+                activity.getString(R.string.cl_recovery_review), () -> {
+                    ArrayList<CodeLoveModal.RecoveryItem> versions = new ArrayList<>();
+                    versions.add(recoveryCopyItem(record.target.path, record.after, true));
+                    versions.add(recoveryCopyItem(record.target.path, record.before, false));
+                    if (record.companion != null) {
+                        versions.add(recoveryCopyItem(record.companion.path, record.companionAfter, true));
+                        versions.add(recoveryCopyItem(record.companion.path, record.companionBefore, false));
+                    }
+                    CodeLoveModal.recoveryList(activity, versions);
+                    return detachedRecoveryItem(project, kind, record);
+                },
+                activity.getString(R.string.cl_recovery_discard_record), () ->
+                    new CodeLoveModal.RecoveryItem(record.target.path,
+                        activity.getString(R.string.cl_recovery_discard_pair_warning),
+                        activity.getString(R.string.cl_recovery_discard_record), () -> {
+                            if (storage != project || hasRecoveryTab(record.target)
+                                    || (record.companion != null && hasRecoveryTab(record.companion)))
+                                throw new IOException("Close recovery documents before discarding");
+                            recovery.discardDetachedRecord(kind, record);
+                            listener.onNodeMetadataChanged();
+                            return recoveryItem(project, record.target);
+                        },
+                        activity.getString(R.string.cl_cancel), () -> detachedRecoveryItem(project, kind, record)));
+    }
+
+    private CodeLoveModal.RecoveryItem recoveryCopyItem(String path, byte[] bytes, boolean edited) {
+        return new CodeLoveModal.RecoveryItem(path,
+                activity.getString(edited ? R.string.cl_recovery_edited_version : R.string.cl_recovery_previous_version),
+                activity.getString(R.string.cl_recovery_copy_version), () -> {
+                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                            activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                    if (clipboard == null) throw new IOException("Clipboard unavailable");
+                    String text = EditorTextCodec.decode(bytes, bytes.length);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CodeLove", text));
+                    if (android.os.Build.VERSION.SDK_INT < 33)
+                        CodeLoveNotice.success(activity, R.string.cl_recovery_version_copied);
+                    return recoveryCopyItem(path, bytes, edited);
+                }, null, null);
+    }
+
+    private CodeLoveModal.RecoveryItem reviewNodePair(ProjectStorage projectStorage,
                                                      EditorRecoveryStore.Target target) throws IOException {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
-        if (!recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) return recoveryItem(saf, target);
+        if (!recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) return recoveryItem(projectStorage, target);
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)) {
             // Review an individual interrupted source write before completing the pair.
-            return reviewPendingSave(saf, target);
+            return reviewPendingSave(projectStorage, target);
         }
         return new CodeLoveModal.RecoveryItem(target.path,
                 activity.getString(R.string.cl_recovery_node_pair),
                 activity.getString(R.string.cl_recovery_node_finish), () -> {
                     if (hasRecoveryTab(target)) throw new IOException("Document already open");
-                    saf.resolveNodeSave(target, true);
+                    projectStorage.resolveNodeSave(target, true);
                     listener.onNodeMetadataChanged();
-                    return recoveryItem(saf, target);
+                    return recoveryItem(projectStorage, target);
                 },
                 activity.getString(R.string.cl_recovery_node_previous), () -> {
                     if (hasRecoveryTab(target)) throw new IOException("Document already open");
-                    saf.resolveNodeSave(target, false);
+                    projectStorage.resolveNodeSave(target, false);
                     listener.onNodeMetadataChanged();
-                    return recoveryItem(saf, target);
+                    return recoveryItem(projectStorage, target);
                 });
     }
 
-    private CodeLoveModal.RecoveryItem confirmDiscardNodePair(ProjectStorage saf,
+    private CodeLoveModal.RecoveryItem confirmDiscardNodePair(ProjectStorage projectStorage,
                                                              EditorRecoveryStore.Record pair) {
         return new CodeLoveModal.RecoveryItem(pair.target.path,
                 activity.getString(R.string.cl_recovery_discard_pair_warning),
                 activity.getString(R.string.cl_recovery_discard_record), () -> {
-                    if (storage != saf || hasRecoveryTab(pair.target) || hasRecoveryTab(pair.companion))
+                    if (storage != projectStorage || hasRecoveryTab(pair.target) || hasRecoveryTab(pair.companion))
                         throw new IOException("Close recovery documents before discarding");
                     recovery.discardNodeSave(pair);
                     listener.onNodeMetadataChanged();
-                    return recoveryItem(saf, pair.target);
+                    return recoveryItem(projectStorage, pair.target);
                 },
-                activity.getString(R.string.cl_cancel), () -> recoveryItem(saf, pair.target));
+                activity.getString(R.string.cl_cancel), () -> recoveryItem(projectStorage, pair.target));
     }
 
-    private CodeLoveModal.RecoveryItem reviewPendingSave(ProjectStorage saf,
+    private CodeLoveModal.RecoveryItem reviewPendingSave(ProjectStorage projectStorage,
                                                         EditorRecoveryStore.Target target) throws IOException {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
-        if (!recovery.hasRecord(EditorRecoveryStore.SAVE, target)) return recoveryItem(saf, target);
-        File resolved = saf.resolveRecoveryTarget(target);
+        if (!recovery.hasRecord(EditorRecoveryStore.SAVE, target)) return recoveryItem(projectStorage, target);
+        File resolved = projectStorage.resolveRecoveryTarget(target);
         try {
-            saf.inspectInterruptedWrite(resolved);
-            return recoveryItem(saf, target);
+            projectStorage.inspectInterruptedWrite(resolved);
+            return recoveryItem(projectStorage, target);
         } catch (ProjectStorage.InterruptedSaveException error) {
             return new CodeLoveModal.RecoveryItem(target.path,
                     activity.getString(R.string.cl_recovery_save_detail, resolved.getName()),
                     activity.getString(R.string.cl_recovery_restore_original), () -> {
-                        File checked = saf.resolveRecoveryTarget(target);
-                        saf.resolveInterruptedSave(checked, error, true);
-                        return recoveryItem(saf, target);
+                        File checked = projectStorage.resolveRecoveryTarget(target);
+                        projectStorage.resolveInterruptedSave(checked, error, true);
+                        return recoveryItem(projectStorage, target);
                     },
                     activity.getString(R.string.cl_recovery_keep_current), () -> {
-                        File checked = saf.resolveRecoveryTarget(target);
-                        saf.resolveInterruptedSave(checked, error, false);
-                        return recoveryItem(saf, target);
+                        File checked = projectStorage.resolveRecoveryTarget(target);
+                        projectStorage.resolveInterruptedSave(checked, error, false);
+                        return recoveryItem(projectStorage, target);
                     });
         }
     }
 
-    private CodeLoveModal.RecoveryItem recoverListedDraft(ProjectStorage saf,
+    private CodeLoveModal.RecoveryItem recoverListedDraft(ProjectStorage projectStorage,
                                                          EditorRecoveryStore.Target target) throws IOException {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target))
-            return reviewPendingSave(saf, target);
+            return reviewPendingSave(projectStorage, target);
         if (recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)
                 || recovery.isPendingNodeCompanion(target))
-            return recoveryItem(saf, target);
-        File resolved = saf.resolveRecoveryTarget(target);
+            return recoveryItem(projectStorage, target);
+        File resolved = projectStorage.resolveRecoveryTarget(target);
         if (EditorTextCodec.isNonTextFilename(resolved.getName()))
             throw new IOException("Recovery document is not text-editable");
         String current;
         try {
-            current = saf.readText(resolved, MAX_BYTES);
+            current = projectStorage.readText(resolved, MAX_BYTES);
         } catch (ProjectStorage.InterruptedSaveException error) {
-            return reviewPendingSave(saf, target);
+            return reviewPendingSave(projectStorage, target);
         }
         if (current == null) throw new IOException("Recovery document is not editable");
         EditorRecoveryStore.Record draft = recovery.load(EditorRecoveryStore.DRAFT, target);
@@ -1073,7 +1137,7 @@ final class CodeEditor {
             recovery.clearDraft(target);
             return null;
         }
-        TabState tab = new TabState(resolved, saf, current);
+        TabState tab = new TabState(resolved, projectStorage, current);
         if (!target.sameDocument(tab.recoveryTarget)) throw new IOException("Recovery identity changed");
         tab.original = EditorTextCodec.decode(draft.before, draft.before.length);
         tab.text = text;
@@ -1373,13 +1437,13 @@ final class CodeEditor {
         for (String key : new ArrayList<>(openTabs.keySet())) {
             TabState tab = openTabs.get(key);
             if (!(tab.storage instanceof ProjectStorage)) continue;
-            ProjectStorage saf = (ProjectStorage) tab.storage;
+            ProjectStorage projectStorage = (ProjectStorage) tab.storage;
             try {
-                File resolved = saf.resolveOpenDocument(tab.file);
-                if (resolved == null || !saf.isFile(resolved)) {
+                File resolved = projectStorage.resolveOpenDocument(tab.file, tab.recoveryTarget);
+                if (resolved == null || !projectStorage.isFile(resolved)) {
                     if (tab.dirty || graphIsDirty(tab)) conflict = true;
                     else {
-                        try { saf.removeMissingNodeMetadata(tab.file, tab.recoveryTarget); }
+                        try { projectStorage.removeMissingNodeMetadata(tab.file, tab.recoveryTarget); }
                         catch (IOException | RuntimeException error) {
                             Log.w(TAG, "Cannot remove missing source metadata", error);
                             CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
@@ -1402,20 +1466,20 @@ final class CodeEditor {
                     continue;
                 }
                 if (resolved.equals(tab.file) && tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
-                    java.util.Set<String> names = nodeNames.computeIfAbsent(saf, ignored -> new java.util.HashMap<>())
-                            .computeIfAbsent(tab.file.getParentFile(), saf::nodeDiagramNames);
+                    java.util.Set<String> names = nodeNames.computeIfAbsent(projectStorage, ignored -> new java.util.HashMap<>())
+                            .computeIfAbsent(tab.file.getParentFile(), projectStorage::nodeDiagramNames);
                     boolean hasDiagram = names.contains(tab.file.getName());
                     if (tab.hasNodeDiagram != hasDiagram) {
                         tab.hasNodeDiagram = hasDiagram;
                         indicatorsChanged = true;
                     }
                 }
-                String current = saf.readText(resolved, MAX_BYTES);
+                String current = projectStorage.readText(resolved, MAX_BYTES);
                 if (current == null) {
                     if (key.equals(active)) unavailableActive = key;
                     continue;
                 }
-                EditorRecoveryStore.Target resolvedTarget = saf.recoveryTarget(resolved);
+                EditorRecoveryStore.Target resolvedTarget = projectStorage.recoveryTarget(resolved);
                 boolean identityChanged = tab.recoveryTarget == null
                         || !tab.recoveryTarget.sameDocument(resolvedTarget);
                 if (tab.dirty) {
@@ -1432,7 +1496,7 @@ final class CodeEditor {
                         continue;
                     }
                     try {
-                        saf.reconcileMovedNodeMetadata(tab.file, resolved, tab.recoveryTarget, resolvedTarget, current);
+                        projectStorage.reconcileMovedNodeMetadata(tab.file, resolved, tab.recoveryTarget, resolvedTarget, current);
                     } catch (IOException | RuntimeException error) {
                         Log.w(TAG, "Cannot move associated Node metadata", error);
                         CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);

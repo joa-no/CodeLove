@@ -291,7 +291,7 @@ final class WorkspaceFiles {
         appendVisibleTreeRows();
     }
 
-    /** Monta a lista de linhas visiveis, usando SAF direto quando o projeto externo esta aberto. */
+    /** Monta a lista de linhas visiveis, usando o armazenamento do projeto selecionado. */
     private boolean collect(File dir, int depth, String query, ArrayList<Row> out) {
         if (depth > MAX_DEPTH) return false;
 
@@ -804,7 +804,6 @@ final class WorkspaceFiles {
                 renderTree();
                 host.saveState();
                 host.updatePlayButton();
-                host.playback.queueRuntimePreparation();
                 String detail = activity.getString(R.string.cl_batch_result_count, completed.size(), rows.size());
                 if (!passed) detail += "\n\n" + activity.getString(R.string.cl_batch_not_started);
                 if (!failed.isEmpty()) detail += "\n\n" + activity.getString(R.string.cl_batch_failed)
@@ -894,15 +893,12 @@ final class WorkspaceFiles {
 
             updateExpandedAfterMove(target, moved, destination);
 
-            if (host.storage() != null) {
-                host.playback.queueRuntimePreparation();
-            }
 
             renderTree();
             if (editedInsideTarget && editedRelativePath != null) {
                 File reopened = new File(moved, editedRelativePath);
                 if (host.storage() != null) {
-                    refreshSafPath(moved);
+                    refreshProjectPath(moved);
                 }
                 openInEditor(reopened);
             }
@@ -936,13 +932,13 @@ final class WorkspaceFiles {
         return filePath.substring(rootPath.length() + 1);
     }
 
-    private void refreshSafPath(File directory) throws IOException {
+    private void refreshProjectPath(File directory) throws IOException {
         if (host.storage() == null || directory == null
             || !host.storage().contains(directory)) return;
         List<ProjectStorage.Entry> children = host.storage().list(directory);
         for (ProjectStorage.Entry child : children) {
             if (child.directory) {
-                refreshSafPath(child.file);
+                refreshProjectPath(child.file);
             }
         }
     }
@@ -1117,7 +1113,6 @@ final class WorkspaceFiles {
             if (isActiveProject) {
                 host.setProjectFile(dest);
                 host.projectTitle().setText(host.storage().getDisplayName());
-                host.playback.queueRuntimePreparation();
             }
             renderTree();
             if (editedFile != null && sameFile(editedFile, target)) openInEditor(dest);
@@ -1209,7 +1204,6 @@ final class WorkspaceFiles {
             host.editor().setStorage(null);
         } else if (host.project() != null && isInside(target, host.project())) {
             host.playback.clearPlaying();
-            host.playback.queueRuntimePreparation();
             host.updatePlayButton();
         }
         renderTree();
@@ -1300,9 +1294,6 @@ final class WorkspaceFiles {
         if (host.project() != null && isInside(file, host.project())) {
             host.playback.cancelPendingPlayback();
             host.playback.clearPlaying();
-            if (host.storage() != null) {
-                host.playback.queueRuntimePreparation();
-            }
             host.updatePlayButton();
         }
     }

@@ -321,6 +321,11 @@
     <string name="cl_recovery_node_finish">Complete save</string>
     <string name="cl_recovery_node_previous">Restore previous</string>
     <string name="cl_recovery_review">Review</string>
+    <string name="cl_recovery_detached">The file identity changed or the file is unavailable. Review and copy the stored versions. No project file will be overwritten.</string>
+    <string name="cl_recovery_edited_version">Edited version</string>
+    <string name="cl_recovery_previous_version">Previous version</string>
+    <string name="cl_recovery_copy_version">Copy text</string>
+    <string name="cl_recovery_version_copied">Recovery text copied</string>
     <string name="cl_lua_possible_line">Possible cause, line %1$d — %2$s</string>
     <string name="cl_lua_detected_line">Parser detected the error on line %1$d.</string>
     <string name="cl_lua_expected_near">Expected %1$s near %2$s</string>

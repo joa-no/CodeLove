@@ -34,7 +34,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         final boolean directory;
         final String name;
         final String mimeType;
-        long size = -1, modified = -1;
+        long size = -1;
 
         Entry(File file, Uri uri, String documentId, boolean directory,
               String name, String mimeType) {
@@ -57,7 +57,6 @@ final class ProjectStorage implements CodeEditor.Storage {
     private final String rootDocumentId;
     private final String displayName;
     private final File projectRoot;
-    private final Map<String, String> snapshotVersions = new HashMap<>();
     private final Map<String, Uri> uriByPath = new HashMap<String, Uri>();
     private final Map<String, String> idByPath = new HashMap<String, String>();
     private final Map<String, Boolean> dirByPath = new HashMap<String, Boolean>();
@@ -153,6 +152,37 @@ final class ProjectStorage implements CodeEditor.Storage {
         return null;
     }
 
+    /** An external move can leave no cached entry in the destination directory. */
+    synchronized File resolveOpenDocument(File file, EditorRecoveryStore.Target expected) throws IOException {
+        File resolved = resolveOpenDocument(file);
+        if (!isLocal() || expected == null || !recoveryProject().equals(expected.project))
+            return resolved;
+        if (resolved != null && expected.document.equals(idByPath.get(resolved.getAbsolutePath())))
+            return resolved;
+        Entry moved = findLocalDocument(requireEntry(projectRoot), expected.document, 0, new int[]{0});
+        if (moved == null) return resolved;
+        // Populate and recheck only the destination ancestors, not the entire editor cache.
+        String relative = moved.file.getAbsolutePath().substring(projectRoot.getAbsolutePath().length() + 1);
+        return resolveRecoveryTarget(new EditorRecoveryStore.Target(recoveryProject(), expected.document, relative));
+    }
+
+    /** Only a unique, verified identity within the project can authorize moving a companion. */
+    private Entry findLocalDocument(Entry directory, String identity, int depth, int[] count)
+            throws IOException {
+        if (depth > MAX_DEPTH) throw new IOException("Project too deep to locate moved file");
+        Entry match = null;
+        for (Entry item : access.list(directory)) {
+            if (++count[0] > MAX_ENTRIES) throw new IOException("Project too large to locate moved file");
+            if (ExportArtifactPolicy.editorMetadata(item.name, item.directory, depth)) continue;
+            Entry found = item.directory ? findLocalDocument(item, identity, depth + 1, count)
+                    : identity.equals(item.documentId) ? item : null;
+            if (found == null) continue;
+            if (match != null) throw new IOException("Ambiguous moved file identity");
+            match = found;
+        }
+        return match;
+    }
+
     synchronized boolean isFile(File file) {
         Boolean value = file == null ? null : dirByPath.get(file.getAbsolutePath());
         return value != null && !value;
@@ -160,6 +190,14 @@ final class ProjectStorage implements CodeEditor.Storage {
 
     String recoveryProject() {
         return projectIdentity;
+    }
+
+    List<EditorRecoveryStore.Target> pendingRecoveryTargets() throws IOException {
+        return recovery.pendingTargets(recoveryProject(), isLocal());
+    }
+
+    private List<EditorRecoveryStore.Target> pendingNodeTargets() throws IOException {
+        return recovery.pendingNodeTargets(recoveryProject(), isLocal());
     }
 
     synchronized EditorRecoveryStore.Target recoveryTarget(File file) throws IOException {
@@ -176,7 +214,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         return writeText(file, replacement, expected, EditorTextCodec.encode(current));
     }
 
-    /** Resolve a recovery record by its recorded path AND SAF document identity. */
+    /** Resolve a recovery record by its recorded path AND document identity. */
     synchronized File resolveRecoveryTarget(EditorRecoveryStore.Target target) throws IOException {
         return resolveTarget(target, false);
     }
@@ -230,14 +268,26 @@ final class ProjectStorage implements CodeEditor.Storage {
         checkInterruptedSave(file);
     }
 
-    /** Check journals independently of the current SAF directory listing.
-     * A removed or renamed Lua may no longer be visited by the copy.
+    /** Check paired and detached save journals independently of the current directory listing.
+     * A removed or renamed file may no longer be visited by the copy.
      * This exception is only used by Play/export to display the recorded path.
      */
-    synchronized void requireNoPendingNodeSaves() throws IOException {
-        for (EditorRecoveryStore.Target target : recovery.pendingNodeTargets(recoveryProject())) {
+    synchronized void requireNoPendingProjectSaves() throws IOException {
+        for (EditorRecoveryStore.Target target : pendingNodeTargets()) {
             EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
             if (pair != null) throw new InterruptedSaveException(pair, null);
+        }
+        if (isLocal()) {
+            for (EditorRecoveryStore.Target target : pendingRecoveryTargets()) {
+                EditorRecoveryStore.Record saved = recovery.load(EditorRecoveryStore.SAVE, target);
+                if (saved == null) continue;
+                try {
+                    resolveRecoveryTarget(saved.target);
+                } catch (IOException | RuntimeException unavailable) {
+                    // The current file may contain a partial save from the previous mount.
+                    throw new InterruptedSaveException(saved, null);
+                }
+            }
         }
     }
 
@@ -249,7 +299,7 @@ final class ProjectStorage implements CodeEditor.Storage {
     /** A recorded source or companion path remains protected even if its ID changed. */
     private boolean hasPendingNodeSaveInside(File file) throws IOException {
         if (!contains(file)) return false;
-        for (EditorRecoveryStore.Target target : recovery.pendingNodeTargets(recoveryProject())) {
+        for (EditorRecoveryStore.Target target : pendingNodeTargets()) {
             EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
             if (pair == null) continue;
             if (containsPath(file, new File(projectRoot, pair.target.path))
@@ -399,7 +449,6 @@ final class ProjectStorage implements CodeEditor.Storage {
             recovery.write(EditorRecoveryStore.DRAFT, record);
         }
         recovery.delete(EditorRecoveryStore.SAVE, target);
-        snapshotVersions.clear();
     }
 
     public synchronized String readText(File file, long maxBytes) throws IOException {
@@ -420,7 +469,7 @@ final class ProjectStorage implements CodeEditor.Storage {
     }
 
     /**
-     * Grava DIRETAMENTE no documento SAF original. Antes de truncar, publica
+     * Grava DIRETAMENTE no arquivo original. Antes de truncar, publica
      * um registro privado com os bytes anteriores e os pretendidos. Se o
      * processo morrer, o proximo acesso compara os bytes e pede uma decisao
      * explicita quando o resultado nao corresponde a nenhum dos dois.
@@ -444,9 +493,6 @@ final class ProjectStorage implements CodeEditor.Storage {
             return false;
         }
 
-        for (java.util.Iterator<String> it = snapshotVersions.keySet().iterator(); it.hasNext();) {
-            if (it.next().endsWith("\n" + file.getAbsolutePath())) it.remove();
-        }
         final Entry document;
         final byte[] original;
         final EditorRecoveryStore.Target target;
@@ -496,7 +542,7 @@ final class ProjectStorage implements CodeEditor.Storage {
             android.util.Log.w("CodeLove", "Falha ao salvar arquivo: " + file,
                 writeError);
             // A partial write and a concurrent external edit cannot reliably
-            // be distinguished through SAF. Never overwrite unknown bytes here.
+            // be distinguished. Never overwrite unknown bytes here.
             // Reuse the normal journal reconciliation for known contents only.
             try {
                 if (!file.equals(resolveRecoveryTarget(target)))
@@ -665,7 +711,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         }
     }
 
-    /** Reconcile an unedited Lua/diagram pair using actual SAF documents. */
+    /** Reconcile an unedited Lua/diagram pair using actual project files. */
     synchronized String reconcileNodeMetadata(File source, EditorRecoveryStore.Target target,
             String current) throws IOException {
         if (!isLua(source) || current == null || target == null) return readNodeMetadata(source);
@@ -687,7 +733,9 @@ final class ProjectStorage implements CodeEditor.Storage {
     /** A missing path must be confirmed by the provider, not inferred from a read error. */
     synchronized void removeMissingNodeMetadata(File source, EditorRecoveryStore.Target target)
             throws IOException {
-        if (!isLua(source)) return;
+        // A missing local path may be an external move, including outside this project.
+        // Only an explicit explorer deletion is allowed to remove its companion.
+        if (isLocal() || !isLua(source)) return;
         File resolved = resolveOpenDocument(source);
         if (resolved != null && isFile(resolved)) return;
         // A missing or renamed ancestor is ambiguous: preserve its companions.
@@ -717,7 +765,9 @@ final class ProjectStorage implements CodeEditor.Storage {
                 || !current.equals(readText(source, MAX_EDITOR_TEXT_BYTES)))
             throw new IOException("Source or diagram unavailable during rename");
         if (!isLua(source) || raw.isEmpty() || NodeGraphStore.obsoleteForSource(raw, current)) {
-            deleteObsoleteMetadata(metadata, raw);
+            // A reused local inode or a moved-and-edited source is not proof that the
+            // previous companion can be deleted. Keep it at its original metadata path.
+            if (!isLocal()) deleteObsoleteMetadata(metadata, raw);
             return;
         }
         // Do not overwrite a separately existing companion at the destination.
@@ -897,7 +947,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         NodePreviewConflictException() { super("Node preview source or diagram changed"); }
     }
 
-    /** Optional Node preview replaces only the copied root main.lua, never its SAF document. */
+    /** Optional Node preview replaces only the copied root main.lua, never the original file. */
     synchronized File createRuntimeSnapshot(File destinationRoot,
             EditorRecoveryStore.Target previewTarget, String previewLua,
             NodeGraph.SourceBinding previewBinding) throws IOException {
@@ -912,10 +962,10 @@ final class ProjectStorage implements CodeEditor.Storage {
             throw new IOException("Nao consegui preparar a pasta temporaria de execucao.");
         }
         try {
-            requireNoPendingNodeSaves();
+            requireNoPendingProjectSaves();
             int[] count = new int[]{0};
             copyTree(projectRoot, destinationRoot, 0, count, previewTarget, generated, previewBinding);
-            requireNoPendingNodeSaves();
+            requireNoPendingProjectSaves();
             if (!new File(destinationRoot, "main.lua").isFile()) {
                 if (previewTarget != null) throw new NodePreviewConflictException();
                 throw new IOException("O projeto nao contem main.lua na raiz.");
@@ -923,7 +973,6 @@ final class ProjectStorage implements CodeEditor.Storage {
             return destinationRoot;
         } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
             deleteLocal(destinationRoot);
-            snapshotVersions.clear();
             if (e instanceof IOException) throw (IOException) e;
             throw new IOException("Cannot access project during runtime preparation", e);
         }
@@ -950,31 +999,20 @@ final class ProjectStorage implements CodeEditor.Storage {
                 if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Nao consegui criar " + out);
                 copyTree(entry.file, out, depth + 1, count, previewTarget, generated, previewBinding);
             } else {
-                // Check even when the cached runtime copy would otherwise be reused.
                 inspectInterruptedWrite(entry.file);
-                String key = out.getAbsolutePath() + "\n" + entry.file.getAbsolutePath();
                 if (previewMain) {
-                    // Recheck actual SAF content after the UI check, before writing generated bytes.
+                    // Recheck actual project content after the UI check, before writing generated bytes.
                     if (!previewBinding.matchesSource(readText(entry.file, MAX_EDITOR_TEXT_BYTES))
                             || !previewBinding.matchesMetadata(readNodeMetadata(entry.file)))
                         throw new NodePreviewConflictException();
-                    // Deliberately do not cache generated bytes as the original source version.
-                    // The next ordinary snapshot must copy main.lua from SAF, even if size/mtime match.
-                    snapshotVersions.remove(key);
                     if (out.isDirectory()) deleteLocal(out);
                     try (OutputStream output = new FileOutputStream(out)) {
                         output.write(generated);
                     }
                     continue;
                 }
-                String version = entry.documentId + ":" + entry.size + ":" + entry.modified;
-                // Some providers have coarse modification timestamps. Always read Lua
-                // source again, even when an external edit keeps its size and timestamp.
-                boolean lua = isLua(entry.file);
-                if (!lua && entry.modified > 0 && entry.size >= 0 && out.isFile()
-                    && out.length() == entry.size && out.lastModified() > 0
-                    && (version + ":" + out.lastModified()).equals(snapshotVersions.get(key))) continue;
-                snapshotVersions.remove(key);
+                // Re-read every asset: matching identity, size and timestamps do not prove
+                // that its bytes are unchanged.
                 if (out.isDirectory()) deleteLocal(out);
                 try (InputStream in = openInputStream(entry)) {
                     if (in == null) throw new IOException("Nao consegui ler " + entry.name);
@@ -987,10 +1025,6 @@ final class ProjectStorage implements CodeEditor.Storage {
                         outStream.flush();
                     }
                 }
-                if (!lua && entry.modified > 0 && entry.size >= 0 && out.length() == entry.size
-                    && out.lastModified() > 0) {
-                    snapshotVersions.put(key, version + ":" + out.lastModified());
-                }
             }
         }
         File[] existing = destination.listFiles();
@@ -998,15 +1032,10 @@ final class ProjectStorage implements CodeEditor.Storage {
         for (File child : existing) if (!names.contains(child.getName())) {
             deleteLocal(child);
             if (child.exists()) throw new IOException("Nao consegui remover copia antiga.");
-            for (java.util.Iterator<String> it = snapshotVersions.keySet().iterator(); it.hasNext();) {
-                String key = it.next();
-                if (key.startsWith(child.getAbsolutePath() + "\n") || key.startsWith(child.getAbsolutePath() + File.separator)) it.remove();
-            }
         }
     }
 
     synchronized void deleteLocalSnapshot(File directory) {
-        snapshotVersions.clear();
         deleteLocal(directory);
     }
 
@@ -1033,7 +1062,7 @@ final class ProjectStorage implements CodeEditor.Storage {
 
     synchronized private String requireDocumentId(File file) throws IOException {
         String id = idByPath.get(file.getAbsolutePath());
-        if (id == null) throw new IOException("Documento SAF nao esta mais disponivel.");
+        if (id == null) throw new IOException("Documento nao esta mais disponivel.");
         return id;
     }
 

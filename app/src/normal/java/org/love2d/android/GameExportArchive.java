@@ -70,7 +70,7 @@ final class GameExportArchive {
         if (storage == null || target == null) {
             throw new IllegalArgumentException("Missing archive input.");
         }
-        storage.requireNoPendingNodeSaves();
+        storage.requireNoPendingProjectSaves();
         GameExportArchive writer = new GameExportArchive(storage, includeExportArtifacts);
         // Validate the root before writing any bytes. Do not trust the synthetic
         // File as a real filesystem directory; read through project storage.
@@ -102,7 +102,7 @@ final class GameExportArchive {
         };
         try (ZipOutputStream zip = new ZipOutputStream(nonClosing)) {
             writer.copyEntries(zip, root, "", 0);
-            storage.requireNoPendingNodeSaves();
+            storage.requireNoPendingProjectSaves();
             zip.finish();
             zip.flush();
         }

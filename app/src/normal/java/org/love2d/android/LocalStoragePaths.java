@@ -29,6 +29,15 @@ final class LocalStoragePaths {
         return !folder.equals(volume) && !folder.equals(new File(volume, "Android")) && allowed(volume, folder);
     }
 
+    /** Physical IDs are valid during a mount, not a permanent folder registration. */
+    static boolean canRestoreRegistration(String savedIdentity, String currentIdentity,
+            String savedVolume, String currentVolume, int savedBoot, int currentBoot) {
+        if (savedVolume != null && !savedVolume.equals(currentVolume)) return false;
+        if (savedIdentity.equals(currentIdentity)) return true;
+        return savedVolume != null && savedVolume.equals(currentVolume)
+                && savedBoot >= 0 && currentBoot > savedBoot;
+    }
+
     static boolean relativeDocumentPath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) return false;
         for (String segment : path.split("/", -1))

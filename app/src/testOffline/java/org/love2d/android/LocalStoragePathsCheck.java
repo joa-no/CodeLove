@@ -41,6 +41,18 @@ public final class LocalStoragePathsCheck {
             require(LocalStoragePaths.relativeDocumentPath("Games/My game"), "relative provider path");
             for (String bad : new String[]{"", "/Games", "Games/../Other", "Games/.", "Games//x", "Games\\x", "Games/"})
                 require(!LocalStoragePaths.relativeDocumentPath(bad), "invalid provider path: " + bad);
+            require(LocalStoragePaths.canRestoreRegistration("1:22", "1:22", null, "primary", -1, 10),
+                    "Migrate a valid old registration");
+            require(LocalStoragePaths.canRestoreRegistration("1:22", "4:77", "primary", "primary", 10, 11),
+                    "Restore same path and volume after a reboot");
+            require(!LocalStoragePaths.canRestoreRegistration("1:22", "4:77", "primary", "primary", 10, 10),
+                    "Same-boot replacement requires reselection");
+            require(!LocalStoragePaths.canRestoreRegistration("1:22", "1:22", "uuid:A", "uuid:B", 10, 11),
+                    "Do not restore a different storage volume");
+            require(!LocalStoragePaths.canRestoreRegistration("1:22", "4:77", null, "primary", -1, 11),
+                    "Unknown old volume or boot requires reselection");
+            require(!LocalStoragePaths.canRestoreRegistration("1:22", "4:77", "primary", "primary", 10, -1),
+                    "Unknown current boot requires reselection");
             System.out.println("Local storage path checks passed");
         } finally {
             try (Stream<Path> paths = Files.walk(temp)) {

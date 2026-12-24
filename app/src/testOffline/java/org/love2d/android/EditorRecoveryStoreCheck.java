@@ -130,6 +130,45 @@ public final class EditorRecoveryStoreCheck {
                     EditorTextCodec.encode("independent draft")), "Independent draft removed");
             restarted.clearDraft(target);
             require(restarted.pendingPaths("tree-A").isEmpty(), "Pair cleanup failed");
+            // Same project path following a mount identity change, never an in-place rebind.
+            String oldLocal = "local:file:///storage/emulated/0/Projects/game#1:22";
+            String newLocal = "local:file:///storage/emulated/0/Projects/game#4:77";
+            EditorRecoveryStore.Target oldMount = new EditorRecoveryStore.Target(oldLocal, "1:23", "main.lua");
+            EditorRecoveryStore.Target newMount = new EditorRecoveryStore.Target(newLocal, "1:23", "main.lua");
+            EditorRecoveryStore.Target different = new EditorRecoveryStore.Target(
+                    "local:file:///storage/emulated/0/Projects/game-other#1:22", "1:23", "main.lua");
+            EditorRecoveryStore.Target oldMetadata = new EditorRecoveryStore.Target(
+                    oldLocal, "1:24", ".codelove/main.lua.node");
+            restarted.write(EditorRecoveryStore.DRAFT, new EditorRecoveryStore.Record(oldMount, before, after));
+            restarted.write(EditorRecoveryStore.DRAFT, new EditorRecoveryStore.Record(newMount, before, new byte[]{1}));
+            restarted.write(EditorRecoveryStore.DRAFT, new EditorRecoveryStore.Record(different, before, after));
+            require(restarted.pendingTargets(newLocal).size() == 1, "Strict scope changed");
+            require(restarted.pendingTargets(newLocal, true).size() == 2, "Both mounts must be visible");
+            require(!oldMount.sameDocument(newMount), "Mount history must not authorize a write");
+            require(Arrays.equals(restarted.load(EditorRecoveryStore.DRAFT, newMount).after, new byte[]{1}),
+                    "Old mount must not replace a current draft");
+            EditorRecoveryStore.Record historicalPair = new EditorRecoveryStore.Record(
+                    oldMount, before, after, oldMetadata, oldGraph, newGraph);
+            restarted.write(EditorRecoveryStore.NODE_SAVE, historicalPair);
+            require(restarted.pendingNodeTargets(newLocal, true).size() == 1,
+                    "Detached pair must remain visible and block use until reviewed");
+            require(restarted.pendingNodeTargets(newLocal).isEmpty(), "Detached pair must not load as current");
+            restarted.discardDetachedRecord(EditorRecoveryStore.NODE_SAVE, historicalPair);
+            require(restarted.pendingNodeTargets(newLocal, true).isEmpty(), "Reviewed pair was not discarded");
+            require(restarted.hasRecord(EditorRecoveryStore.DRAFT, newMount), "Discard crossed mount identity");
+            EditorRecoveryStore.Record oldSave = new EditorRecoveryStore.Record(oldMount, before, after);
+            restarted.write(EditorRecoveryStore.SAVE, oldSave);
+            restarted.write(EditorRecoveryStore.SAVE, new EditorRecoveryStore.Record(oldMount, before, oldGraph));
+            try {
+                restarted.discardDetachedRecord(EditorRecoveryStore.SAVE, oldSave);
+                throw new AssertionError("Stale detached record discard accepted");
+            } catch (IOException expected) {}
+            require(restarted.hasRecord(EditorRecoveryStore.SAVE, oldMount), "Stale decision discarded data");
+            restarted.discardDetachedRecord(EditorRecoveryStore.SAVE,
+                    restarted.load(EditorRecoveryStore.SAVE, oldMount));
+            require(!restarted.hasRecord(EditorRecoveryStore.SAVE, oldMount), "Reviewed save was not discarded");
+            require(restarted.pendingTargets(different.project, true).size() == 1,
+                    "A different folder with a common prefix must not be included");
         } finally {
             File[] entries = directory.listFiles();
             if (entries != null) for (File f : entries) f.delete();

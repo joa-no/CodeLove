@@ -181,6 +181,22 @@ final class EditorRecoveryStore {
         }
     }
 
+    void discardDetachedRecord(int kind, Record expected) throws IOException {
+        if (kind == NODE_SAVE) {
+            discardNodeSave(expected);
+            return;
+        }
+        synchronized (EditorRecoveryStore.class) {
+            Record current = load(kind, expected.target);
+            if (current == null || !current.target.path.equals(expected.target.path)
+                    || !Arrays.equals(current.before, expected.before)
+                    || !Arrays.equals(current.after, expected.after))
+                throw new IOException("Recovery record changed; review it again");
+            if (kind == DRAFT) clearDraft(expected.target);
+            else delete(kind, expected.target);
+        }
+    }
+
     /** Explicitly abandon only the reviewed pair and records for its exact transitions.
      * This method works entirely in private recovery storage, not on SAF files.
      */
@@ -223,11 +239,30 @@ final class EditorRecoveryStore {
     }
 
     List<Target> pendingTargets(String project) throws IOException {
-        return pendingTargets(project, 0);
+        return pendingTargets(project, false);
     }
 
     List<Target> pendingNodeTargets(String project) throws IOException {
-        return pendingTargets(project, NODE_SAVE);
+        return pendingNodeTargets(project, false);
+    }
+
+    List<Target> pendingTargets(String project, boolean includeLocalHistory) throws IOException {
+        return pendingTargets(project, 0, includeLocalHistory);
+    }
+
+    List<Target> pendingNodeTargets(String project, boolean includeLocalHistory) throws IOException {
+        return pendingTargets(project, NODE_SAVE, includeLocalHistory);
+    }
+
+    /** A local folder path groups earlier mount identities for review only.
+     * Loading or applying a recovery record still requires its exact recorded identity.
+     */
+    private static boolean sameProjectScope(String selected, String recorded, boolean includeLocalHistory) {
+        if (selected.equals(recorded)) return true;
+        if (!includeLocalHistory || !selected.startsWith("local:") || !recorded.startsWith("local:"))
+            return false;
+        int a = selected.lastIndexOf('#'), b = recorded.lastIndexOf('#');
+        return a > 0 && a == b && selected.regionMatches(0, recorded, 0, a + 1);
     }
 
     boolean isPendingNodeCompanion(Target target) throws IOException {
@@ -241,7 +276,7 @@ final class EditorRecoveryStore {
         }
     }
 
-    private List<Target> pendingTargets(String project, int onlyKind) throws IOException {
+    private List<Target> pendingTargets(String project, int onlyKind, boolean includeLocalHistory) throws IOException {
         synchronized (EditorRecoveryStore.class) {
             LinkedHashMap<String, Target> result = new LinkedHashMap<>();
             File[] files = directory.listFiles();
@@ -260,10 +295,11 @@ final class EditorRecoveryStore {
                 if (kind == 0 || !name.endsWith(".bin") || (onlyKind != 0 && kind != onlyKind)) continue;
                 try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(source)))) {
                     Target target = header(in, kind);
-                    if (project.equals(target.project) && file(kind, target).equals(source)) {
+                    if (sameProjectScope(project, target.project, includeLocalHistory) && file(kind, target).equals(source)) {
                         // A draft may have a newer path than the earlier save journal.
-                        if (kind == DRAFT || !result.containsKey(target.document))
-                            result.put(target.document, target);
+                        String identity = target.project + "\u0000" + target.document;
+                        if (kind == DRAFT || !result.containsKey(identity))
+                            result.put(identity, target);
                     }
                 } catch (IOException invalid) {
                     // Keep an unreadable record for possible manual recovery.

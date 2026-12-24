@@ -70,13 +70,15 @@ final class LocalProjectFileAccess implements ProjectFileAccess {
     }
 
     ProjectStorage.Entry entry(File file) throws IOException {
-        StructStat stat = inspect(file);
+        return entry(file, inspect(file));
+    }
+
+    private ProjectStorage.Entry entry(File file, StructStat stat) {
         boolean directory = OsConstants.S_ISDIR(stat.st_mode);
         ProjectStorage.Entry result = new ProjectStorage.Entry(file, Uri.fromFile(file), identity(stat),
                 directory, file.getName(), directory ? DocumentsContract.Document.MIME_TYPE_DIR
                         : ProjectStorage.mimeFor(file.getName()));
         result.size = directory ? -1 : stat.st_size;
-        result.modified = file.lastModified();
         return result;
     }
 
@@ -92,7 +94,9 @@ final class LocalProjectFileAccess implements ProjectFileAccess {
             StructStat stat = stat(child);
             if (OsConstants.S_ISLNK(stat.st_mode)) continue;
             if (!OsConstants.S_ISREG(stat.st_mode) && !OsConstants.S_ISDIR(stat.st_mode)) continue;
-            result.add(entry(child));
+            if (!LocalStoragePaths.canonicalInside(root, child))
+                throw new IOException("File outside project or symbolic link");
+            result.add(entry(child, stat));
         }
         verify(directory);
         return result;
