@@ -101,6 +101,10 @@
     <string name="cl_console">Consola</string>
     <string name="cl_clear">Limpiar</string>
     <string name="cl_reload_project">Recargar el proyecto</string>
+    <string name="cl_console_copy">Copiar salida de la consola</string>
+    <string name="cl_console_clear">Limpiar consola</string>
+    <string name="cl_console_copied">Salida de la consola copiada.</string>
+    <string name="cl_console_copy_failed">No se pudo copiar la salida de la consola.</string>
     <string name="cl_console_waiting">La consola aún no ha recibido salida del ejecutor.\nSi esto continúa después de abrir un proyecto, el archivo\napp/src/normal/assets/main.lua no es la versión 2.</string>
     <string name="cl_none_selected">Ningún archivo seleccionado</string>
     <string name="cl_select_project_hint">Elige un proyecto en el panel para ver aquí el juego.</string>

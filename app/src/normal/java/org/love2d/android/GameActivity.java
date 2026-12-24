@@ -455,7 +455,7 @@ public class GameActivity extends SDLActivity {
         });
 
         standaloneConsole = new CodeLoveConsolePanel(this,
-            () -> setStandaloneConsoleOpen(false), null, null);
+            () -> setStandaloneConsoleOpen(false), this::copyConsoleLog, this::clearConsoleLog);
         standaloneConsole.enableRuntimeStats();
         floatingConsolePrefs = getSharedPreferences("codelove_floating_console", Context.MODE_PRIVATE);
         floatingConsoleOpacity = floatingConsolePrefs.getInt("opacity", 80);
@@ -664,6 +664,35 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    private void clearConsoleLog() {
+        if (nativeConsole == null) return;
+        nativeConsole.clear();
+        updateStandaloneConsole();
+    }
+
+    private void copyConsoleLog() {
+        // Copy the snapshot the user is reading, excluding stats and placeholder text.
+        if (nativeConsole == null || lastStandaloneConsole == null || lastStandaloneConsole.isEmpty()) return;
+        Context localized = CodeLoveLocale.wrap(this);
+        try {
+            android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                    localized.getString(R.string.cl_console), lastStandaloneConsole));
+                // Android 13 and later show their own clipboard confirmation.
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    android.widget.Toast.makeText(this, localized.getString(R.string.cl_console_copied),
+                        android.widget.Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+        } catch (SecurityException denied) {
+            Log.w(TAG, "Clipboard access denied");
+        }
+        android.widget.Toast.makeText(this, localized.getString(R.string.cl_console_copy_failed),
+            android.widget.Toast.LENGTH_SHORT).show();
+    }
+
     /** Exibe a saida capturada do processo nativo. */
     private void updateStandaloneConsole() {
         if (standaloneConsole == null) return;
@@ -674,7 +703,7 @@ public class GameActivity extends SDLActivity {
         }
         if (!value.equals(lastStandaloneConsole)) {
             lastStandaloneConsole = value;
-            standaloneConsole.setOutput(value);
+            standaloneConsole.setOutput(value, nativeConsole != null && !value.isEmpty());
         }
     }
 

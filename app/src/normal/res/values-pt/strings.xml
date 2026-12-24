@@ -101,6 +101,10 @@
     <string name="cl_console">Console</string>
     <string name="cl_clear">Limpar</string>
     <string name="cl_reload_project">Recarregar o projeto</string>
+    <string name="cl_console_copy">Copiar saída do console</string>
+    <string name="cl_console_clear">Limpar console</string>
+    <string name="cl_console_copied">Saída do console copiada.</string>
+    <string name="cl_console_copy_failed">Não foi possível copiar a saída do console.</string>
     <string name="cl_console_waiting">O console ainda não recebeu nada do executor.\nSe isto continuar depois de abrir um projeto, o arquivo\napp/src/normal/assets/main.lua não é a versão 2.</string>
     <string name="cl_none_selected">Nenhum arquivo selecionado</string>
     <string name="cl_select_project_hint">Escolha um projeto no painel para ver o jogo aqui.</string>

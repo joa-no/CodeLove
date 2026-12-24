@@ -13,13 +13,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/**
- * Console visual compartilhado pelo editor e pela execucao SDL.
- * A saida continua pertencendo ao runtime (console.txt); esta classe
- * desenha somente a interface e nao cria arquivos nem executa jogos.
- */
+/** Floating runtime console. The activity owns the captured output. */
 final class CodeLoveConsolePanel extends LinearLayout {
     private final TextView logText;
+    private final LinearLayout copyButton, clearButton;
     private final ScrollView logScroll;
     private TextView runtimeStats;
     private final LinearLayout.LayoutParams runtimeStatsParams;
@@ -35,7 +32,7 @@ final class CodeLoveConsolePanel extends LinearLayout {
     }
 
     CodeLoveConsolePanel(Context context, Runnable collapse,
-                         Runnable clearLog, Runnable reloadProject) {
+                         Runnable copyLog, Runnable clearLog) {
         super(context);
         setOrientation(VERTICAL);
         setPadding(dp(context, 12), dp(context, 12),
@@ -52,7 +49,10 @@ final class CodeLoveConsolePanel extends LinearLayout {
         header.addView(terminal, new LayoutParams(dp(context, 20), dp(context, 20)));
 
         title = new TextView(context);
-        title.setText(CodeLoveLocale.wrap(context).getString(R.string.cl_console));
+        Context localized = CodeLoveLocale.wrap(context);
+        title.setText(localized.getString(R.string.cl_console));
+        title.setSingleLine();
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setTextColor(Workspace.COLOR_TEXT);
         title.setTextSize(15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -60,31 +60,20 @@ final class CodeLoveConsolePanel extends LinearLayout {
         titleLp.leftMargin = dp(context, 9);
         header.addView(title, titleLp);
 
-        if (clearLog != null) {
-            TextView clear = new TextView(context);
-            clear.setText(CodeLoveLocale.wrap(context).getString(R.string.cl_clear));
-            clear.setTextColor(Workspace.COLOR_TEXT);
-            clear.setTextSize(12);
-            clear.setGravity(Gravity.CENTER);
-            clear.setPadding(dp(context, 11), 0, dp(context, 11), 0);
-            clear.setBackground(rounded(context, Workspace.COLOR_FIELD, 10, false));
-            clear.setOnClickListener(v -> clearLog.run());
-            header.addView(clear, new LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 32)));
-        }
-
-        if (reloadProject != null) {
-            LinearLayout reload = iconButton(context, WorkspaceIconView.RELOAD,
-                Workspace.COLOR_TEXT, reloadProject,
-                CodeLoveLocale.wrap(context).getString(R.string.cl_reload_project), 32);
-            LayoutParams lp = new LayoutParams(dp(context, 32), dp(context, 32));
-            lp.leftMargin = dp(context, 7);
-            header.addView(reload, lp);
-        }
+        copyButton = iconButton(context, WorkspaceIconView.COPY, Workspace.COLOR_TEXT,
+            copyLog, localized.getString(R.string.cl_console_copy), 32);
+        clearButton = iconButton(context, WorkspaceIconView.NODE_DELETE, Workspace.COLOR_TEXT,
+            clearLog, localized.getString(R.string.cl_console_clear), 32);
+        copyButton.setTooltipText(copyButton.getContentDescription());
+        clearButton.setTooltipText(clearButton.getContentDescription());
+        header.addView(copyButton, new LayoutParams(dp(context, 32), dp(context, 32)));
+        LayoutParams clearLp = new LayoutParams(dp(context, 32), dp(context, 32));
+        clearLp.leftMargin = dp(context, 4);
+        header.addView(clearButton, clearLp);
 
         LinearLayout collapseButton = iconButton(context,
             WorkspaceIconView.CHEVRON_DOWN, Workspace.COLOR_MUTED, collapse,
-            CodeLoveLocale.wrap(context).getString(R.string.cl_collapse_console), 32);
+            localized.getString(R.string.cl_collapse_console), 32);
         LayoutParams collapseLp = new LayoutParams(dp(context, 32), dp(context, 32));
         collapseLp.leftMargin = dp(context, 7);
         header.addView(collapseButton, collapseLp);
@@ -137,6 +126,7 @@ final class CodeLoveConsolePanel extends LinearLayout {
         opacityControl.setBackground(rounded(context, Workspace.COLOR_FIELD, 8, false));
         opacityControl.setOnClickListener(v -> changeOpacity.run());
         LayoutParams opacityLp = new LayoutParams(dp(context, 44), dp(context, 32));
+        opacityLp.leftMargin = dp(context, 4);
         header.addView(opacityControl, header.getChildCount() - 1, opacityLp);
 
         // A dedicated grip prevents resize gestures from stealing log scrolling
@@ -232,7 +222,11 @@ final class CodeLoveConsolePanel extends LinearLayout {
 
     ScrollView scrolling() { return logScroll; }
 
-    void setOutput(String value) {
+    void setOutput(String value, boolean hasLog) {
+        copyButton.setEnabled(hasLog);
+        clearButton.setEnabled(hasLog);
+        copyButton.setAlpha(hasLog ? 1f : 0.4f);
+        clearButton.setAlpha(hasLog ? 1f : 0.4f);
         logText.setText(value);
         logScroll.post(() -> logScroll.scrollTo(0,
             Math.max(0, logText.getHeight() - logScroll.getHeight())));

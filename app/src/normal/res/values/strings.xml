@@ -101,6 +101,10 @@
     <string name="cl_console">Console</string>
     <string name="cl_clear">Clear</string>
     <string name="cl_reload_project">Reload project</string>
+    <string name="cl_console_copy">Copy console output</string>
+    <string name="cl_console_clear">Clear console</string>
+    <string name="cl_console_copied">Console output copied.</string>
+    <string name="cl_console_copy_failed">Could not copy console output.</string>
     <string name="cl_console_waiting">The console has not received output from the runner yet.\nIf this continues after opening a project, the file\napp/src/normal/assets/main.lua is not version 2.</string>
     <string name="cl_none_selected">No file selected</string>
     <string name="cl_select_project_hint">Choose a project from the panel to see the game here.</string>

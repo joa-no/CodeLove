@@ -55,6 +55,12 @@ final class NativeRuntimeConsole implements AutoCloseable {
         }
     }
 
+    void clear() {
+        synchronized (tail) {
+            tail.setLength(0);
+        }
+    }
+
     String snapshot() {
         synchronized (tail) {
             String raw = tail.toString();
