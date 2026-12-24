@@ -216,7 +216,7 @@ final class NodeAssetPicker {
         FrameLayout button = pickerButton(WorkspaceIconView.FOLDER, R.string.cl_node_choose_asset);
         button.setEnabled(editor.currentStorage() != null);
         button.setOnClickListener(v -> {
-            DirectSafStorage storage = editor.currentStorage();
+            ProjectStorage storage = editor.currentStorage();
             NodeGraph current = editor.currentGraph();
             if (storage == null) return;
             LinearLayout list = pickerContent();
@@ -236,19 +236,19 @@ final class NodeAssetPicker {
         return false;
     }
 
-    private String assetPath(DirectSafStorage storage, File entry) {
+    private String assetPath(ProjectStorage storage, File entry) {
         String root = storage.getRoot().getAbsolutePath() + File.separator;
         String path = entry.getAbsolutePath();
         return path.startsWith(root) ? path.substring(root.length()).replace(File.separatorChar, '/') : "";
     }
 
     private void browseAssets(Dialog parent, Dialog picker, LinearLayout list, EditText field,
-            DirectSafStorage storage, NodeGraph current, File directory, boolean image) {
+            ProjectStorage storage, NodeGraph current, File directory, boolean image) {
         list.removeAllViews();
         TextView loading = ui.catalogText(activity.getString(R.string.cl_node_asset_loading), 13, Workspace.COLOR_MUTED);
         list.addView(loading);
         new Thread(() -> {
-            java.util.List<DirectSafStorage.Entry> entries;
+            java.util.List<ProjectStorage.Entry> entries;
             try {
                 entries = new java.util.ArrayList<>(storage.list(directory));
                 entries.sort((a, b) -> a.directory != b.directory ? (a.directory ? -1 : 1)
@@ -256,7 +256,7 @@ final class NodeAssetPicker {
             } catch (java.io.IOException | RuntimeException e) {
                 entries = null;
             }
-            final java.util.List<DirectSafStorage.Entry> found = entries;
+            final java.util.List<ProjectStorage.Entry> found = entries;
             activity.runOnUiThread(() -> {
                 if (!pickerCurrent(parent, picker, current) || editor.currentStorage() != storage) return;
                 list.removeAllViews();
@@ -273,7 +273,7 @@ final class NodeAssetPicker {
                     return;
                 }
                 int count = 0;
-                for (DirectSafStorage.Entry entry : found) {
+                for (ProjectStorage.Entry entry : found) {
                     if (NodeGraphStore.DIRECTORY.equals(entry.name)) continue;
                     if (!entry.directory && !matchesAsset(entry.name, image)) continue;
                     count++;

@@ -149,7 +149,7 @@ final class WorkspacePlayback {
             previewBinding = null;
         }
         if (host.storage() != null) {
-            final DirectSafStorage storage = host.storage();
+            final ProjectStorage storage = host.storage();
             final File selected = host.project();
             preparingPlayback = true;
             // A Play request supersedes queued background warmups.
@@ -213,7 +213,7 @@ final class WorkspacePlayback {
         java.util.concurrent.Executors.newSingleThreadExecutor();
 
     void queueRuntimePreparation() {
-        final DirectSafStorage storage = host.storage();
+        final ProjectStorage storage = host.storage();
         if (storage == null || host.isDisposed() || preparingPlayback || playing || host.files.isBatchInProgress()) return;
         final long generation = ++runtimePreparationGeneration;
         RUNTIME_QUEUE.execute(() -> {
@@ -222,7 +222,7 @@ final class WorkspacePlayback {
         });
     }
 
-    private File prepareRuntimeSnapshot(DirectSafStorage storage, boolean announceFailure,
+    private File prepareRuntimeSnapshot(ProjectStorage storage, boolean announceFailure,
             EditorRecoveryStore.Target previewTarget, String previewLua, NodeGraph.SourceBinding previewBinding,
             long generation) {
         if (host.isDisposed() || !host.isCurrent() || storage != host.storage()
@@ -253,14 +253,14 @@ final class WorkspacePlayback {
                 activity.runOnUiThread(() -> {
                     if (!host.isDisposed() && hostResumed && host.isCurrent() && storage == host.storage()
                             && generation == runtimePreparationGeneration) {
-                        if (e instanceof DirectSafStorage.InterruptedSaveException) {
-                            DirectSafStorage.InterruptedSaveException interrupted =
-                                    (DirectSafStorage.InterruptedSaveException) e;
+                        if (e instanceof ProjectStorage.InterruptedSaveException) {
+                            ProjectStorage.InterruptedSaveException interrupted =
+                                    (ProjectStorage.InterruptedSaveException) e;
                             CodeLoveModal.message(activity,
                                     activity.getString(R.string.cl_recovery_pending_save),
                                     activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),
                                     activity.getString(android.R.string.ok));
-                        } else if (e instanceof DirectSafStorage.NodePreviewConflictException) {
+                        } else if (e instanceof ProjectStorage.NodePreviewConflictException) {
                             host.editor().reconcileExternalTabs();
                             CodeLoveNotice.show(activity, R.string.cl_node_run_conflict);
                         } else {
@@ -274,7 +274,7 @@ final class WorkspacePlayback {
     }
 
     void deleteRuntimeProject() {
-        final DirectSafStorage storage = host.storage();
+        final ProjectStorage storage = host.storage();
         RUNTIME_QUEUE.execute(() -> {
             if (runtimeProject != null) {
                 if (storage != null) storage.deleteLocalSnapshot(runtimeProject);

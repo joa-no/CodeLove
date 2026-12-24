@@ -281,10 +281,10 @@ final class WorkspaceFiles {
 
         if (host.storage() != null && host.storage().contains(dir)) {
             try {
-                List<DirectSafStorage.Entry> kids = host.storage().list(dir);
+                List<ProjectStorage.Entry> kids = host.storage().list(dir);
                 java.util.Set<String> diagrams = null;
                 boolean any = false;
-                for (DirectSafStorage.Entry entry : kids) {
+                for (ProjectStorage.Entry entry : kids) {
                     if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
                     File f = entry.file;
                     boolean isDir = entry.directory;
@@ -613,13 +613,13 @@ final class WorkspaceFiles {
         }
     }
 
-    private boolean canStartBatch(DirectSafStorage storage) {
+    private boolean canStartBatch(ProjectStorage storage) {
         return !host.isDisposed() && !batchInProgress && !host.projects.isImporting() && !host.projects.isCheckingExport()
                 && storage != null && host.storage() == storage;
     }
 
     private void deleteSelectedRows() {
-        DirectSafStorage storage = host.storage();
+        ProjectStorage storage = host.storage();
         if (!canStartBatch(storage) || selectedRows.isEmpty()) return;
         List<Row> rows = new ArrayList<>(selectedRows.values());
         StringBuilder message = new StringBuilder(activity.getString(
@@ -633,7 +633,7 @@ final class WorkspaceFiles {
     }
 
     private void moveSelectedRows() {
-        DirectSafStorage storage = host.storage();
+        ProjectStorage storage = host.storage();
         if (!canStartBatch(storage) || selectedRows.isEmpty()) return;
         List<Row> rows = new ArrayList<>(selectedRows.values());
         List<File> targets = new ArrayList<>();
@@ -642,13 +642,13 @@ final class WorkspaceFiles {
     }
 
     private void showMoveDestinationMenu(Row row) {
-        final DirectSafStorage storage = host.storage();
+        final ProjectStorage storage = host.storage();
         showMoveDestinations(java.util.Collections.singletonList(row.file), (destination, id) -> {
             if (storage != null) {
                 try {
                     storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
                     storage.verifyExplorerDocument(destination, id, true);
-                    for (DirectSafStorage.Entry entry : storage.list(destination)) {
+                    for (ProjectStorage.Entry entry : storage.list(destination)) {
                         if (entry.name.equals(row.file.getName()))
                             throw new IOException("Destination already contains item");
                     }
@@ -665,7 +665,7 @@ final class WorkspaceFiles {
 
     private void showMoveDestinations(List<File> targets, java.util.function.BiConsumer<File, String> action) {
         final File project = host.project();
-        final DirectSafStorage storage = host.storage();
+        final ProjectStorage storage = host.storage();
         if (project == null || targets.isEmpty()) return;
         for (File target : targets) {
             if (sameFile(target, project) || !isInside(target, project) || isMoveMetadataPath(target)) return;
@@ -707,7 +707,7 @@ final class WorkspaceFiles {
     }
 
     /** Execute only confirmed document identities, with one tab preflight and one final refresh. */
-    private void performFileBatch(DirectSafStorage storage, List<Row> rows, File destination, String destinationId) {
+    private void performFileBatch(ProjectStorage storage, List<Row> rows, File destination, String destinationId) {
         if (!canStartBatch(storage) || rows.isEmpty()) return;
         for (Row row : rows) {
             if (!selectableRow(row) || !host.editor().closeTabsInside(row.file)) return;
@@ -728,7 +728,7 @@ final class WorkspaceFiles {
                 synchronized (storage) {
                     if (move) storage.verifyExplorerDocument(destination, destinationId, true);
                     Set<String> names = new HashSet<>();
-                    if (move) for (DirectSafStorage.Entry entry : storage.list(destination)) names.add(entry.name);
+                    if (move) for (ProjectStorage.Entry entry : storage.list(destination)) names.add(entry.name);
                     for (Row row : rows) {
                         try {
                             storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
@@ -757,7 +757,7 @@ final class WorkspaceFiles {
                             storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
                             if (move) {
                                 storage.verifyExplorerDocument(destination, destinationId, true);
-                                for (DirectSafStorage.Entry entry : storage.list(destination)) {
+                                for (ProjectStorage.Entry entry : storage.list(destination)) {
                                     if (entry.name.equals(row.file.getName()))
                                         throw new IOException("Destination already contains item");
                                 }
@@ -813,8 +813,8 @@ final class WorkspaceFiles {
 
         if (out.size() >= 200) return;
         if (host.storage() != null && host.storage().contains(directory)) {
-            List<DirectSafStorage.Entry> children = host.storage().list(directory);
-            for (DirectSafStorage.Entry entry : children) {
+            List<ProjectStorage.Entry> children = host.storage().list(directory);
+            for (ProjectStorage.Entry entry : children) {
                 if (entry.directory) {
                     collectMoveFolders(entry.file, targets, out);
                     if (out.size() >= 200) return;
@@ -923,8 +923,8 @@ final class WorkspaceFiles {
     private void refreshSafPath(File directory) throws IOException {
         if (host.storage() == null || directory == null
             || !host.storage().contains(directory)) return;
-        List<DirectSafStorage.Entry> children = host.storage().list(directory);
-        for (DirectSafStorage.Entry child : children) {
+        List<ProjectStorage.Entry> children = host.storage().list(directory);
+        for (ProjectStorage.Entry child : children) {
             if (child.directory) {
                 refreshSafPath(child.file);
             }
@@ -932,7 +932,7 @@ final class WorkspaceFiles {
     }
 
     void newFile(final File folder) {
-        final DirectSafStorage storage = host.storage();
+        final ProjectStorage storage = host.storage();
         if (storage == null || !storage.contains(folder)) {
             newFileName(folder, false, storage, null);
             return;
@@ -948,7 +948,7 @@ final class WorkspaceFiles {
         }
     }
 
-    private void newFileName(final File folder, boolean visual, DirectSafStorage storage, String folderId) {
+    private void newFileName(final File folder, boolean visual, ProjectStorage storage, String folderId) {
         host.overlay().askText(activity.getString(R.string.cl_add_file_in, folder.getName()),
             "", activity.getString(R.string.cl_create), true,
             text -> {
@@ -968,7 +968,7 @@ final class WorkspaceFiles {
             });
     }
 
-    private void createEditorFile(File folder, String name, boolean visual, DirectSafStorage storage, String folderId) {
+    private void createEditorFile(File folder, String name, boolean visual, ProjectStorage storage, String folderId) {
         if (host.isDisposed() || host.storage() != storage || host.isNodeMode() != visual) return;
         host.playback.cancelPendingPlayback();
         File file;

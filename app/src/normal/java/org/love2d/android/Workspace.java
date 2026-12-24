@@ -152,7 +152,7 @@ public final class Workspace {
     private final int margin;
 
     private File activeProject = null; // identificador virtual do projeto aberto
-    private volatile DirectSafStorage activeSafStorage = null; // fonte direta SAF, quando aplicavel
+    private volatile ProjectStorage activeSafStorage = null; // fonte direta SAF, quando aplicavel
 
     private OverlayUi ui;
     private SharedPreferences prefs;
@@ -1442,7 +1442,7 @@ public final class Workspace {
     }
 
     File project() { return activeProject; }
-    DirectSafStorage storage() { return activeSafStorage; }
+    ProjectStorage storage() { return activeSafStorage; }
     CodeEditor editor() { return editor; }
     OverlayUi overlay() { return ui; }
     boolean isDisposed() { return disposed; }
@@ -1452,5 +1452,5 @@ public final class Workspace {
     LinearLayout placeholder() { return placeholder; }
     WorkspaceIconView saveIcon() { return saveIcon; }
     void setProjectFile(File file) { activeProject = file; }
-    void setProjectStorage(DirectSafStorage storage) { activeSafStorage = storage; }
+    void setProjectStorage(ProjectStorage storage) { activeSafStorage = storage; }
 }

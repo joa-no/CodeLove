@@ -85,7 +85,7 @@ final class GameExportDialog {
     }
 
     static void show(Activity activity, String projectId, String projectName,
-                     DirectSafStorage storage, PrepareListener onPrepareLove,
+                     ProjectStorage storage, PrepareListener onPrepareLove,
                      ExportAndroidListener onExport) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
 
@@ -186,7 +186,7 @@ final class GameExportDialog {
     }
 
     /** Check only after a format is selected; never show the choice for a clean project. */
-    private static void selectFormat(Activity activity, Dialog chooser, DirectSafStorage storage,
+    private static void selectFormat(Activity activity, Dialog chooser, ProjectStorage storage,
                                      boolean[] checking, ArtifactDecision decision) {
         if (checking[0] || !chooser.isShowing()) return;
         checking[0] = true;
@@ -325,7 +325,7 @@ final class GameExportDialog {
     }
 
     private static void showAndroid(Activity activity, String projectId, String projectName,
-                                    DirectSafStorage storage, boolean bundle, boolean includeExportArtifacts,
+                                    ProjectStorage storage, boolean bundle, boolean includeExportArtifacts,
                                     ExportAndroidListener onExport) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         final SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);

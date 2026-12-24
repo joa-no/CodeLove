@@ -135,8 +135,8 @@ final class CodeEditor {
             this.recoveryTarget = recoveryTargetFor(storage, file);
             this.text = text;
             this.original = text;
-            if (storage instanceof DirectSafStorage && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
-                hasNodeDiagram = ((DirectSafStorage) storage).nodeDiagramNames(file.getParentFile())
+            if (storage instanceof ProjectStorage && file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
+                hasNodeDiagram = ((ProjectStorage) storage).nodeDiagramNames(file.getParentFile())
                         .contains(file.getName());
             }
         }
@@ -619,10 +619,10 @@ final class CodeEditor {
         footer.setVisibility(!noFile && !nodeMode ? View.VISIBLE : View.GONE);
         if (nodeMode) {
             TabState active = file == null ? null : openTabs.get(file.getAbsolutePath());
-            if (active == null || !(active.storage instanceof DirectSafStorage) || active.recoveryTarget == null)
+            if (active == null || !(active.storage instanceof ProjectStorage) || active.recoveryTarget == null)
                 nodeEditor.setFile(null, null, null, null);
             else nodeEditor.setFile(active.file, active.recoveryTarget,
-                    (DirectSafStorage) active.storage, active.original);
+                    (ProjectStorage) active.storage, active.original);
         }
         updateEditingAccess();
         if (nodeMode) title.setText(R.string.cl_node_title);
@@ -723,14 +723,14 @@ final class CodeEditor {
 
     /** The Node Save action uses the same source tab, SAF journal and manual save path. */
     private void saveNodeDiagram(NodeGraph graph, String previousMetadata) {
-        if (!nodeMode || file == null || !(storage instanceof DirectSafStorage)
+        if (!nodeMode || file == null || !(storage instanceof ProjectStorage)
                 || !nodeEditor.isCurrentGraph(graph)) return;
         if (dirty) {
             CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
             return;
         }
         final File expectedFile = file;
-        final DirectSafStorage saf = (DirectSafStorage) storage;
+        final ProjectStorage saf = (ProjectStorage) storage;
         final TabState tab = openTabs.get(file.getAbsolutePath());
         if (tab == null || tab.recoveryTarget == null || previousMetadata == null
                 || nodeEditor.hasSourceConflict()) return;
@@ -762,7 +762,7 @@ final class CodeEditor {
                 reconcileExternalTabs();
                 return;
             }
-        } catch (DirectSafStorage.InterruptedSaveException error) {
+        } catch (ProjectStorage.InterruptedSaveException error) {
             offerNodeInterruptedWrite(saf, error);
             return;
         } catch (IOException | RuntimeException error) {
@@ -795,7 +795,7 @@ final class CodeEditor {
                     saf.resolveNodeSave(tab.recoveryTarget, true);
                     finishNodeEditorSave(graph, tab, preview.code, metadata);
                 }
-            } catch (DirectSafStorage.InterruptedSaveException error) {
+            } catch (ProjectStorage.InterruptedSaveException error) {
                 offerNodeInterruptedWrite(saf, error);
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Cannot synchronize project Node diagram", error);
@@ -818,7 +818,7 @@ final class CodeEditor {
     }
 
     /** Resolve the actual interrupted document, which may be the diagram rather than Lua. */
-    private void offerNodeInterruptedWrite(DirectSafStorage saf, DirectSafStorage.InterruptedSaveException error) {
+    private void offerNodeInterruptedWrite(ProjectStorage saf, ProjectStorage.InterruptedSaveException error) {
         try {
             File interrupted = saf.resolveRecoveryTarget(error.record.target);
             offerInterruptedSave(interrupted, saf, error, () -> {});
@@ -875,9 +875,9 @@ final class CodeEditor {
     }
 
     private static EditorRecoveryStore.Target recoveryTargetFor(Storage storage, File file) {
-        if (storage instanceof DirectSafStorage) {
+        if (storage instanceof ProjectStorage) {
             try {
-                return ((DirectSafStorage) storage).recoveryTarget(file);
+                return ((ProjectStorage) storage).recoveryTarget(file);
             } catch (IOException error) {
                 Log.w(TAG, "Cannot identify recovery document", error);
                 return null;
@@ -915,7 +915,7 @@ final class CodeEditor {
         }
     }
 
-    boolean hasPendingNodeRecovery(DirectSafStorage saf) {
+    boolean hasPendingNodeRecovery(ProjectStorage saf) {
         if (saf == null) return false;
         try {
             return !recovery.pendingNodeTargets(saf.recoveryProject()).isEmpty();
@@ -925,7 +925,7 @@ final class CodeEditor {
         }
     }
 
-    void showRecoveryNotice(DirectSafStorage saf) {
+    void showRecoveryNotice(ProjectStorage saf) {
         if (saf == null || activity.isFinishing() || activity.isDestroyed()) return;
         try {
             ArrayList<CodeLoveModal.RecoveryItem> items = new ArrayList<>();
@@ -953,7 +953,7 @@ final class CodeEditor {
         return false;
     }
 
-    private CodeLoveModal.RecoveryItem recoveryItem(DirectSafStorage saf, EditorRecoveryStore.Target target) throws IOException {
+    private CodeLoveModal.RecoveryItem recoveryItem(ProjectStorage saf, EditorRecoveryStore.Target target) throws IOException {
         EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
         if (pair != null) {
             return new CodeLoveModal.RecoveryItem(pair.target.path,
@@ -986,7 +986,7 @@ final class CodeEditor {
                 });
     }
 
-    private CodeLoveModal.RecoveryItem reviewNodePair(DirectSafStorage saf,
+    private CodeLoveModal.RecoveryItem reviewNodePair(ProjectStorage saf,
                                                      EditorRecoveryStore.Target target) throws IOException {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
         if (!recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target)) return recoveryItem(saf, target);
@@ -1010,7 +1010,7 @@ final class CodeEditor {
                 });
     }
 
-    private CodeLoveModal.RecoveryItem confirmDiscardNodePair(DirectSafStorage saf,
+    private CodeLoveModal.RecoveryItem confirmDiscardNodePair(ProjectStorage saf,
                                                              EditorRecoveryStore.Record pair) {
         return new CodeLoveModal.RecoveryItem(pair.target.path,
                 activity.getString(R.string.cl_recovery_discard_pair_warning),
@@ -1024,7 +1024,7 @@ final class CodeEditor {
                 activity.getString(R.string.cl_cancel), () -> recoveryItem(saf, pair.target));
     }
 
-    private CodeLoveModal.RecoveryItem reviewPendingSave(DirectSafStorage saf,
+    private CodeLoveModal.RecoveryItem reviewPendingSave(ProjectStorage saf,
                                                         EditorRecoveryStore.Target target) throws IOException {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
         if (!recovery.hasRecord(EditorRecoveryStore.SAVE, target)) return recoveryItem(saf, target);
@@ -1032,7 +1032,7 @@ final class CodeEditor {
         try {
             saf.inspectInterruptedWrite(resolved);
             return recoveryItem(saf, target);
-        } catch (DirectSafStorage.InterruptedSaveException error) {
+        } catch (ProjectStorage.InterruptedSaveException error) {
             return new CodeLoveModal.RecoveryItem(target.path,
                     activity.getString(R.string.cl_recovery_save_detail, resolved.getName()),
                     activity.getString(R.string.cl_recovery_restore_original), () -> {
@@ -1048,7 +1048,7 @@ final class CodeEditor {
         }
     }
 
-    private CodeLoveModal.RecoveryItem recoverListedDraft(DirectSafStorage saf,
+    private CodeLoveModal.RecoveryItem recoverListedDraft(ProjectStorage saf,
                                                          EditorRecoveryStore.Target target) throws IOException {
         if (hasRecoveryTab(target)) throw new IOException("Document already open");
         if (recovery.hasRecord(EditorRecoveryStore.SAVE, target))
@@ -1062,7 +1062,7 @@ final class CodeEditor {
         String current;
         try {
             current = saf.readText(resolved, MAX_BYTES);
-        } catch (DirectSafStorage.InterruptedSaveException error) {
+        } catch (ProjectStorage.InterruptedSaveException error) {
             return reviewPendingSave(saf, target);
         }
         if (current == null) throw new IOException("Recovery document is not editable");
@@ -1100,8 +1100,8 @@ final class CodeEditor {
         }
     }
 
-    private void offerInterruptedSave(File target, DirectSafStorage saf,
-                                      DirectSafStorage.InterruptedSaveException error,
+    private void offerInterruptedSave(File target, ProjectStorage saf,
+                                      ProjectStorage.InterruptedSaveException error,
                                       Runnable afterDecision) {
         CodeLoveModal.choose(activity, activity.getString(R.string.cl_recovery_title),
                 activity.getString(R.string.cl_recovery_save_detail, target.getName()),
@@ -1111,8 +1111,8 @@ final class CodeEditor {
                 () -> resolveInterruptedSave(target, saf, error, false, afterDecision));
     }
 
-    private void resolveInterruptedSave(File target, DirectSafStorage saf,
-                                        DirectSafStorage.InterruptedSaveException error,
+    private void resolveInterruptedSave(File target, ProjectStorage saf,
+                                        ProjectStorage.InterruptedSaveException error,
                                         boolean restore, Runnable afterDecision) {
         try {
             saf.resolveInterruptedSave(target, error, restore);
@@ -1289,8 +1289,8 @@ final class CodeEditor {
             String text;
             try {
                 text = storage != null ? storage.readText(target, MAX_BYTES) : readText(target);
-            } catch (DirectSafStorage.InterruptedSaveException error) {
-                DirectSafStorage saf = (DirectSafStorage) storage;
+            } catch (ProjectStorage.InterruptedSaveException error) {
+                ProjectStorage saf = (ProjectStorage) storage;
                 offerInterruptedSave(target, saf, error, () -> retryRecoveryOpen(target, saf));
                 return true;
             } catch (EditorTextCodec.InvalidEncodingException error) {
@@ -1301,9 +1301,9 @@ final class CodeEditor {
             }
             if (text == null) return false;
             next = new TabState(target, storage, text);
-            if (storage instanceof DirectSafStorage && next.recoveryTarget != null && target.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
+            if (storage instanceof ProjectStorage && next.recoveryTarget != null && target.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) {
                 try {
-                    DirectSafStorage saf = (DirectSafStorage) storage;
+                    ProjectStorage saf = (ProjectStorage) storage;
                     if (saf.hasPendingNodeSave(target)) {
                         showRecoveryNotice(saf);
                         return true;
@@ -1342,11 +1342,11 @@ final class CodeEditor {
 
     /** The ordinary editor's reconciliation owns metadata cleanup in both modes. */
     private boolean reconcileCleanNodeMetadata(TabState tab, String current) {
-        if (tab.dirty || graphIsDirty(tab) || !(tab.storage instanceof DirectSafStorage)
+        if (tab.dirty || graphIsDirty(tab) || !(tab.storage instanceof ProjectStorage)
                 || tab.recoveryTarget == null || current == null
                 || !tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua")) return false;
         try {
-            boolean exists = ((DirectSafStorage) tab.storage)
+            boolean exists = ((ProjectStorage) tab.storage)
                     .reconcileNodeMetadata(tab.file, tab.recoveryTarget, current) != null;
             boolean changed = tab.hasNodeDiagram != exists || tab.nodeMetadataUnavailable;
             tab.hasNodeDiagram = exists;
@@ -1369,11 +1369,11 @@ final class CodeEditor {
         boolean indicatorsChanged = false;
         String unavailableActive = null;
         // Each directory is queried at most once during this reconciliation.
-        Map<DirectSafStorage, Map<File, java.util.Set<String>>> nodeNames = new java.util.HashMap<>();
+        Map<ProjectStorage, Map<File, java.util.Set<String>>> nodeNames = new java.util.HashMap<>();
         for (String key : new ArrayList<>(openTabs.keySet())) {
             TabState tab = openTabs.get(key);
-            if (!(tab.storage instanceof DirectSafStorage)) continue;
-            DirectSafStorage saf = (DirectSafStorage) tab.storage;
+            if (!(tab.storage instanceof ProjectStorage)) continue;
+            ProjectStorage saf = (ProjectStorage) tab.storage;
             try {
                 File resolved = saf.resolveOpenDocument(tab.file);
                 if (resolved == null || !saf.isFile(resolved)) {
@@ -1473,9 +1473,9 @@ final class CodeEditor {
         if (nodeMode && file != null) {
             TabState tab = openTabs.get(file.getAbsolutePath());
             if (file.getAbsolutePath().equals(unavailableActive)) nodeEditor.sourceUnavailable();
-            else if (tab != null && tab.storage instanceof DirectSafStorage && tab.recoveryTarget != null
+            else if (tab != null && tab.storage instanceof ProjectStorage && tab.recoveryTarget != null
                     && tab.file.getName().toLowerCase(Locale.ROOT).endsWith(".lua"))
-                nodeEditor.reconcileFile(tab.file, tab.recoveryTarget, (DirectSafStorage) tab.storage, tab.original);
+                nodeEditor.reconcileFile(tab.file, tab.recoveryTarget, (ProjectStorage) tab.storage, tab.original);
         }
         updateEditingAccess();
         if (conflict) {
@@ -1630,8 +1630,8 @@ final class CodeEditor {
         try {
             requireTraditionalSaveTarget(expectedTab);
             current = storage != null ? storage.readText(file, MAX_BYTES) : readText(file);
-        } catch (DirectSafStorage.InterruptedSaveException error) {
-            offerInterruptedSave(file, (DirectSafStorage) storage, error, () -> {});
+        } catch (ProjectStorage.InterruptedSaveException error) {
+            offerInterruptedSave(file, (ProjectStorage) storage, error, () -> {});
             return false;
         } catch (EditorTextCodec.InvalidEncodingException error) {
             CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
@@ -1680,8 +1680,8 @@ final class CodeEditor {
     }
 
     private void requireTraditionalSaveTarget(TabState tab) throws IOException {
-        if (!(storage instanceof DirectSafStorage)) return;
-        DirectSafStorage saf = (DirectSafStorage) storage;
+        if (!(storage instanceof ProjectStorage)) return;
+        ProjectStorage saf = (ProjectStorage) storage;
         if (tab == null || tab.storage != saf || tab.recoveryTarget == null
                 || !tab.file.equals(file) || !file.equals(saf.resolveRecoveryTarget(tab.recoveryTarget)))
             throw new IOException("SAF save target changed or is unavailable");
@@ -1689,9 +1689,9 @@ final class CodeEditor {
 
     /** Recheck ownership on every textual save, including delayed confirmations. */
     private boolean canWriteTraditionalSource() {
-        if (!(storage instanceof DirectSafStorage) || file == null || !highlightLua) return true;
+        if (!(storage instanceof ProjectStorage) || file == null || !highlightLua) return true;
         try {
-            DirectSafStorage saf = (DirectSafStorage) storage;
+            ProjectStorage saf = (ProjectStorage) storage;
             if (saf.hasPendingNodeSave(file)) return false;
             String raw = saf.readNodeMetadata(file);
             if (raw == null) return true;
@@ -1737,8 +1737,8 @@ final class CodeEditor {
         if (storage != null) {
             try {
                 boolean saved;
-                if (storage instanceof DirectSafStorage) {
-                    DirectSafStorage saf = (DirectSafStorage) storage;
+                if (storage instanceof ProjectStorage) {
+                    ProjectStorage saf = (ProjectStorage) storage;
                     if (savingTab == null || savingTab.recoveryTarget == null)
                         throw new IOException("Missing SAF save identity");
                     saved = saf.writeTextChecked(file, savingTab.recoveryTarget, expectedCurrent, text);
@@ -1747,8 +1747,8 @@ final class CodeEditor {
                     notifySaveFailure();
                     return false;
                 }
-            } catch (DirectSafStorage.InterruptedSaveException error) {
-                offerInterruptedSave(file, (DirectSafStorage) storage, error, () -> {});
+            } catch (ProjectStorage.InterruptedSaveException error) {
+                offerInterruptedSave(file, (ProjectStorage) storage, error, () -> {});
                 return false;
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Cannot confirm save target", error);

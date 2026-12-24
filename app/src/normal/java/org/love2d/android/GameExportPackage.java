@@ -33,7 +33,7 @@ final class GameExportPackage {
 
     private GameExportPackage() {}
 
-    static void prepare(Activity activity, DirectSafStorage storage, String title,
+    static void prepare(Activity activity, ProjectStorage storage, String title,
                         boolean includeExportArtifacts) {
         if (activity == null || storage == null || activity.isFinishing()) return;
         synchronized (LOCK) {
@@ -61,7 +61,7 @@ final class GameExportPackage {
                 }
                 temp = File.createTempFile("game-", ".love", directory);
                 try (FileOutputStream out = new FileOutputStream(temp)) {
-                    GameExportArchive.write(activity, storage, out, includeExportArtifacts);
+                    GameExportArchive.write(storage, out, includeExportArtifacts);
                     out.getFD().sync();
                 }
                 final File ready = temp;
@@ -96,9 +96,9 @@ final class GameExportPackage {
                         if (e instanceof GameExportArchive.SigningMaterialException) {
                             CodeLoveNotice.error(activity, activity.getString(R.string.cl_export_signing_material,
                                     ((GameExportArchive.SigningMaterialException) e).filename));
-                        } else if (e instanceof DirectSafStorage.InterruptedSaveException) {
-                            DirectSafStorage.InterruptedSaveException interrupted =
-                                    (DirectSafStorage.InterruptedSaveException) e;
+                        } else if (e instanceof ProjectStorage.InterruptedSaveException) {
+                            ProjectStorage.InterruptedSaveException interrupted =
+                                    (ProjectStorage.InterruptedSaveException) e;
                             CodeLoveModal.message(activity,
                                     activity.getString(R.string.cl_recovery_pending_save),
                                     activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),

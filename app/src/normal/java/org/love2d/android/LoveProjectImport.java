@@ -152,8 +152,8 @@ final class LoveProjectImport {
     static Result extract(Activity host, Uri source, Uri treeUri, String rootId,
             String destinationName, String name) {
         File staged = null;
-        DirectSafStorage destination = null;
-        DirectSafStorage.Entry project = null;
+        ProjectStorage destination = null;
+        ProjectStorage.Entry project = null;
         boolean ownsProject = false;
         boolean complete = false;
         int error = R.string.cl_love_import_failed;
@@ -164,10 +164,10 @@ final class LoveProjectImport {
             stage(resolver, source, staged);
             try (ZipFile zip = new ZipFile(staged)) {
                 LinkedHashMap<String, Node> nodes = inspect(zip);
-                destination = new DirectSafStorage(host, treeUri, rootId, destinationName);
+                destination = new ProjectStorage(host, treeUri, rootId, destinationName);
                 Set<String> ids = new HashSet<>();
                 ids.add(rootId);
-                for (DirectSafStorage.Entry item : destination.list(destination.getRoot())) {
+                for (ProjectStorage.Entry item : destination.list(destination.getRoot())) {
                     ids.add(item.documentId);
                     if (item.name.equalsIgnoreCase(name)) {
                         return new Result(null, null, R.string.cl_love_import_exists);
@@ -190,7 +190,7 @@ final class LoveProjectImport {
                     File parent = dirs.get(parent(node.path));
                     if (parent == null) throw new IOException("Missing parent");
                     String leaf = leaf(node.path);
-                    DirectSafStorage.Entry item = node.directory
+                    ProjectStorage.Entry item = node.directory
                         ? destination.createDirectory(parent, leaf)
                         : destination.createFile(parent, leaf);
                     if (!ids.add(item.documentId)) throw new IOException("Existing document returned");

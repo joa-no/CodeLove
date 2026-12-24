@@ -714,16 +714,16 @@ final class NodeEditorView extends FrameLayout {
 
 
     NodeGraph currentGraph() { return session.graph(); }
-    DirectSafStorage currentStorage() { return session.storage(); }
+    ProjectStorage currentStorage() { return session.storage(); }
     NodeEditorCanvas canvas() { return grid; }
     boolean isLandscapeAvailable() { return landscapeAvailable; }
     boolean wasDirty() { return lastDirty; }
 
-    void setFile(File file, EditorRecoveryStore.Target target, DirectSafStorage storage, String originalLua) {
+    void setFile(File file, EditorRecoveryStore.Target target, ProjectStorage storage, String originalLua) {
         session.setFile(file, target, storage, originalLua);
     }
 
-    void reconcileFile(File file, EditorRecoveryStore.Target target, DirectSafStorage storage, String current) {
+    void reconcileFile(File file, EditorRecoveryStore.Target target, ProjectStorage storage, String current) {
         session.reconcileFile(file, target, storage, current);
     }
 

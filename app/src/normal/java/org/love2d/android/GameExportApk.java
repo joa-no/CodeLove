@@ -37,7 +37,7 @@ final class GameExportApk {
 
     private GameExportApk() {}
 
-    static void prepare(Activity activity, DirectSafStorage storage,
+    static void prepare(Activity activity, ProjectStorage storage,
                         String name, String packageName, String versionName,
                         int versionCode, Uri iconUri, String architecture,
                         int orientation, int permissions, boolean bundle, boolean includeExportArtifacts) {
@@ -93,7 +93,7 @@ final class GameExportApk {
                 });
     }
 
-    private static void build(Activity activity, DirectSafStorage storage,
+    private static void build(Activity activity, ProjectStorage storage,
                               OfflineApkIdentity identity, Uri iconUri,
                               File signingKey, char[] password, String architecture,
                               int orientation, int permissions,
@@ -122,7 +122,7 @@ final class GameExportApk {
             }
             love = File.createTempFile("game-", ".love", folder);
             try (FileOutputStream output = new FileOutputStream(love)) {
-                GameExportArchive.write(activity, storage, output, includeExportArtifacts);
+                GameExportArchive.write(storage, output, includeExportArtifacts);
                 output.getFD().sync();
             }
             apk = new File(folder, "game-" + UUID.randomUUID() + (bundle ? ".aab" : ".apk"));
@@ -170,9 +170,9 @@ final class GameExportApk {
                 if (e instanceof GameExportArchive.SigningMaterialException) {
                     CodeLoveNotice.error(activity, activity.getString(R.string.cl_export_signing_material,
                             ((GameExportArchive.SigningMaterialException) e).filename));
-                } else if (e instanceof DirectSafStorage.InterruptedSaveException) {
-                    DirectSafStorage.InterruptedSaveException interrupted =
-                            (DirectSafStorage.InterruptedSaveException) e;
+                } else if (e instanceof ProjectStorage.InterruptedSaveException) {
+                    ProjectStorage.InterruptedSaveException interrupted =
+                            (ProjectStorage.InterruptedSaveException) e;
                     CodeLoveModal.message(activity,
                             activity.getString(R.string.cl_recovery_pending_save),
                             activity.getString(R.string.cl_recovery_blocked_use, interrupted.record.target.path),

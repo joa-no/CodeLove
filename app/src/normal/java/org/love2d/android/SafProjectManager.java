@@ -22,7 +22,7 @@ import java.util.List;
  *
  * Este componente nao cria copia de trabalho. A URI SAF persistida e a fonte
  * de verdade do projeto externo; o acesso aos documentos e feito por
- * DirectSafStorage.
+ * ProjectStorage.
  */
 final class SafProjectManager {
     private static final String PREFS_NAME = "codelove_saf";

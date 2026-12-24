@@ -17,7 +17,7 @@ final class NodeEditorSession {
     private final LinkedHashMap<String, NodeGraph> graphs = new LinkedHashMap<>();
     private boolean sourceConflict, metadataConflict, loadFailed;
     private String observedSource, graphKey;
-    private DirectSafStorage graphStorage;
+    private ProjectStorage graphStorage;
     private File file;
     private NodeGraph graph;
 
@@ -28,7 +28,7 @@ final class NodeEditorSession {
     }
 
     NodeGraph graph() { return graph; }
-    DirectSafStorage storage() { return graphStorage; }
+    ProjectStorage storage() { return graphStorage; }
     boolean loadFailed() { return loadFailed; }
     NodeGraph.SourceBinding binding() { return bindings.get(graphKey); }
 
@@ -39,7 +39,7 @@ final class NodeEditorSession {
     }
 
     void setFile(File selectedFile, EditorRecoveryStore.Target target,
-                 DirectSafStorage storage, String originalLua) {
+                 ProjectStorage storage, String originalLua) {
         String nextKey = graphIdentity(selectedFile, target);
         if (Objects.equals(file, selectedFile) && Objects.equals(graphKey, nextKey)
                 && graphStorage == storage && graph != null) {
@@ -120,7 +120,7 @@ final class NodeEditorSession {
 
     /** Reuse the ordinary editor's external-file reconciliation. */
     void reconcileFile(File selectedFile, EditorRecoveryStore.Target target,
-            DirectSafStorage storage, String current) {
+            ProjectStorage storage, String current) {
         if (graph == null || !Objects.equals(graphKey, graphIdentity(selectedFile, target))
                 || graphStorage != storage || !Objects.equals(file, selectedFile)) {
             setFile(selectedFile, target, storage, current);

@@ -3,14 +3,11 @@
 
 package org.love2d.android;
 
-import android.content.ContentResolver;
 import android.content.Context;
-import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,13 +23,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Acesso direto a um projeto escolhido pelo SAF.
- *
- * Os File retornados por esta classe sao apenas identificadores estaveis para a
- * interface do CodeLove. Eles NAO representam uma copia do projeto no disco.
- * O conteudo real permanece no DocumentsProvider e e acessado pelo ContentResolver.
+ * Project filesystem, recovery journals, Node companions and runtime snapshots.
+ * All document I/O is delegated to ProjectFileAccess; no workspace copy is created.
  */
-final class DirectSafStorage implements CodeEditor.Storage {
+final class ProjectStorage implements CodeEditor.Storage {
     static final class Entry {
         final File file;
         final Uri uri;
@@ -57,39 +51,51 @@ final class DirectSafStorage implements CodeEditor.Storage {
     private static final int MAX_ENTRIES = 10000;
     private static final long MAX_EDITOR_TEXT_BYTES = EditorRecoveryStore.MAX_BYTES;
 
-    private final Context context;
     private final EditorRecoveryStore recovery;
-    private final ContentResolver resolver;
-    private final Uri treeUri;
+    private final ProjectFileAccess access;
+    private final String projectIdentity;
     private final String rootDocumentId;
     private final String displayName;
-    private final File syntheticRoot;
+    private final File projectRoot;
     private final Map<String, String> snapshotVersions = new HashMap<>();
     private final Map<String, Uri> uriByPath = new HashMap<String, Uri>();
     private final Map<String, String> idByPath = new HashMap<String, String>();
     private final Map<String, Boolean> dirByPath = new HashMap<String, Boolean>();
 
-    DirectSafStorage(Context context, Uri treeUri, String rootDocumentId, String displayName) {
-        this.context = context.getApplicationContext();
-        this.resolver = this.context.getContentResolver();
-        this.recovery = new EditorRecoveryStore(new File(this.context.getNoBackupFilesDir(), EditorRecoveryStore.DIRECTORY));
-        this.treeUri = treeUri;
+    ProjectStorage(Context context, Uri treeUri, String rootDocumentId, String displayName) {
+        this(context, new SafProjectFileAccess(context.getApplicationContext(), treeUri),
+                safRoot(context, treeUri, rootDocumentId, displayName),
+                DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocumentId),
+                rootDocumentId, displayName, treeUri.toString() + "#" + rootDocumentId);
+    }
+
+    private ProjectStorage(Context context, ProjectFileAccess access, File root, Uri rootUri,
+                           String rootDocumentId, String displayName, String projectIdentity) {
+        this.access = access;
+        this.recovery = new EditorRecoveryStore(new File(context.getApplicationContext().getNoBackupFilesDir(),
+                EditorRecoveryStore.DIRECTORY));
+        this.projectIdentity = projectIdentity;
         this.rootDocumentId = rootDocumentId;
-        this.displayName = displayName == null || displayName.trim().isEmpty()
-            ? "Projeto" : displayName.trim();
+        this.displayName = displayName(displayName);
+        this.projectRoot = root;
+        remember(root, rootUri, rootDocumentId, true);
+    }
 
+    private static String displayName(String name) {
+        return name == null || name.trim().isEmpty() ? "Projeto" : name.trim();
+    }
+
+    private static File safRoot(Context context, Uri treeUri, String rootDocumentId, String displayName) {
         String key = sha1(treeUri.toString() + "#" + rootDocumentId);
-        String safeName = this.displayName.replaceAll("[\\/:*?\"<>|]", "_");
+        displayName = displayName(displayName);
+        String safeName = displayName.replaceAll("[\\/:*?\"<>|]", "_");
         if (safeName.isEmpty()) safeName = "Projeto";
-        this.syntheticRoot = new File(new File(this.context.getCacheDir(),
-            ".codelove-direct"), key + File.separator + safeName);
-
-        Uri rootUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocumentId);
-        remember(syntheticRoot, rootUri, rootDocumentId, true);
+        return new File(new File(context.getApplicationContext().getCacheDir(),
+                ".codelove-direct"), key + File.separator + safeName);
     }
 
     File getRoot() {
-        return syntheticRoot;
+        return projectRoot;
     }
 
     String getDisplayName() {
@@ -98,7 +104,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     synchronized boolean contains(File file) {
         if (file == null) return false;
-        String root = syntheticRoot.getAbsolutePath();
+        String root = projectRoot.getAbsolutePath();
         String path = file.getAbsolutePath();
         return path.equals(root) || path.startsWith(root + File.separator);
     }
@@ -114,10 +120,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     // Rescan ancestors so a collapsed folder cannot hide a deletion.
     synchronized File resolveOpenDocument(File file) throws IOException {
-        if (!contains(file) || file.equals(syntheticRoot)) return null;
+        if (!contains(file) || file.equals(projectRoot)) return null;
         String previousId = idByPath.get(file.getAbsolutePath());
         File parent = file.getParentFile();
-        if (!parent.equals(syntheticRoot)) {
+        if (!parent.equals(projectRoot)) {
             File resolvedParent = resolveOpenDocument(parent);
             if (resolvedParent == null || !resolvedParent.equals(parent)) return null;
         }
@@ -138,24 +144,24 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     String recoveryProject() {
-        return treeUri.toString() + "#" + rootDocumentId;
+        return projectIdentity;
     }
 
     boolean matchesProject(Uri uri, String documentId) {
-        return treeUri.equals(uri) && rootDocumentId.equals(documentId);
+        return uri != null && projectIdentity.equals(uri.toString() + "#" + documentId);
     }
 
     synchronized EditorRecoveryStore.Target recoveryTarget(File file) throws IOException {
-        if (!contains(file) || file.equals(syntheticRoot)) throw new IOException("Invalid recovery document");
+        if (!contains(file) || file.equals(projectRoot)) throw new IOException("Invalid recovery document");
         return new EditorRecoveryStore.Target(recoveryProject(), requireDocumentId(file),
-                file.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1));
+                file.getAbsolutePath().substring(projectRoot.getAbsolutePath().length() + 1));
     }
 
     /** Compare the confirmed bytes in the same write path that publishes the journal. */
     synchronized boolean writeTextChecked(File file, EditorRecoveryStore.Target expected,
             String current, String replacement) throws IOException {
         if (expected == null || current == null || !file.equals(resolveRecoveryTarget(expected)))
-            throw new IOException("SAF document changed before save");
+            throw new IOException("Project document changed before save");
         return writeText(file, replacement, expected, EditorTextCodec.encode(current));
     }
 
@@ -172,21 +178,21 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     synchronized void verifyExplorerDocument(File file, String documentId, boolean directory) throws IOException {
         if (documentId == null || !contains(file)) throw new IOException("Invalid explorer document");
-        if (file.equals(syntheticRoot)) {
+        if (file.equals(projectRoot)) {
             if (!directory || !rootDocumentId.equals(documentId))
                 throw new IOException("Project identity changed");
-            list(syntheticRoot);
+            list(projectRoot);
             return;
         }
         EditorRecoveryStore.Target target = new EditorRecoveryStore.Target(recoveryProject(), documentId,
-                file.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1));
+                file.getAbsolutePath().substring(projectRoot.getAbsolutePath().length() + 1));
         if (!file.equals(resolveTarget(target, directory)))
             throw new IOException("Explorer document changed");
     }
 
     private File resolveTarget(EditorRecoveryStore.Target target, boolean directory) throws IOException {
         if (!recoveryProject().equals(target.project)) throw new IOException("Recovery project mismatch");
-        File folder = syntheticRoot;
+        File folder = projectRoot;
         String[] parts = target.path.split("/", -1);
         for (int i = 0; i < parts.length; i++) {
             validateName(parts[i]);
@@ -235,8 +241,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
         for (EditorRecoveryStore.Target target : recovery.pendingNodeTargets(recoveryProject())) {
             EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
             if (pair == null) continue;
-            if (containsPath(file, new File(syntheticRoot, pair.target.path))
-                    || containsPath(file, new File(syntheticRoot, pair.companion.path))) return true;
+            if (containsPath(file, new File(projectRoot, pair.target.path))
+                    || containsPath(file, new File(projectRoot, pair.companion.path))) return true;
         }
         return false;
     }
@@ -339,7 +345,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         final EditorRecoveryStore.Record record;
         final byte[] observed;
         InterruptedSaveException(EditorRecoveryStore.Record record, byte[] observed) {
-            super("Interrupted SAF save requires a recovery decision");
+            super("Interrupted project save requires a recovery decision");
             this.record = record;
             this.observed = observed;
         }
@@ -349,7 +355,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         EditorRecoveryStore.Target target = recoveryTarget(file);
         EditorRecoveryStore.Record record = recovery.load(EditorRecoveryStore.SAVE, target);
         if (record == null) return;
-        byte[] current = readDocumentBytes(requireUri(file));
+        byte[] current = readDocumentBytes(requireEntry(file));
         if (record.matchesSavedContents(current)) {
             if (Arrays.equals(current, record.before) && !Arrays.equals(record.before, record.after)
                     && recovery.load(EditorRecoveryStore.DRAFT, target) == null) {
@@ -366,16 +372,16 @@ final class DirectSafStorage implements CodeEditor.Storage {
                                             boolean restore) throws IOException {
         EditorRecoveryStore.Target target = recoveryTarget(file);
         EditorRecoveryStore.Record record = recovery.load(EditorRecoveryStore.SAVE, target);
-        Uri uri = requireUri(file);
+        Entry document = requireEntry(file);
         if (record == null || !target.sameDocument(expected.record.target)
                 || !Arrays.equals(record.before, expected.record.before)
                 || !Arrays.equals(record.after, expected.record.after)
-                || !Arrays.equals(readDocumentBytes(uri), expected.observed))
+                || !Arrays.equals(readDocumentBytes(document), expected.observed))
             throw new IOException("Recovery document changed; reopen before deciding");
         if (restore) {
-            writeDocumentBytes(uri, record.before);
-            if (!Arrays.equals(record.before, readDocumentBytes(uri)))
-                throw new IOException("SAF did not confirm restored contents");
+            writeDocumentBytes(document, record.before);
+            if (!Arrays.equals(record.before, readDocumentBytes(document)))
+                throw new IOException("Storage did not confirm restored contents");
         }
         if (!Arrays.equals(record.before, record.after)
                 && recovery.load(EditorRecoveryStore.DRAFT, target) == null) {
@@ -387,22 +393,9 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     public synchronized String readText(File file, long maxBytes) throws IOException {
         checkInterruptedSave(file);
-        Uri uri = requireUri(file);
-        Cursor cursor = resolver.query(uri,
-            new String[]{DocumentsContract.Document.COLUMN_SIZE}, null, null, null);
-        try {
-            if (cursor != null && cursor.moveToFirst()) {
-                int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
-                if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
-                    long size = cursor.getLong(sizeColumn);
-                    if (size > maxBytes) throw new IOException("Arquivo grande demais.");
-                }
-            }
-        } finally {
-            if (cursor != null) cursor.close();
-        }
-
-        InputStream in = resolver.openInputStream(uri);
+        Entry document = requireEntry(file);
+        if (access.size(document) > maxBytes) throw new IOException("Arquivo grande demais.");
+        InputStream in = access.openRead(document);
         if (in == null) throw new IOException("Nao foi possivel abrir o arquivo.");
         try {
             byte[] data = readAll(in, maxBytes);
@@ -443,23 +436,23 @@ final class DirectSafStorage implements CodeEditor.Storage {
         for (java.util.Iterator<String> it = snapshotVersions.keySet().iterator(); it.hasNext();) {
             if (it.next().endsWith("\n" + file.getAbsolutePath())) it.remove();
         }
-        final Uri uri;
+        final Entry document;
         final byte[] original;
         final EditorRecoveryStore.Target target;
         try {
             checkInterruptedSave(file);
-            uri = requireUri(file);
+            document = requireEntry(file);
             target = recoveryTarget(file);
             // Never truncate unless the previous content is durably staged.
-            original = readDocumentBytes(uri);
+            original = readDocumentBytes(document);
             if (expected != null && (!expected.sameDocument(target) || !Arrays.equals(confirmed, original)))
-                throw new IOException("SAF contents changed before journaling");
+                throw new IOException("Project contents changed before journaling");
             recovery.write(EditorRecoveryStore.SAVE,
                     new EditorRecoveryStore.Record(target, original, replacement));
             try {
                 if (!file.equals(resolveRecoveryTarget(target))
-                        || !Arrays.equals(original, readDocumentBytes(uri)))
-                    throw new IOException("SAF contents changed before truncation");
+                        || !Arrays.equals(original, readDocumentBytes(document)))
+                    throw new IOException("Project contents changed before truncation");
             } catch (IOException | RuntimeException verificationError) {
                 // No write was attempted, even if the provider threw instead of
                 // returning different bytes. Remove only this unused journal.
@@ -477,8 +470,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
         }
 
         try {
-            writeDocumentBytes(uri, replacement);
-            if (!Arrays.equals(replacement, readDocumentBytes(uri))) {
+            writeDocumentBytes(document, replacement);
+            if (!Arrays.equals(replacement, readDocumentBytes(document))) {
                 throw new IOException("O provedor SAF nao confirmou o conteudo salvo.");
             }
             try {
@@ -496,7 +489,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
             // Reuse the normal journal reconciliation for known contents only.
             try {
                 if (!file.equals(resolveRecoveryTarget(target)))
-                    throw new IOException("SAF document changed after write failure");
+                    throw new IOException("Project document changed after write failure");
                 checkInterruptedSave(file);
             } catch (IOException | RuntimeException recoveryError) {
                 android.util.Log.w("CodeLove", "Save recovery retained for explicit review", recoveryError);
@@ -506,25 +499,15 @@ final class DirectSafStorage implements CodeEditor.Storage {
         }
     }
 
-    private byte[] readDocumentBytes(Uri uri) throws IOException {
-        InputStream in = resolver.openInputStream(uri);
-        if (in == null) throw new IOException("O provedor SAF nao abriu o documento para leitura.");
-        try (InputStream opened = in) {
+    private byte[] readDocumentBytes(Entry document) throws IOException {
+        try (InputStream opened = access.openRead(document)) {
+            if (opened == null) throw new IOException("Nao foi possivel abrir o documento para leitura.");
             return readAll(opened, MAX_EDITOR_TEXT_BYTES);
         }
     }
 
-    private void writeDocumentBytes(Uri uri, byte[] bytes) throws IOException {
-        OutputStream out = resolver.openOutputStream(uri, "wt");
-        if (out == null) {
-            throw new IOException("O provedor SAF nao abriu o documento para escrita.");
-        }
-        // O fechamento e parte da transacao do provedor; excecoes ao fechar
-        // tambem precisam ser tratadas como falha de salvamento.
-        try (OutputStream opened = out) {
-            opened.write(bytes);
-            opened.flush();
-        }
+    private void writeDocumentBytes(Entry document, byte[] bytes) throws IOException {
+        access.write(document, bytes);
     }
 
     synchronized List<Entry> list(File directory) throws IOException {
@@ -534,52 +517,12 @@ final class DirectSafStorage implements CodeEditor.Storage {
         try {
             return listDocuments(directory);
         } catch (IllegalArgumentException | SecurityException | IllegalStateException e) {
-            throw new IOException("Cannot access SAF directory", e);
+            throw new IOException("Cannot access project directory", e);
         }
     }
 
     private List<Entry> listDocuments(File directory) throws IOException {
-        requireUri(directory);
-        String dirId = requireDocumentId(directory);
-        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirId);
-        Cursor cursor = resolver.query(childrenUri,
-            new String[]{
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED
-            }, null, null, null);
-        if (cursor == null) throw new IOException("O Android nao conseguiu listar essa pasta.");
-
-        ArrayList<Entry> result = new ArrayList<Entry>();
-        try {
-            int idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
-            int nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-            int mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
-            if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
-                throw new IOException("O provedor nao informou os dados necessarios.");
-            }
-
-            while (cursor.moveToNext()) {
-                String id = cursor.getString(idColumn);
-                String name = cursor.getString(nameColumn);
-                String mime = cursor.getString(mimeColumn);
-                if (id == null || name == null || name.isEmpty()) continue;
-
-                boolean dir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
-                File child = new File(directory, name);
-                Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id);
-                Entry entry = new Entry(child, childUri, id, dir, name, mime);
-                int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
-                int modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
-                if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) entry.size = cursor.getLong(sizeColumn);
-                if (modifiedColumn >= 0 && !cursor.isNull(modifiedColumn)) entry.modified = cursor.getLong(modifiedColumn);
-                result.add(entry);
-            }
-        } finally {
-            cursor.close();
-        }
+        List<Entry> result = access.list(requireEntry(directory));
 
         // Reconcilia o cache de identificadores com o estado atual do provider.
         // Novos itens entram; removidos ou substituidos perdem os mapeamentos
@@ -597,14 +540,9 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     synchronized Entry createFile(File parent, String name) throws IOException {
         validateName(name);
-        Uri parentUri = requireUri(parent);
-        Uri created = DocumentsContract.createDocument(resolver, parentUri,
-            mimeFor(name), name);
-        if (created == null) throw new IOException("O provedor recusou a criacao do arquivo.");
-        String id = DocumentsContract.getDocumentId(created);
-        File file = new File(parent, name);
-        remember(file, created, id, false);
-        return new Entry(file, created, id, false, name, mimeFor(name));
+        Entry created = access.create(requireEntry(parent), name, mimeFor(name), false);
+        remember(created.file, created.uri, created.documentId, false);
+        return created;
     }
 
     /** A new visual Lua starts with a valid empty companion, never an existing source. */
@@ -646,24 +584,19 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     synchronized Entry createDirectory(File parent, String name) throws IOException {
         validateName(name);
-        Uri parentUri = requireUri(parent);
-        Uri created = DocumentsContract.createDocument(resolver, parentUri,
-            DocumentsContract.Document.MIME_TYPE_DIR, name);
-        if (created == null) throw new IOException("O provedor recusou a criacao da pasta.");
-        String id = DocumentsContract.getDocumentId(created);
-        File file = new File(parent, name);
-        remember(file, created, id, true);
-        return new Entry(file, created, id, true, name,
-            DocumentsContract.Document.MIME_TYPE_DIR);
+        Entry created = access.create(requireEntry(parent), name,
+                DocumentsContract.Document.MIME_TYPE_DIR, true);
+        remember(created.file, created.uri, created.documentId, true);
+        return created;
     }
 
     /** Resolve a project-relative companion, never an app-private copy of it. */
     synchronized File nodeMetadata(File source, boolean directory, boolean create) throws IOException {
-        if (!contains(source) || source.equals(syntheticRoot)) return null;
-        String path = source.getAbsolutePath().substring(syntheticRoot.getAbsolutePath().length() + 1);
+        if (!contains(source) || source.equals(projectRoot)) return null;
+        String path = source.getAbsolutePath().substring(projectRoot.getAbsolutePath().length() + 1);
         String[] parts = path.split("/", -1);
         if (parts.length == 0 || NodeGraphStore.DIRECTORY.equals(parts[0])) return null;
-        File folder = nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, create);
+        File folder = nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, create);
         if (folder == null) return null;
         for (int i = 0; i < parts.length; i++) {
             validateName(parts[i]);
@@ -686,7 +619,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
 
     private boolean isLua(File source) {
-        return contains(source) && !source.equals(syntheticRoot)
+        return contains(source) && !source.equals(projectRoot)
                 && source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".lua");
     }
 
@@ -711,7 +644,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     private void pruneNodeDirectories(File folder) throws IOException {
-        File metadataRoot = new File(syntheticRoot, NodeGraphStore.DIRECTORY);
+        File metadataRoot = new File(projectRoot, NodeGraphStore.DIRECTORY);
         while (folder != null && (folder.equals(metadataRoot)
                 || folder.getAbsolutePath().startsWith(metadataRoot.getAbsolutePath() + File.separator))) {
             if (!list(folder).isEmpty()) return;
@@ -749,7 +682,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         // A missing or renamed ancestor is ambiguous: preserve its companions.
         // The explicit in-app delete path already handles confirmed folder deletion.
         File parent = source.getParentFile();
-        if (!parent.equals(syntheticRoot) && !parent.equals(resolveOpenDocument(parent))) return;
+        if (!parent.equals(projectRoot) && !parent.equals(resolveOpenDocument(parent))) return;
         requireNoPendingRecovery(target);
         File metadata = nodeMetadata(source, false, false);
         if (metadata == null) return;
@@ -783,8 +716,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
             else throw new IOException("Different matching diagram already exists at destination");
             return;
         }
-        File parent = source.getParentFile().equals(syntheticRoot)
-                ? nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, true)
+        File parent = source.getParentFile().equals(projectRoot)
+                ? nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, true)
                 : nodeMetadata(source.getParentFile(), true, true);
         if (parent == null) throw new IOException("Cannot prepare diagram destination");
         File oldParent = metadata.getParentFile();
@@ -805,8 +738,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
         java.util.Set<String> names = new java.util.HashSet<>();
         if (!contains(sourceDirectory)) return names;
         try {
-            File folder = sourceDirectory.equals(syntheticRoot)
-                    ? nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, false)
+            File folder = sourceDirectory.equals(projectRoot)
+                    ? nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, false)
                     : nodeMetadata(sourceDirectory, true, false);
             if (folder == null) return names;
             for (Entry entry : list(folder)) {
@@ -864,8 +797,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     private boolean deleteDocument(File file) {
         try {
-            Uri uri = requireUri(file);
-            boolean ok = DocumentsContract.deleteDocument(resolver, uri);
+            Entry document = requireEntry(file);
+            boolean ok = access.delete(document);
             if (ok) {
                 forgetRecursive(file);
             }
@@ -901,35 +834,10 @@ final class DirectSafStorage implements CodeEditor.Storage {
 
     private File renameDocument(File target, String newName) throws IOException {
         validateName(newName);
-        Uri uri = requireUri(target);
-        Uri renamed = DocumentsContract.renameDocument(resolver, uri, newName);
-        if (renamed == null) throw new IOException("O provedor recusou a renomeacao.");
-        File parent = target.getParentFile();
-        File dest = new File(parent, newName);
-
-        String oldPath = target.getAbsolutePath();
-        String newPath = dest.getAbsolutePath();
-        Boolean targetWasDirectory = dirByPath.get(oldPath);
-        ArrayList<String> paths = new ArrayList<String>(uriByPath.keySet());
-        for (String path : paths) {
-            if (path.equals(oldPath)) {
-                uriByPath.remove(path);
-                idByPath.remove(path);
-                dirByPath.remove(path);
-            } else if (path.startsWith(oldPath + File.separator)) {
-                // IDs/URIs de filhos podem mudar quando o provedor renomeia uma pasta.
-                // Eles serao reconstruidos por list() quando a arvore abrir novamente.
-                uriByPath.remove(path);
-                idByPath.remove(path);
-                dirByPath.remove(path);
-            }
-        }
-
-        // O documento pode receber uma URI equivalente diferente apos rename.
-        uriByPath.put(newPath, renamed);
-        idByPath.put(newPath, DocumentsContract.getDocumentId(renamed));
-        dirByPath.put(newPath, targetWasDirectory != null && targetWasDirectory);
-        return dest;
+        Entry renamed = access.rename(requireEntry(target), newName);
+        forgetRecursive(target);
+        remember(renamed.file, renamed.uri, renamed.documentId, renamed.directory);
+        return renamed.file;
     }
 
     synchronized File move(File target, File destination) throws IOException {
@@ -940,8 +848,8 @@ final class DirectSafStorage implements CodeEditor.Storage {
         File targetAtDestination = new File(destination, target.getName());
         if (nodeMetadata(targetAtDestination, directory, false) != null)
             throw new IOException("Destination already has Node metadata");
-        File metadataParent = destination.equals(syntheticRoot)
-                ? nodeChild(syntheticRoot, NodeGraphStore.DIRECTORY, true, true)
+        File metadataParent = destination.equals(projectRoot)
+                ? nodeChild(projectRoot, NodeGraphStore.DIRECTORY, true, true)
                 : nodeMetadata(destination, true, true);
         if (metadataParent == null) throw new IOException("Cannot prepare diagram destination");
         File oldParent = metadata.getParentFile();
@@ -959,23 +867,11 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     private File moveDocument(File target, File destination) throws IOException {
-        Uri sourceUri = requireUri(target);
-        Uri sourceParentUri = requireUri(target.getParentFile());
-        Uri destinationUri = requireUri(destination);
-
-        // O provider precisa oferecer suporte a movimento entre diretorios.
-        Uri moved = DocumentsContract.moveDocument(
-            resolver, sourceUri, sourceParentUri, destinationUri);
-        if (moved == null) {
-            throw new IOException("O provedor nao conseguiu mover o item.");
-        }
-
-        File dest = new File(destination, target.getName());
-        Boolean targetWasDirectory = dirByPath.get(target.getAbsolutePath());
+        Entry moved = access.move(requireEntry(target), requireEntry(target.getParentFile()),
+                requireEntry(destination));
         forgetRecursive(target);
-        remember(dest, moved, DocumentsContract.getDocumentId(moved),
-            targetWasDirectory != null && targetWasDirectory);
-        return dest;
+        remember(moved.file, moved.uri, moved.documentId, moved.directory);
+        return moved.file;
     }
 
     /**
@@ -1007,7 +903,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
         try {
             requireNoPendingNodeSaves();
             int[] count = new int[]{0};
-            copyTree(syntheticRoot, destinationRoot, 0, count, previewTarget, generated, previewBinding);
+            copyTree(projectRoot, destinationRoot, 0, count, previewTarget, generated, previewBinding);
             requireNoPendingNodeSaves();
             if (!new File(destinationRoot, "main.lua").isFile()) {
                 if (previewTarget != null) throw new NodePreviewConflictException();
@@ -1018,7 +914,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
             deleteLocal(destinationRoot);
             snapshotVersions.clear();
             if (e instanceof IOException) throw (IOException) e;
-            throw new IOException("Cannot access SAF project during runtime preparation", e);
+            throw new IOException("Cannot access project during runtime preparation", e);
         }
     }
 
@@ -1069,7 +965,7 @@ final class DirectSafStorage implements CodeEditor.Storage {
                     && (version + ":" + out.lastModified()).equals(snapshotVersions.get(key))) continue;
                 snapshotVersions.remove(key);
                 if (out.isDirectory()) deleteLocal(out);
-                try (InputStream in = resolver.openInputStream(entry.uri)) {
+                try (InputStream in = openInputStream(entry)) {
                     if (in == null) throw new IOException("Nao consegui ler " + entry.name);
                     try (OutputStream outStream = new FileOutputStream(out)) {
                         byte[] buffer = new byte[8192];
@@ -1104,14 +1000,24 @@ final class DirectSafStorage implements CodeEditor.Storage {
     }
 
     synchronized Uri uriForExternalView(File file) throws IOException {
-        return requireUri(file);
+        return access.externalUri(requireEntry(file));
     }
 
-    synchronized private Uri requireUri(File file) throws IOException {
-        if (file == null) throw new IOException("Documento invalido.");
-        Uri uri = uriByPath.get(file.getAbsolutePath());
-        if (uri == null) throw new IOException("Documento SAF nao esta mais disponivel.");
-        return uri;
+    /** Read the exact entry listed by the workspace (also used by export). */
+    synchronized InputStream openInputStream(Entry entry) throws IOException {
+        return access.openRead(entry);
+    }
+
+    private Entry requireEntry(File file) throws IOException {
+        if (file == null || !contains(file)) throw new IOException("Documento invalido.");
+        String path = file.getAbsolutePath();
+        Uri uri = uriByPath.get(path);
+        String id = idByPath.get(path);
+        Boolean directory = dirByPath.get(path);
+        if (uri == null || id == null || directory == null)
+            throw new IOException("Documento nao esta mais disponivel.");
+        return new Entry(file, uri, id, directory, file.getName(),
+                directory ? DocumentsContract.Document.MIME_TYPE_DIR : mimeFor(file.getName()));
     }
 
     synchronized private String requireDocumentId(File file) throws IOException {

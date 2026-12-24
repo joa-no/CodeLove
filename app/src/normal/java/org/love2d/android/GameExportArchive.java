@@ -3,8 +3,6 @@
 
 package org.love2d.android;
 
-import android.content.ContentResolver;
-import android.content.Context;
 
 import java.io.File;
 import java.io.IOException;
@@ -38,7 +36,7 @@ final class GameExportArchive {
         }
     }
 
-    private static void requireSafeAsset(DirectSafStorage.Entry entry) throws SigningMaterialException {
+    private static void requireSafeAsset(ProjectStorage.Entry entry) throws SigningMaterialException {
         if (ExportArtifactPolicy.signingContainer(entry.name, entry.directory))
             throw new SigningMaterialException(entry.name);
     }
@@ -53,8 +51,7 @@ final class GameExportArchive {
         }
     }
 
-    private final DirectSafStorage storage;
-    private final ContentResolver resolver;
+    private final ProjectStorage storage;
     private final boolean includeExportArtifacts;
     private final Set<String> names = new HashSet<>();
     private int fileCount;
@@ -62,24 +59,23 @@ final class GameExportArchive {
     private long totalBytes;
     private boolean hasMainLua;
 
-    private GameExportArchive(Context context, DirectSafStorage storage, boolean includeExportArtifacts) {
+    private GameExportArchive(ProjectStorage storage, boolean includeExportArtifacts) {
         this.storage = storage;
-        this.resolver = context.getContentResolver();
         this.includeExportArtifacts = includeExportArtifacts;
     }
 
-    static Summary write(Context context, DirectSafStorage storage, OutputStream target,
+    static Summary write(ProjectStorage storage, OutputStream target,
                          boolean includeExportArtifacts)
             throws IOException {
-        if (context == null || storage == null || target == null) {
+        if (storage == null || target == null) {
             throw new IllegalArgumentException("Missing archive input.");
         }
         storage.requireNoPendingNodeSaves();
-        GameExportArchive writer = new GameExportArchive(context, storage, includeExportArtifacts);
+        GameExportArchive writer = new GameExportArchive(storage, includeExportArtifacts);
         // Validate the root before writing any bytes. Do not trust the synthetic
-        // File as a real filesystem directory; read exclusively through SAF.
-        List<DirectSafStorage.Entry> root = storage.list(storage.getRoot());
-        for (DirectSafStorage.Entry entry : root) {
+        // File as a real filesystem directory; read through project storage.
+        List<ProjectStorage.Entry> root = storage.list(storage.getRoot());
+        for (ProjectStorage.Entry entry : root) {
             validateName(entry.name);
             if (!entry.directory && "main.lua".equals(entry.name)) {
                 writer.hasMainLua = true;
@@ -113,10 +109,10 @@ final class GameExportArchive {
         return new Summary(writer.fileCount, writer.totalBytes);
     }
 
-    private void copyEntries(ZipOutputStream zip, List<DirectSafStorage.Entry> entries,
+    private void copyEntries(ZipOutputStream zip, List<ProjectStorage.Entry> entries,
             String prefix, int depth) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Projeto profundo demais.");
-        for (DirectSafStorage.Entry entry : entries) {
+        for (ProjectStorage.Entry entry : entries) {
             if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             if (++entryCount > MAX_ENTRIES) {
@@ -140,7 +136,7 @@ final class GameExportArchive {
                 throw new IOException("O projeto excede o limite de 10.000 arquivos.");
             }
             zip.putNextEntry(new ZipEntry(path));
-            try (InputStream input = resolver.openInputStream(entry.uri)) {
+            try (InputStream input = storage.openInputStream(entry)) {
                 if (input == null) throw new IOException("Nao foi possivel ler " + path);
                 byte[] buffer = new byte[BUFFER_BYTES];
                 int read;
@@ -158,15 +154,15 @@ final class GameExportArchive {
     }
 
     /** Metadata-only inspection using the same limits and file policy as export. */
-    static boolean hasExportArtifacts(DirectSafStorage storage) throws IOException {
+    static boolean hasExportArtifacts(ProjectStorage storage) throws IOException {
         return hasExportArtifacts(storage, storage.getRoot(), 0, new int[1]);
     }
 
-    private static boolean hasExportArtifacts(DirectSafStorage storage, File folder,
+    private static boolean hasExportArtifacts(ProjectStorage storage, File folder,
                                                int depth, int[] entries) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Project depth exceeds export limit");
         boolean found = false;
-        for (DirectSafStorage.Entry entry : storage.list(folder)) {
+        for (ProjectStorage.Entry entry : storage.list(folder)) {
             if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");
@@ -180,15 +176,15 @@ final class GameExportArchive {
     }
 
     /** Metadata-only estimate: no file content reads or temporary archive. */
-    static long estimateProjectBytes(DirectSafStorage storage, boolean includeExportArtifacts) throws IOException {
+    static long estimateProjectBytes(ProjectStorage storage, boolean includeExportArtifacts) throws IOException {
         return estimateEntries(storage, storage.getRoot(), 0, new int[1], includeExportArtifacts);
     }
 
-    private static long estimateEntries(DirectSafStorage storage, File folder, int depth,
+    private static long estimateEntries(ProjectStorage storage, File folder, int depth,
                                         int[] entries, boolean includeExportArtifacts) throws IOException {
         if (depth > MAX_DEPTH) throw new IOException("Project depth exceeds export limit");
         long bytes = 0;
-        for (DirectSafStorage.Entry entry : storage.list(folder)) {
+        for (ProjectStorage.Entry entry : storage.list(folder)) {
             if (Thread.currentThread().isInterrupted()) throw new IOException("Estimate cancelled");
             if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
             if (++entries[0] > MAX_ENTRIES) throw new IOException("Project exceeds export entry limit");

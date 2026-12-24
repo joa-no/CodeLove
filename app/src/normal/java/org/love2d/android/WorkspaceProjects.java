@@ -48,12 +48,12 @@ final class WorkspaceProjects {
         // copiado para gamesDir. Se houver varios, o ultimo selecionado pelo
         // usuario pode ser aberto novamente pelo seletor sem duplicacao local.
         SafProjectManager.RegisteredProject project = projects.get(0);
-        final DirectSafStorage storage;
+        final ProjectStorage storage;
         try {
             if (!SafProjectManager.hasPersistedReadWritePermission(activity, project.treeUri)) {
                 throw new IOException("Saved project grant is unavailable");
             }
-            storage = new DirectSafStorage(
+            storage = new ProjectStorage(
                 activity, project.treeUri, project.documentId, project.displayName);
             // A persisted URI grant is not proof that the directory still exists.
             // Validate before attaching storage to the editor or preparing the runtime.
@@ -108,7 +108,7 @@ final class WorkspaceProjects {
         labels.add(activity.getString(R.string.cl_love_import));
         icons.add(WorkspaceIconView.ANDROID);
         actions.add(this::chooseLoveImport);
-        final DirectSafStorage storage = host.storage();
+        final ProjectStorage storage = host.storage();
         if (host.editor().hasPendingNodeRecovery(storage)) {
             labels.add(activity.getString(R.string.cl_recovery_title));
             icons.add(WorkspaceIconView.UNDO);
@@ -122,7 +122,7 @@ final class WorkspaceProjects {
     /** Opens export from the Android button beside Settings. */
     void showExportDialog() {
             final File project = host.project();
-            final DirectSafStorage storage = host.storage();
+            final ProjectStorage storage = host.storage();
             if (host.isNodeMode() || host.isDisposed() || checkingExportProject) return;
             if (project == null || storage == null) {
                 host.toast(activity.getString(R.string.cl_export_project_required));
@@ -135,7 +135,7 @@ final class WorkspaceProjects {
                 int error = 0;
                 try {
                     boolean hasMain = false;
-                    for (DirectSafStorage.Entry entry : storage.list(storage.getRoot())) {
+                    for (ProjectStorage.Entry entry : storage.list(storage.getRoot())) {
                         if (!entry.directory && "main.lua".equals(entry.name)) {
                             hasMain = true;
                             break;
@@ -162,7 +162,7 @@ final class WorkspaceProjects {
             }, "CodeLove-ExportPreflight").start();
     }
 
-    private void openVerifiedExportDialog(File project, DirectSafStorage storage) {
+    private void openVerifiedExportDialog(File project, ProjectStorage storage) {
             if (host.isNodeMode()) return;
             GameExportDialog.show(activity, project.getAbsolutePath(),
                 projectDisplayName(project), storage, (name, includeExportArtifacts) -> {
@@ -190,7 +190,7 @@ final class WorkspaceProjects {
                     try {
                         Class<?> type = Class.forName("org.love2d.android.GameExportApk");
                         java.lang.reflect.Method method = type.getDeclaredMethod(
-                            "prepare", Activity.class, DirectSafStorage.class,
+                            "prepare", Activity.class, ProjectStorage.class,
                             String.class, String.class, String.class, int.class, Uri.class, String.class,
                             int.class, int.class, boolean.class, boolean.class);
                         method.setAccessible(true);
@@ -301,7 +301,7 @@ final class WorkspaceProjects {
                     host.showProjectNotice(error + "\n" + activity.getString(R.string.cl_love_import_saved_only));
                     return;
                 }
-                selectDirectProject(new DirectSafStorage(activity, treeUri,
+                selectDirectProject(new ProjectStorage(activity, treeUri,
                     imported.documentId, imported.name));
                 host.dismissProjectNotice();
                 CodeLoveNotice.success(activity, R.string.cl_love_import_done);
@@ -324,7 +324,7 @@ final class WorkspaceProjects {
     }
 
     /** A listing failure is not proof of deletion: the provider may recover. */
-    private boolean canListProject(DirectSafStorage storage) {
+    private boolean canListProject(ProjectStorage storage) {
         try {
             storage.list(storage.getRoot());
             return true;
@@ -338,7 +338,7 @@ final class WorkspaceProjects {
      * whose unsaved visual changes the user agreed to discard. */
     void finishSafSelection(Uri treeUri, int grantedFlags,
                                     SafProjectManager.ProjectSelection selection,
-                                    DirectSafStorage confirmedDiscard) {
+                                    ProjectStorage confirmedDiscard) {
         if (host.isDisposed() || !host.isCurrent() || activity.isFinishing()
                 || activity.isDestroyed() || host.editor() == null) return;
         if (confirmedDiscard != null && host.storage() != confirmedDiscard) return;
@@ -354,7 +354,7 @@ final class WorkspaceProjects {
                     return;
                 }
                 if (confirmedDiscard == null) {
-                    final DirectSafStorage previous = host.storage();
+                    final ProjectStorage previous = host.storage();
                     CodeLoveModal.confirm(activity,
                             activity.getString(R.string.cl_node_project_unavailable),
                             activity.getString(R.string.cl_node_project_unavailable_detail),
@@ -366,8 +366,8 @@ final class WorkspaceProjects {
                 discardGraph = true;
             }
 
-            DirectSafStorage destination = sameProject ? host.storage()
-                    : new DirectSafStorage(activity, treeUri, selection.documentId, selection.displayName);
+            ProjectStorage destination = sameProject ? host.storage()
+                    : new ProjectStorage(activity, treeUri, selection.documentId, selection.displayName);
             // Validate the new folder while the picker grant is still available.
             // Failure must not register a replacement or discard the old graph.
             if (!sameProject && !canListProject(destination)) {
@@ -406,7 +406,7 @@ final class WorkspaceProjects {
         return project == null ? "CodeLove" : project.getName();
     }
 
-    private void selectDirectProject(DirectSafStorage storage) {
+    private void selectDirectProject(ProjectStorage storage) {
         selectProjectInternal(storage.getRoot(), storage);
         root.post(() -> {
             if (!host.isDisposed() && host.isCurrent() && host.storage() == storage)
@@ -418,7 +418,7 @@ final class WorkspaceProjects {
         selectProjectInternal(project, null);
     }
 
-    private void selectProjectInternal(File project, DirectSafStorage storage) {
+    private void selectProjectInternal(File project, ProjectStorage storage) {
         boolean changingProject = host.project() == null
             || !sameFile(host.project(), project)
             || host.storage() != storage;

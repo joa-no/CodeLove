@@ -39,7 +39,7 @@ import java.util.function.BooleanSupplier;
 final class NodeAssetPreview extends LinearLayout {
     private static final int MAX_BITMAP_EDGE = 2048;
     private final Activity activity;
-    private final DirectSafStorage storage;
+    private final ProjectStorage storage;
     private final boolean audio;
     private final BooleanSupplier current;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -64,7 +64,7 @@ final class NodeAssetPreview extends LinearLayout {
     private final Runnable loadAudio = this::prepareAudio;
     private final Runnable tick = this::updateAudioProgress;
 
-    NodeAssetPreview(Activity activity, DirectSafStorage storage, boolean audio, BooleanSupplier current,
+    NodeAssetPreview(Activity activity, ProjectStorage storage, boolean audio, BooleanSupplier current,
                      java.util.function.Consumer<SeekBar> sliderStyle) {
         super(activity);
         this.activity = activity;
@@ -305,8 +305,8 @@ final class NodeAssetPreview extends LinearLayout {
             if (parts[i].isEmpty() || parts[i].equals(".") || parts[i].equals("..")
                     || parts[i].equals(NodeGraphStore.DIRECTORY)) throw new IOException("Invalid preview path");
             boolean last = i == parts.length - 1;
-            DirectSafStorage.Entry match = null;
-            for (DirectSafStorage.Entry entry : storage.list(directory)) {
+            ProjectStorage.Entry match = null;
+            for (ProjectStorage.Entry entry : storage.list(directory)) {
                 if (parts[i].equals(entry.name) && entry.directory != last) {
                     if (match != null) throw new IOException("Ambiguous asset");
                     match = entry;
