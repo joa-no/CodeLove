@@ -232,7 +232,17 @@ final class NodeEditorCanvas extends View {
                     : activity.getString(n.kind.input ? R.string.cl_node_action : R.string.cl_node_event);
             c.save();
             c.clipRect(x + 10, y + 28, x + W - 10, y + 58);
-            if (n.kind.isVariable() || n.kind.isTypedTableOperation())
+            if (n.kind == NodeGraph.Kind.SET_TABLE) {
+                int count = n.properties().size();
+                String summary = " · " + activity.getResources().getQuantityString(
+                        R.plurals.cl_node_properties, count, count);
+                float available = W - 28 - paint.measureText(summary);
+                if (paint.measureText(detail) > available) {
+                    int end = paint.breakText(detail, true, Math.max(0, available - paint.measureText("…")), null);
+                    detail = detail.substring(0, end) + "…";
+                }
+                detail += summary;
+            } else if (n.kind.isVariable() || n.kind.isTypedTableOperation())
                 detail += " · " + ui.valueTypeLabel(n.kind.variableType());
             c.drawText(detail.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '),
                     x + 11, y + 43, paint);

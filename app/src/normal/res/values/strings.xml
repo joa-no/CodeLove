@@ -528,7 +528,7 @@
     <string name="cl_node_context_help">Node help</string>
     <string name="cl_node_help_events">Starts actions when this LÖVE event occurs. For example, touchpressed runs on a new touch.</string>
     <string name="cl_node_help_values">Supplies a fixed number, text or boolean to another node.</string>
-    <string name="cl_node_help_variables">Read or write a named value, for example the score.</string>
+    <string name="cl_node_help_variables">Read or set a named variable. Choose Table in Define variable to group fields such as player.x. Create the table in love.load before using its fields. Defining it again resets all its fields. Select the matching type to read or change a field.</string>
     <string name="cl_node_help_math">Calculates a number from inputs A and B. For example, score + 1 increases a score.</string>
     <string name="cl_node_help_comparison">Compares two values and outputs true or false. For example, score &gt;= 10 checks victory.</string>
     <string name="cl_node_help_logic">Combines or inverts boolean values. AND requires both, OR at least one, NOT reverses one.</string>
@@ -606,7 +606,16 @@
     <string name="cl_node_help_images">Load an image using its project-relative path, normally in love.load. Draw the loaded image by the same name in love.draw; scale 1 is the original size. Loading the same name again does not replace the resource.</string>
     <string name="cl_node_help_audio">Load audio by its project-relative path, normally in love.load. Enable streaming for music and disable it for short effects. Use the same name to play, pause, stop, set looping or volume. Loading the same name again does not replace the resource.</string>
     <string name="cl_node_existing_resources">Existing resources</string>
-    <string name="cl_node_category_tables">Tables (lists)</string>
+    <string name="cl_node_category_tables">Lists</string>
+    <string name="cl_node_value_table">Table</string>
+    <string name="cl_node_property_name">Property name</string>
+    <string name="cl_node_add_property">+ Add property</string>
+    <string name="cl_node_remove_property">Remove property</string>
+    <string name="cl_node_invalid_properties">Use unique property names and valid values. Names must start with a letter or underscore and contain only letters, digits or underscores.</string>
+    <plurals name="cl_node_properties">
+        <item quantity="one">%1$d property</item>
+        <item quantity="other">%1$d properties</item>
+    </plurals>
     <string name="cl_node_table_create">Create list</string>
     <string name="cl_node_table_append">Add item</string>
     <string name="cl_node_table_set">Replace item</string>

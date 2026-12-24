@@ -180,9 +180,70 @@ public final class NodeGraphStoreCheck {
         } catch (IOException expected) {}
     }
 
+    private static void checkTableVariables() throws Exception {
+        NodeGraph graph = new NodeGraph();
+        var load = graph.add(NodeGraph.Kind.LOAD, 0, 0);
+        var table = graph.add(NodeGraph.Kind.SET_NUMBER, 0, 0);
+        var update = graph.add(NodeGraph.Kind.UPDATE, 0, 0);
+        var increment = graph.add(NodeGraph.Kind.INCREASE_VARIABLE, 0, 0);
+        var toggle = graph.add(NodeGraph.Kind.TOGGLE_VARIABLE, 0, 0);
+        var write = graph.add(NodeGraph.Kind.SET_TEXT, 0, 0);
+        require(graph.connect(load, table) && graph.connect(update, increment)
+                && graph.connect(increment, toggle) && graph.connect(toggle, write), "Property flow");
+        var fields = java.util.List.of(
+                new NodeGraph.Property("x", NodeGraph.ValueType.NUMBER, "100"),
+                new NodeGraph.Property("name", NodeGraph.ValueType.TEXT, "João\n\"Lua\""),
+                new NodeGraph.Property("onGround", NodeGraph.ValueType.BOOLEAN, "false"));
+        require(graph.setVariantParameters(table, NodeGraph.Kind.SET_TABLE, "player", new String[0], fields)
+                && load.next == table && table.kind.inputCount() == 0, "Compact property initialization");
+        require(graph.setText(increment, "player.x") && graph.setInputText(increment, 0, "2")
+                && graph.setText(toggle, "player.onGround") && graph.setText(write, "player.name")
+                && graph.setInputText(write, 0, "updated"), "Property writes");
+        NodeGraph.Node previous = write;
+        NodeGraph.Kind[] reads = {NodeGraph.Kind.GET_NUMBER, NodeGraph.Kind.GET_TEXT, NodeGraph.Kind.GET_BOOLEAN};
+        for (int i = 0; i < reads.length; i++) {
+            var read = graph.add(reads[i], 0, 0);
+            var print = graph.add(NodeGraph.Kind.PRINT, 0, 0);
+            require(graph.setText(read, "player." + fields.get(i).name())
+                    && graph.connectData(read, print) && graph.connect(previous, print), "Read typed property");
+            previous = print;
+        }
+        graph.markSaved();
+        require(!graph.setText(table, "player.x") && !graph.setText(toggle, "p.x.y")
+                && !graph.setText(write, "p.") && !graph.setText(increment, "x[1]"), "Reject invalid paths");
+        require(!graph.setVariantParameters(table, NodeGraph.Kind.SET_TABLE, "other", new String[0],
+                java.util.List.of(fields.get(0), fields.get(0))) && !graph.isDirty()
+                && table.properties().equals(fields) && table.text().equals("player"), "Atomic duplicate rejection");
+        require(graph.setVariantParameters(table, NodeGraph.Kind.SET_TABLE, "player", new String[0], fields)
+                && !graph.isDirty(), "Unchanged property edit");
+        String lua = graph.preview().code;
+        require(graph.preview().isRunnable() && lua.contains("[\"table:player\"] = {")
+                && lua.contains("[\"x\"] = 100") && lua.contains("[\"onGround\"] = false")
+                && lua.contains("_cl_record(\"player\", \"name\", \"string\")"), "Typed Lua fields");
+        String raw = NodeGraphStore.encode(graph);
+        NodeGraph restored = NodeGraphStore.decode(raw);
+        require(raw.startsWith("CLNODE7\n") && raw.equals(NodeGraphStore.encode(restored))
+                && restored.preview().code.equals(lua) && !restored.isDirty(), "Property round trip");
+        reject(raw.replace("CLNODE7", "CLNODE6"));
+        reject(raw.replace("name TEXT ", "x TEXT "));
+        reject(raw.replace("x NUMBER ", "x BOOLEAN "));
+        reject(raw.replace("onGround BOOLEAN ", "onGround TABLE "));
+        reject(raw.replace("player\n3\n", "player\n65\n"));
+        var copy = graph.duplicate(table, 200, 0);
+        require(copy.properties().equals(fields) && graph.setVariantParameters(copy, NodeGraph.Kind.SET_BOOLEAN,
+                "alive", new String[]{"true"}) && copy.properties().isEmpty()
+                && table.properties().equals(fields), "Independent duplicate and scalar conversion");
+        var scalar = graph.add(NodeGraph.Kind.NUMBER, 0, 0);
+        var target = graph.add(NodeGraph.Kind.SET_NUMBER, 0, 0);
+        require(graph.connectData(scalar, target, 0)
+                && !graph.canChangeVariant(target, NodeGraph.Kind.SET_TABLE)
+                && target.dataSource(0) == scalar, "Connected scalar cannot lose its input");
+    }
+
     public static void main(String[] args) throws Exception {
         checkUpdateDeltaRoundTrip();
         checkLazyCompatibility();
+        checkTableVariables();
         checkLazyFlowScopes();
         checkGeneratedSourceLimit();
         NodeGraph graph = new NodeGraph();

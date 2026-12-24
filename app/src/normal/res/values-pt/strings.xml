@@ -528,7 +528,7 @@
     <string name="cl_node_context_help">Ajuda do nó</string>
     <string name="cl_node_help_events">Inicia ações quando este evento do LÖVE acontece. Por exemplo, touchpressed ao tocar na tela.</string>
     <string name="cl_node_help_values">Fornece um número, texto ou booleano fixo a outro nó.</string>
-    <string name="cl_node_help_variables">Lê ou define um valor com nome, como a pontuação.</string>
+    <string name="cl_node_help_variables">Leia ou defina uma variável pelo nome. Em Definir variável, escolha Tabela para agrupar propriedades como player.x. Crie a tabela em love.load antes de usar as propriedades. Definir a tabela novamente reinicia todos os valores. Selecione o tipo correspondente para ler ou alterar uma propriedade.</string>
     <string name="cl_node_help_math">Calcula um número com A e B. Por exemplo, pontos + 1 aumenta a pontuação.</string>
     <string name="cl_node_help_comparison">Compara dois valores e retorna verdadeiro ou falso. Por exemplo, pontos &gt;= 10 verifica a vitória.</string>
     <string name="cl_node_help_logic">Combina ou inverte booleanos. E exige ambos, OU ao menos um, NÃO inverte um valor.</string>
@@ -606,7 +606,16 @@
     <string name="cl_node_help_images">Carregue uma imagem pelo caminho relativo ao projeto, normalmente em love.load. Desenhe a imagem com o mesmo nome em love.draw; escala 1 mantém o tamanho original. Carregar o mesmo nome novamente não substitui o recurso.</string>
     <string name="cl_node_help_audio">Carregue o áudio pelo caminho relativo ao projeto, normalmente em love.load. Ative o streaming para músicas e desative para efeitos curtos. Use o mesmo nome para reproduzir, pausar, parar, definir repetição ou volume. Carregar o mesmo nome novamente não substitui o recurso.</string>
     <string name="cl_node_existing_resources">Recursos existentes</string>
-    <string name="cl_node_category_tables">Tabelas (listas)</string>
+    <string name="cl_node_category_tables">Listas</string>
+    <string name="cl_node_value_table">Tabela</string>
+    <string name="cl_node_property_name">Propriedade</string>
+    <string name="cl_node_add_property">+ Adicionar propriedade</string>
+    <string name="cl_node_remove_property">Remover propriedade</string>
+    <string name="cl_node_invalid_properties">Use nomes únicos e valores válidos. Comece o nome com letra ou sublinhado e use apenas letras, números ou sublinhados.</string>
+    <plurals name="cl_node_properties">
+        <item quantity="one">%1$d propriedade</item>
+        <item quantity="other">%1$d propriedades</item>
+    </plurals>
     <string name="cl_node_table_create">Criar lista</string>
     <string name="cl_node_table_append">Adicionar item</string>
     <string name="cl_node_table_set">Substituir item</string>

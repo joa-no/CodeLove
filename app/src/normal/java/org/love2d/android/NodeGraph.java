@@ -11,7 +11,7 @@ import java.util.List;
 final class NodeGraph {
     enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
 
-    enum ValueType { TEXT, NUMBER, BOOLEAN, ANY;
+    enum ValueType { TEXT, NUMBER, BOOLEAN, ANY, TABLE;
         boolean accepts(ValueType output) {
             return output != null && (this == ANY || this == output);
         }
@@ -51,6 +51,7 @@ final class NodeGraph {
         SET_TEXT("set_text", ValueType.TEXT, true),
         GET_BOOLEAN("get_boolean", ValueType.BOOLEAN, false),
         SET_BOOLEAN("set_boolean", ValueType.BOOLEAN, true),
+        SET_TABLE("set_table", null, Category.VARIABLES, ValueType.TEXT, null, null),
         ADD("add", "+", "0"), SUBTRACT("subtract", "-", "0"),
         MULTIPLY("multiply", "*", "0"), DIVIDE("divide", "/", "1"),
         MODULO("modulo", "%", "1"), POWER("power", "^", "1"),
@@ -290,6 +291,7 @@ final class NodeGraph {
         boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia() || isTable()
                 || isNamedPhysics() || isAnimation(); }
         ValueType variableType() {
+            if (this == SET_TABLE) return ValueType.TABLE;
             if (this == TOGGLE_VARIABLE) return ValueType.BOOLEAN;
             if (isTypedTableOperation()) return isValue() ? dataOutputType : inputAt(inputCount() - 1).type;
             return input ? inputAt(0).type : dataOutputType;
@@ -307,6 +309,22 @@ final class NodeGraph {
             return this == IF_ELSE ? 3 : isFlow() ? 2 : hasExecutionOutput() ? 1 : 0;
         }
     }
+    static final int MAX_PROPERTIES = 64;
+    record Property(String name, ValueType type, String value) {}
+
+    static boolean validProperties(List<Property> properties) {
+        if (properties == null || properties.size() > MAX_PROPERTIES) return false;
+        if (properties.isEmpty()) return true;
+        java.util.HashSet<String> names = new java.util.HashSet<>();
+        for (Property field : properties) {
+            if (field == null || field.name == null || !VARIABLE_NAME.matcher(field.name).matches()
+                    || !names.add(field.name)
+                    || (field.type != ValueType.NUMBER && field.type != ValueType.TEXT && field.type != ValueType.BOOLEAN)
+                    || field.value == null || !field.value.equals(validatedText(field.type, field.value))) return false;
+        }
+        return true;
+    }
+
     static final int MAX_NODES = 200;
     static final int MAX_SOURCE_BYTES = 512 * 1024;
     static final class Node {
@@ -326,6 +344,11 @@ final class NodeGraph {
         }
 
         private Node[] sources;
+        private List<Property> properties = Collections.emptyList();
+        List<Property> properties() { return properties; }
+        boolean usesProperties() {
+            return kind == Kind.SET_TABLE || (kind.isVariable() && text.indexOf('.') >= 0);
+        }
         private String[] fallbacks;
         private String text;
         Node dataSource() { return sources.length == 0 ? null : sources[0]; }
@@ -756,6 +779,7 @@ final class NodeGraph {
         Node copy = add(original.kind, x, y);
         if (copy == null) return null;
         copy.text = original.text;
+        copy.properties = original.properties;
         System.arraycopy(original.fallbacks, 0, copy.fallbacks, 0, original.fallbacks.length);
         return copy;
     }
@@ -922,6 +946,7 @@ final class NodeGraph {
 
     static final int MAX_TEXT_LENGTH = 1024;
     static final int MAX_VARIABLE_NAME_LENGTH = 64;
+    static final int MAX_VARIABLE_PATH = MAX_VARIABLE_NAME_LENGTH * 2 + 1;
     private static final java.util.regex.Pattern VARIABLE_NAME =
             java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
     private static final java.util.regex.Pattern NUMBER_LITERAL = java.util.regex.Pattern.compile(
@@ -1013,6 +1038,11 @@ final class NodeGraph {
         if (port < -1 || port >= kind.inputCount()) return null;
         String valid = validatedText(port < 0 ? kind.parameterType : kind.inputAt(port).type, value);
         if (valid == null) return null;
+        if (port < 0 && kind.isVariable() && kind != Kind.SET_TABLE) {
+            int dot = valid.indexOf('.');
+            if (dot >= 0) return VARIABLE_NAME.matcher(valid.substring(0, dot)).matches()
+                    && VARIABLE_NAME.matcher(valid.substring(dot + 1)).matches() ? valid : null;
+        }
         if (port < 0 && (kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
         if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
         if (port >= 0 && kind.isTable() && "index".equals(kind.inputAt(port).name)) {
@@ -1096,13 +1126,13 @@ final class NodeGraph {
         return true;
     }
 
-    /** Preserve execution ports and all existing data links when switching variants.
-     * A variable change may add or remove its optional amount port only if unconnected. */
+    /** Variant changes may remove a scalar input only when it is unconnected. */
     boolean canChangeVariant(Node node, Kind kind) {
         if (!nodes.contains(node) || kind == null
                 || (!node.kind.isConfigurableVariant() && !(node.kind.isAnimationCreator() && kind.isAnimationCreator()))
                 || node.kind.catalogKind() != kind.catalogKind()
-                || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange())
+                || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange()
+                    && node.kind != Kind.SET_TABLE && kind != Kind.SET_TABLE)
                 || node.kind.executionOutputCount() != kind.executionOutputCount()) return false;
         for (int i = 0; i < node.sources.length; i++) {
             if (node.sources[i] != null && (i >= kind.inputCount()
@@ -1121,6 +1151,7 @@ final class NodeGraph {
         if (!canChangeVariant(node, kind)) return null;
         Node draft = new Node(kind, node.x, node.y);
         draft.text = node.text;
+        if (kind == Kind.SET_TABLE) draft.properties = node.properties;
         for (int i = 0; i < Math.min(node.sources.length, draft.sources.length); i++) {
             draft.sources[i] = node.sources[i];
             String previous = node.inputText(i);
@@ -1133,6 +1164,12 @@ final class NodeGraph {
 
     /** Commit the selected variant and all parameters together, preserving node identity. */
     boolean setVariantParameters(Node node, Kind kind, String name, String[] inputs) {
+        return setVariantParameters(node, kind, name, inputs,
+                kind == Kind.SET_TABLE ? node.properties : Collections.emptyList());
+    }
+
+    boolean setVariantParameters(Node node, Kind kind, String name, String[] inputs, List<Property> properties) {
+        if (!validProperties(properties) || (kind != Kind.SET_TABLE && !properties.isEmpty())) return false;
         Node draft = variantDraft(node, kind);
         if (draft == null || inputs == null || inputs.length != kind.inputCount()) return false;
         String validName = kind.hasNamedParameter() ? validatedParameter(kind, -1, name) : node.text;
@@ -1147,10 +1184,12 @@ final class NodeGraph {
                 if (valid[i] == null) return false;
             }
         }
-        if (node.kind != kind || !node.text.equals(validName)
+        if (node.kind != kind || !node.text.equals(validName) || !node.properties.equals(properties)
                 || !java.util.Arrays.equals(node.fallbacks, valid)) {
             node.kind = kind;
             node.text = validName;
+            node.properties = properties.isEmpty() ? Collections.emptyList()
+                    : Collections.unmodifiableList(new ArrayList<>(properties));
             node.sources = draft.sources;
             node.fallbacks = valid;
             codeChanged();
@@ -1249,10 +1288,11 @@ final class NodeGraph {
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
         boolean variables = false, media = false, tables = false, physics = false, animations = false;
-        boolean selectedFrames = false;
+        boolean selectedFrames = false, fields = false;
         for (Node node : nodes) {
             if (node.kind.input) disconnected++;
             if (node.kind.isVariable()) variables = true;
+            if (node.kind != Kind.SET_TABLE && node.usesProperties()) fields = true;
             if (node.kind.isMedia()) media = true;
             if (node.kind.isTable()) tables = true;
             if (node.kind.isPhysics()) physics = true;
@@ -1266,6 +1306,10 @@ final class NodeGraph {
                     if (node.kind != kind) continue;
                     if (code.length() == 0) {
                         if (variables) code.append("local _cl_variables = {}\n");
+                        if (fields) code.append("local function _cl_record(name, key, expected)\n")
+                                .append("    local t = assert(_cl_variables[\"table:\" .. name], \"Missing table: \" .. name)\n")
+                                .append("    assert(type(t[key]) == expected, \"Invalid property: \" .. name .. \".\" .. key)\n")
+                                .append("    return t\nend\n");
                         if (media) code.append("local _cl_media = {}\n");
                         if (tables) emitListHelpers(code);
                         if (physics) emitPhysicsHelpers(code);
@@ -1348,6 +1392,14 @@ final class NodeGraph {
                             .append(value).append('\n');
                 }
                 // External calls and writes may change any shared value.
+                expressions.invalidate();
+            } else if (action.kind == Kind.SET_TABLE) {
+                code.append(indent).append(variableAccess(action)).append(" = {\n");
+                for (Property field : action.properties) {
+                    code.append(indent).append("    [").append(quoteLua(field.name)).append("] = ")
+                            .append(literalLua(field.type, field.value)).append(",\n");
+                }
+                code.append(indent).append("}\n");
                 expressions.invalidate();
             } else if (action.kind.isVariable()) {
                 String access = variableAccess(action);
@@ -1554,7 +1606,15 @@ final class NodeGraph {
 
     private static String variableAccess(Node node) {
         // Separate type namespaces; names are data, never raw Lua identifiers.
-        String key = node.kind.variableType().name().toLowerCase(java.util.Locale.ROOT) + ":" + node.text;
+        String type = node.kind.variableType().name().toLowerCase(java.util.Locale.ROOT);
+        int dot = node.text.indexOf('.');
+        if (dot >= 0) {
+            String field = quoteLua(node.text.substring(dot + 1));
+            String expected = type.equals("text") ? "string" : type;
+            return "_cl_record(" + quoteLua(node.text.substring(0, dot)) + ", " + field
+                    + ", " + quoteLua(expected) + ")[" + field + "]";
+        }
+        String key = type + ":" + node.text;
         return "_cl_variables[" + quoteLua(key) + "]";
     }
 

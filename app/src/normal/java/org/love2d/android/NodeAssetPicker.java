@@ -50,7 +50,14 @@ final class NodeAssetPicker {
             } else if (kind.isMedia()) {
                 if (candidate.kind.isMediaLoad() && candidate.kind.category == kind.category)
                     names.add(candidate.text());
+            } else if (kind.isVariable() && kind != NodeGraph.Kind.SET_TABLE
+                    && candidate.kind == NodeGraph.Kind.SET_TABLE) {
+                for (NodeGraph.Property field : candidate.properties()) {
+                    if (field.type() == kind.variableType())
+                        names.add(candidate.text() + "." + field.name());
+                }
             } else if (kind.isVariable() && candidate.kind.isVariable() && candidate.kind.input
+                    && candidate.text().indexOf('.') < 0
                     && candidate.kind.variableType() == kind.variableType()) names.add(candidate.text());
         }
         return names;

@@ -105,6 +105,7 @@ final class NodeEditorPresentation {
             case BOOLEAN: return activity.getString(R.string.cl_node_value_boolean);
             case GET_NUMBER: return activity.getString(R.string.cl_node_get_number);
             case SET_NUMBER: return activity.getString(R.string.cl_node_set_number);
+            case SET_TABLE: return activity.getString(R.string.cl_node_value_table);
             case GET_TEXT: return activity.getString(R.string.cl_node_get_text);
             case SET_TEXT: return activity.getString(R.string.cl_node_set_text);
             case GET_BOOLEAN: return activity.getString(R.string.cl_node_get_boolean);
@@ -276,6 +277,7 @@ final class NodeEditorPresentation {
 
     String valueTypeLabel(NodeGraph.ValueType type) {
         switch (type) {
+            case TABLE: return activity.getString(R.string.cl_node_value_table);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
             case TEXT: return activity.getString(R.string.cl_node_value_text);
             case BOOLEAN: return activity.getString(R.string.cl_node_value_boolean);
