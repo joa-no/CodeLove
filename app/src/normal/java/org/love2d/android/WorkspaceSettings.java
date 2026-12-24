@@ -584,11 +584,9 @@ final class WorkspaceSettings {
         for (int i = 0; i < palettes.length; i++) {
             LuaSyntaxPalette palette = palettes[i];
             names[i] = palette.label;
-            LuaSyntaxPalette.Surface surface = palette.surface(isLightTheme());
             android.text.SpannableString preview = new android.text.SpannableString(sample);
             for (int[] span : spans) {
-                int color = palette.color(span[2], isLightTheme(),
-                    surface == null ? COLOR_TEXT : surface.text());
+                int color = palette.color(span[2], isLightTheme(), COLOR_TEXT);
                 preview.setSpan(new android.text.style.ForegroundColorSpan(color),
                         span[0], span[1], android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
@@ -675,11 +673,9 @@ final class WorkspaceSettings {
             description.setTextColor(COLOR_MUTED);
             description.setTextSize(12);
             if (code) {
-                LuaSyntaxPalette.Surface surface = LuaSyntaxPalette.values()[i].surface(isLightTheme());
                 description.setTypeface(Typeface.MONOSPACE);
-                description.setTextColor(surface == null ? COLOR_TEXT : surface.text());
-                description.setBackground(host.box(surface == null ? COLOR_PANEL : surface.background(),
-                    8, false));
+                description.setTextColor(COLOR_TEXT);
+                description.setBackground(host.box(COLOR_PANEL, 8, false));
                 description.setPadding(host.dp(8), host.dp(8), host.dp(8), host.dp(8));
                 LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(-1, -2);
                 previewLp.topMargin = host.dp(6);

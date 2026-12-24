@@ -155,7 +155,7 @@ final class NodeParameterDialogs {
                 variableList.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
             }
             if (kind == NodeGraph.Kind.SET_TABLE) {
-                showProperties(fieldsBox, properties, validate);
+                showProperties(dialog, fieldsBox, properties, validate);
                 validate.run();
                 return;
             }
@@ -218,6 +218,7 @@ final class NodeParameterDialogs {
         renderChoices[0] = () -> {
             choices.removeAllViews();
             equalityTypes.removeAllViews();
+            variantTitle.setVisibility(chosen[0] == NodeGraph.Kind.SET_TABLE ? View.GONE : View.VISIBLE);
             variantTitle.setText(transport ? ui.variantLabel(chosen[0]) : change
                     ? ui.variantLabel(chosen[0]) + " · " + ui.valueTypeLabel(chosen[0].variableType())
                     : named ? ui.valueTypeLabel(chosen[0].variableType()) : ui.variantLabel(chosen[0]));
@@ -333,7 +334,8 @@ final class NodeParameterDialogs {
         }
     }
 
-    private void showProperties(LinearLayout box, java.util.List<NodeGraph.Property> draft, Runnable validate) {
+    private void showProperties(Dialog dialog, LinearLayout box,
+            java.util.List<NodeGraph.Property> draft, Runnable validate) {
         LinearLayout rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         box.addView(rows);
@@ -342,41 +344,77 @@ final class NodeParameterDialogs {
         add.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
         add.setFocusable(true);
         add.setEnabled(draft.size() < NodeGraph.MAX_PROPERTIES);
-        for (NodeGraph.Property field : draft) addPropertyRow(rows, draft, field, add, validate);
+        for (NodeGraph.Property field : draft) addPropertyRow(dialog, rows, draft, field, add, validate);
         add.setOnClickListener(v -> {
             if (draft.size() >= NodeGraph.MAX_PROPERTIES) return;
             NodeGraph.Property field = new NodeGraph.Property("", NodeGraph.ValueType.NUMBER, "0");
             draft.add(field);
-            EditText key = addPropertyRow(rows, draft, field, add, validate);
+            EditText key = addPropertyRow(dialog, rows, draft, field, add, validate);
             add.setEnabled(draft.size() < NodeGraph.MAX_PROPERTIES);
             validate.run();
             key.post(key::requestFocus);
         });
-        box.addView(add, new LinearLayout.LayoutParams(-1, ui.dp(44)));
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-1, ui.dp(44));
+        addParams.topMargin = ui.dp(4);
+        box.addView(add, addParams);
     }
 
-    private EditText addPropertyRow(LinearLayout rows, java.util.List<NodeGraph.Property> draft,
+    private EditText addPropertyRow(Dialog dialog, LinearLayout rows, java.util.List<NodeGraph.Property> draft,
             NodeGraph.Property field, TextView add, Runnable validate) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, ui.dp(10), 0, ui.dp(6));
-        rows.addView(row);
-        LinearLayout types = new LinearLayout(activity);
-        row.addView(types);
+        row.setPadding(0, ui.dp(6), 0, ui.dp(4));
+        rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout inputs = new LinearLayout(activity);
         inputs.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(inputs);
+        row.addView(inputs, new LinearLayout.LayoutParams(-1, -2));
         EditText key = variantField(NodeGraph.ValueType.TEXT, field.name(), NodeGraph.MAX_VARIABLE_NAME_LENGTH);
         key.setHint(R.string.cl_node_property_name);
         key.setHintTextColor(Workspace.COLOR_MUTED);
         key.setContentDescription(activity.getString(R.string.cl_node_property_name));
         inputs.addView(key, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout typeButton = new LinearLayout(activity);
+        typeButton.setGravity(Gravity.CENTER_VERTICAL);
+        typeButton.setPadding(ui.dp(8), 0, ui.dp(8), 0);
+        typeButton.setMinimumHeight(ui.dp(44));
+        typeButton.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
+        typeButton.setFocusable(true);
+        TextView typeLabel = ui.catalogText("", 13, Workspace.COLOR_FOLDER);
+        typeLabel.setSingleLine(true);
+        typeLabel.setGravity(Gravity.CENTER);
+        typeButton.addView(typeLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(ui.dp(16), ui.dp(16));
+        arrowParams.leftMargin = ui.dp(4);
+        typeButton.addView(new WorkspaceIconView(activity, WorkspaceIconView.CHEVRON_DOWN,
+                Workspace.COLOR_FOLDER), arrowParams);
+        // Size for the longest translated type, not for the currently selected value.
+        int typeWidth = 0;
+        for (NodeGraph.ValueType type : new NodeGraph.ValueType[]{
+                NodeGraph.ValueType.NUMBER, NodeGraph.ValueType.TEXT, NodeGraph.ValueType.BOOLEAN}) {
+            typeWidth = Math.max(typeWidth, (int) Math.ceil(typeLabel.getPaint().measureText(ui.valueTypeLabel(type))));
+        }
+        typeWidth += ui.dp(38);
+        LinearLayout.LayoutParams typeParams = new LinearLayout.LayoutParams(typeWidth, -2);
+        typeParams.leftMargin = ui.dp(4);
+        inputs.addView(typeButton, typeParams);
+
         LinearLayout value = new LinearLayout(activity);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1.25f);
-        params.leftMargin = ui.dp(6);
-        inputs.addView(value, params);
+        value.setOrientation(LinearLayout.VERTICAL);
         FrameLayout remove = picker.pickerButton(WorkspaceIconView.NODE_DELETE, R.string.cl_node_remove_property);
-        inputs.addView(remove, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44));
+        removeParams.leftMargin = ui.dp(4);
+        inputs.addView(remove, removeParams);
+
+        // The form is at most 460dp before padding. Narrow windows and large fonts
+        // keep the value on a second line rather than clipping names or booleans.
+        int available = Math.min(ui.dp(460), activity.getResources().getDisplayMetrics().widthPixels - ui.dp(24))
+                - ui.dp(24);
+        int keyMin = Math.max(ui.dp(100), (int) Math.ceil(key.getPaint().measureText(key.getHint().toString())) + ui.dp(20));
+        TextView measure = ui.catalogText("false", 14, Workspace.COLOR_TEXT);
+        int valueMin = Math.max(ui.dp(112), 2 * ((int) Math.ceil(measure.getPaint().measureText("false")) + ui.dp(12)));
+        boolean wide = available >= typeWidth + ui.dp(56)
+                + Math.max((int) Math.ceil(keyMin * 2.25f), (int) Math.ceil(valueMin * 2.25f / 1.25f));
         remove.setOnClickListener(v -> {
             draft.remove(rows.indexOfChild(row));
             rows.removeView(row);
@@ -400,29 +438,64 @@ final class NodeParameterDialogs {
         watchField(key, text -> update.run());
         Runnable[] render = new Runnable[1];
         render[0] = () -> {
-            types.removeAllViews();
+            NodeGraph.ValueType type = selected[0];
+            String label = ui.valueTypeLabel(type);
+            typeLabel.setText(label);
+            typeButton.setContentDescription(activity.getString(R.string.cl_node_operand_type) + ": " + label);
             value.removeAllViews();
-            for (NodeGraph.ValueType type : new NodeGraph.ValueType[]{
-                    NodeGraph.ValueType.NUMBER, NodeGraph.ValueType.TEXT, NodeGraph.ValueType.BOOLEAN}) {
-                String label = ui.valueTypeLabel(type);
-                addVariantChoice(types, label, label, selected[0] == type, true, () -> {
-                    if (selected[0] == type) return;
-                    selected[0] = type;
-                    render[0].run();
+            // Multiline text retains the full editor width. Numbers and booleans
+            // usually fit on one row beside the name, type and delete control.
+            boolean stacked = !wide || type == NodeGraph.ValueType.TEXT;
+            LinearLayout target = stacked ? row : inputs;
+            if (value.getParent() != target) {
+                if (value.getParent() instanceof LinearLayout)
+                    ((LinearLayout) value.getParent()).removeView(value);
+                if (stacked) {
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                    lp.topMargin = ui.dp(4);
+                    row.addView(value, lp);
+                } else {
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1.25f);
+                    lp.leftMargin = ui.dp(4);
+                    inputs.addView(value, inputs.getChildCount() - 1, lp);
+                }
+            }
+            if (type == NodeGraph.ValueType.BOOLEAN) {
+                LinearLayout options = new LinearLayout(activity);
+                options.setGravity(Gravity.CENTER_VERTICAL);
+                options.setMinimumHeight(ui.dp(44));
+                value.addView(options, new LinearLayout.LayoutParams(-1, -2));
+                // Use the full button width for the Lua value, without a radio
+                // indicator consuming space or wrapping the word "false".
+                for (String literal : new String[]{"true", "false"}) {
+                    TextView option = addVariantChoice(options, literal, literal,
+                            literal.equals(values.get(type)), true, () -> {
+                                values.put(type, literal);
+                                render[0].run();
+                                update.run();
+                            });
+                    // Wrap for larger accessibility fonts while retaining a 44dp touch row.
+                    option.getLayoutParams().height = -2;
+                    option.setMinimumHeight(ui.dp(40));
+                }
+            } else {
+                addScalarEditor(value, type, values.get(type), activity.getString(R.string.cl_node_value_input), text -> {
+                    values.put(type, text);
                     update.run();
                 });
             }
-            NodeGraph.ValueType type = selected[0];
-            addScalarEditor(value, type, values.get(type), activity.getString(R.string.cl_node_value_input), text -> {
-                values.put(type, text);
-                update.run();
-            });
         };
+        typeButton.setOnClickListener(v -> picker.showPropertyTypePicker(dialog, typeButton, selected[0], type -> {
+            if (selected[0] == type) return;
+            selected[0] = type;
+            render[0].run();
+            update.run();
+        }));
         render[0].run();
         return key;
     }
 
-    private void addVariantChoice(LinearLayout row, String label, String description,
+    private TextView addVariantChoice(LinearLayout row, String label, String description,
             boolean active, boolean compatible, Runnable action) {
         TextView button = ui.catalogText(label, 14, active ? Workspace.COLOR_FOLDER : Workspace.COLOR_TEXT);
         button.setGravity(Gravity.CENTER);
@@ -439,6 +512,7 @@ final class NodeParameterDialogs {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ui.dp(38), 1f);
         params.setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
         row.addView(button, params);
+        return button;
     }
 
     // Install after the initial value so opening a legacy diagram never rewrites a channel.

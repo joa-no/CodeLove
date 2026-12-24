@@ -1855,21 +1855,18 @@ final class CodeEditor {
 
     private static EditorColorScheme createSoraColorScheme(LuaSyntaxPalette palette) {
         boolean light = Workspace.isLightTheme();
-        LuaSyntaxPalette.Surface surface = palette.surface(light);
-        boolean standard = surface == null;
-        int background = standard ? Workspace.COLOR_PANEL : surface.background();
-        int text = standard ? Workspace.COLOR_TEXT : surface.text();
-        int muted = standard ? Workspace.COLOR_MUTED : surface.muted();
-        int accent = standard ? Workspace.COLOR_FOLDER : surface.accent();
-        int popup = standard ? Workspace.COLOR_FIELD : surface.popup();
-        int border = standard ? Workspace.COLOR_BORDER : surface.border();
-        int selection = standard ? Workspace.accent().selection(light) : surface.selection();
-        int matched = standard ? Workspace.accent().matchedText(light) : accent;
-        int completionSelection = standard ? Workspace.accent().completionBackground(light)
-            : surface.currentLine();
-        int scrollNormal = standard ? (light ? 0xFF777777 : 0xFFAAAAAA) : muted;
-        int scrollPressed = standard ? (light ? 0xFF555555 : 0xFFCCCCCC) : accent;
-        int actionIcon = standard ? (light ? 0xFF596173 : 0xFFC9CEDA) : text;
+        int background = Workspace.COLOR_PANEL;
+        int text = Workspace.COLOR_TEXT;
+        int muted = Workspace.COLOR_MUTED;
+        int accent = Workspace.COLOR_FOLDER;
+        int popup = Workspace.COLOR_FIELD;
+        int border = Workspace.COLOR_BORDER;
+        int selection = Workspace.accent().selection(light);
+        int matched = Workspace.accent().matchedText(light);
+        int completionSelection = Workspace.accent().completionBackground(light);
+        int scrollNormal = light ? 0xFF777777 : 0xFFAAAAAA;
+        int scrollPressed = light ? 0xFF555555 : 0xFFCCCCCC;
+        int actionIcon = light ? 0xFF596173 : 0xFFC9CEDA;
 
         EditorColorScheme colors = new EditorColorScheme();
         colors.setColor(EditorColorScheme.WHOLE_BACKGROUND, background);
@@ -1892,17 +1889,6 @@ final class CodeEditor {
         colors.setColor(EditorColorScheme.SCROLL_BAR_TRACK, 0x00000000);
         colors.setColor(EditorColorScheme.TEXT_ACTION_WINDOW_BACKGROUND, popup);
         colors.setColor(EditorColorScheme.TEXT_ACTION_WINDOW_ICON_COLOR, actionIcon);
-        // Preserve the original Sora defaults for the CodeLove theme and Node previews.
-        if (!standard) {
-            colors.setColor(EditorColorScheme.LINE_DIVIDER, border);
-            colors.setColor(EditorColorScheme.CURRENT_LINE, surface.currentLine());
-            colors.setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_BACKGROUND, surface.currentLine());
-            colors.setColor(EditorColorScheme.HIGHLIGHTED_DELIMITERS_BORDER, accent);
-            colors.setColor(EditorColorScheme.BLOCK_LINE, border);
-            colors.setColor(EditorColorScheme.BLOCK_LINE_CURRENT, muted);
-            colors.setColor(EditorColorScheme.LINE_NUMBER_PANEL, popup);
-            colors.setColor(EditorColorScheme.LINE_NUMBER_PANEL_TEXT, text);
-        }
         colors.setColor(CodeLoveLuaLanguage.KEYWORD_COLOR_ID, palette.color(LuaSyntax.KEYWORD, light, text));
         colors.setColor(CodeLoveLuaLanguage.NUMBER_COLOR_ID, palette.color(LuaSyntax.NUMBER, light, text));
         colors.setColor(CodeLoveLuaLanguage.STRING_COLOR_ID, palette.color(LuaSyntax.STRING, light, text));
@@ -1940,15 +1926,10 @@ final class CodeEditor {
         io.github.rosemoe.sora.widget.component.EditorTextActionWindow selectionWindow =
             soraInput.getComponent(
                 io.github.rosemoe.sora.widget.component.EditorTextActionWindow.class);
-        LuaSyntaxPalette.Surface surface = palette.surface(Workspace.isLightTheme());
-        GradientDrawable selectionBackground = box(
-            scheme.getColor(EditorColorScheme.TEXT_ACTION_WINDOW_BACKGROUND), 14, true);
-        if (surface != null) {
-            selectionBackground.setStroke(Math.max(1, dp(1)), surface.border());
-        }
+        GradientDrawable selectionBackground = box(Workspace.COLOR_FIELD, 14, true);
         selectionWindow.getView().setBackground(selectionBackground);
         selectionWindow.getView().setElevation(dp(7));
-        styleSelectionActions(selectionWindow.getView(), surface);
+        styleSelectionActions(selectionWindow.getView());
     }
 
     private Drawable thinScrollThumb(int color, boolean vertical) {
@@ -1964,24 +1945,20 @@ final class CodeEditor {
     }
 
     /** Tematiza os botoes existentes; nao recria suas acoes de edicao. */
-    private void styleSelectionActions(View root, LuaSyntaxPalette.Surface surface) {
+    private void styleSelectionActions(View root) {
         if (!(root instanceof ViewGroup)) return;
         ViewGroup group = (ViewGroup) root;
         for (int i = 0; i < group.getChildCount(); i++) {
             View item = group.getChildAt(i);
             if (item instanceof ImageButton) {
-                int background = surface == null ? Workspace.COLOR_FIELD : surface.popup();
-                int pressedColor = surface == null
-                    ? Workspace.accent().pressedBackground(Workspace.isLightTheme()) : surface.selection();
-                int rippleColor = surface == null
-                    ? Workspace.accent().ripple(Workspace.isLightTheme())
-                    : (surface.accent() & 0x00FFFFFF) | 0x30000000;
-                GradientDrawable pressed = box(pressedColor, 10, false);
+                GradientDrawable pressed = box(
+                    Workspace.accent().pressedBackground(Workspace.isLightTheme()), 10, false);
                 RippleDrawable ripple = new RippleDrawable(
-                    ColorStateList.valueOf(rippleColor), box(background, 10, false), pressed);
+                    ColorStateList.valueOf(Workspace.accent().ripple(Workspace.isLightTheme())),
+                    box(Workspace.COLOR_FIELD, 10, false), pressed);
                 item.setBackground(ripple);
             } else if (item instanceof ViewGroup) {
-                styleSelectionActions(item, surface);
+                styleSelectionActions(item);
             }
         }
     }

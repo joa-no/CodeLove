@@ -5,6 +5,8 @@ package org.love2d.android;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -12,6 +14,7 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
@@ -24,6 +27,7 @@ final class NodeAssetPicker {
     private final NodeEditorView editor;
     private final NodeEditorPresentation ui;
     private Dialog choiceDialog;
+    private PopupWindow typePopup;
 
     NodeAssetPicker(Activity activity, NodeEditorView editor, NodeEditorPresentation ui) {
         this.activity = activity;
@@ -34,6 +38,8 @@ final class NodeAssetPicker {
     void close() {
         if (choiceDialog != null) choiceDialog.dismiss();
         choiceDialog = null;
+        if (typePopup != null) typePopup.dismiss();
+        typePopup = null;
     }
 
     java.util.TreeSet<String> existingNames(NodeGraph current, NodeGraph.Node excluded,
@@ -86,7 +92,8 @@ final class NodeAssetPicker {
     }
 
     private Dialog openPicker(Dialog parent, int title, LinearLayout content) {
-        if (!editor.isCurrentDialog(parent) || !parent.isShowing() || choiceDialog != null) return null;
+        if (!editor.isCurrentDialog(parent) || !parent.isShowing()
+                || choiceDialog != null || typePopup != null) return null;
         View focused = parent.getCurrentFocus();
         if (focused != null) {
             android.view.inputmethod.InputMethodManager ime =
@@ -151,6 +158,47 @@ final class NodeAssetPicker {
             if (pickerCurrent(parent, picker, current) && field.isAttachedToWindow()) field.setText(name);
             picker.dismiss();
         });
+    }
+
+    /** Small, anchored selector rather than another full parameter dialog. */
+    void showPropertyTypePicker(Dialog parent, View anchor, NodeGraph.ValueType selected,
+            java.util.function.Consumer<NodeGraph.ValueType> onSelect) {
+        if (!editor.isCurrentDialog(parent) || !parent.isShowing()
+                || !anchor.isAttachedToWindow() || choiceDialog != null || typePopup != null) return;
+        View focused = parent.getCurrentFocus();
+        if (focused instanceof EditText) {
+            android.view.inputmethod.InputMethodManager ime =
+                    (android.view.inputmethod.InputMethodManager) activity.getSystemService(
+                            android.content.Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+            focused.clearFocus();
+        }
+        NodeGraph graph = editor.currentGraph();
+        LinearLayout list = pickerContent();
+        list.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
+        list.setBackground(ui.surface(Workspace.COLOR_PANEL, 10));
+        int width = Math.max(anchor.getWidth(), ui.dp(140));
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        PopupWindow popup = new PopupWindow(scroll, width,
+                WindowManager.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setElevation(ui.dp(7));
+        popup.setOutsideTouchable(true);
+        popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        for (NodeGraph.ValueType type : new NodeGraph.ValueType[]{
+                NodeGraph.ValueType.NUMBER, NodeGraph.ValueType.TEXT, NodeGraph.ValueType.BOOLEAN}) {
+            pickerItem(list, ui.valueTypeLabel(type), -1, type == selected, () -> {
+                boolean current = typePopup == popup && popup.isShowing()
+                        && editor.isCurrentDialog(parent) && parent.isShowing()
+                        && editor.currentGraph() == graph && anchor.isAttachedToWindow();
+                popup.dismiss();
+                if (current) onSelect.accept(type);
+            });
+        }
+        typePopup = popup;
+        popup.setOnDismissListener(() -> { if (typePopup == popup) typePopup = null; });
+        popup.showAsDropDown(anchor, 0, ui.dp(3));
     }
 
     LinearLayout resourceNameRow(Dialog dialog, EditText field, java.util.Collection<String> names) {

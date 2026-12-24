@@ -12,7 +12,7 @@
     <string name="cl_syntax_ocean">Océano</string>
     <string name="cl_syntax_sunset">Atardecer</string>
     <string name="cl_syntax_forest">Bosque</string>
-    <string name="cl_syntax_amoled">AMOLED</string>
+    <string name="cl_syntax_high_contrast">Alto contraste</string>
     <string name="cl_syntax_dracula">Drácula</string>
     <string name="cl_theme_status">Tema: %1$s</string>
     <string name="cl_theme_auto_android">Automático (Android)</string>
