@@ -14,6 +14,14 @@ public final class EditorRuntimeCheck {
         if (RuntimeConfig.hasContent(input) != expected) throw new AssertionError("conf.lua");
     }
 
+    private static void completions(Set<String> names, String prefix, String... expected) {
+        Set<String> actual = new LinkedHashSet<>();
+        for (String name : names) {
+            if (LuaSyntax.matchesName(name, prefix)) actual.add(name);
+        }
+        if (!actual.equals(Set.of(expected))) throw new AssertionError(prefix + " -> " + actual);
+    }
+
     public static void main(String[] args) throws Exception {
         config("", false);
         config("\ufeff \t\r\n", false);
@@ -36,8 +44,41 @@ public final class EditorRuntimeCheck {
                 """;
         Set<String> names = new LinkedHashSet<>();
         LuaSyntax.scan(code, names);
-        if (!names.equals(Set.of("jogador", "a", "b", "pontos", "correr", "player:pular", "love.draw"))) {
+        if (!names.equals(Set.of("jogador", "jogador.x", "jogador.info", "jogador.info.vida",
+                "a", "b", "pontos", "correr", "player:pular", "love.draw"))) {
             throw new AssertionError(names);
         }
+        completions(names, "jog", "jogador");
+        completions(names, "jogador.", "jogador.x", "jogador.info");
+        completions(names, "jogador.info.", "jogador.info.vida");
+        completions(names, "player:", "player:pular");
+
+        names.clear();
+        LuaSyntax.scan("""
+                local player = -- constructor
+                {
+                    x = 10, y = 20; speed = 250,
+                    -- hidden = 5
+                    name = "}, phantom = 1",
+                    stats = { hp = 10 }, { anonymous = 0 },
+                }
+                enemy = { speed = 30, damage = 5 }
+                player.speed = 350
+                player . onGround = true
+                player.state = { active = true }
+                if player.ghost == 1 then print([[player.fake = 2]]) end
+                player.sp
+                """, names);
+        completions(names, "player.", "player.x", "player.y", "player.speed", "player.name",
+                "player.stats", "player.onGround", "player.state");
+        completions(names, "player.sp", "player.speed");
+        completions(names, "player.speed");
+        completions(names, "player.stats.", "player.stats.hp");
+        completions(names, "player.state.", "player.state.active");
+        completions(names, "enemy.", "enemy.speed", "enemy.damage");
+        completions(names, "sp");
+        names.clear();
+        LuaSyntax.scan("local player = { speedY = 0, jump", names);
+        completions(names, "player.", "player.speedY");
     }
 }

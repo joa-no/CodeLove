@@ -140,10 +140,14 @@ final class CodeLoveLuaLanguage extends EmptyLanguage {
 
         final int maxResults = 24;
         Set<String> offered = new HashSet<>();
-        for (String[] candidates : new String[][] {analyzer.names, LoveApiCatalog.SUGGESTIONS}) {
+        String[] document = analyzer.names;
+        for (String[] candidates : new String[][] {document, LoveApiCatalog.SUGGESTIONS}) {
             for (String candidate : candidates) {
                 publisher.checkCancelled();
-                if (!candidate.startsWith(prefix) || candidate.equals(prefix) || !offered.add(candidate)) continue;
+                boolean matches = candidates == document
+                        ? LuaSyntax.matchesName(candidate, prefix)
+                        : candidate.startsWith(prefix) && !candidate.equals(prefix);
+                if (!matches || !offered.add(candidate)) continue;
                 publisher.addItem(new SimpleCompletionItem(candidate, prefix.length(), candidate));
                 if (offered.size() >= maxResults) return;
             }

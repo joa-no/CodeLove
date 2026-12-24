@@ -80,23 +80,13 @@ final class CodeLoveCompletionWindow extends EditorAutoCompletion {
             if (caret.line != expectedLine || caret.column != expectedColumn
                     || caret.column == 0) return;
 
+            // Delegate both document names and the API catalog to Sora's completion thread.
+            if (!(getEditor().getEditorLanguage() instanceof CodeLoveLuaLanguage)) return;
             String line = getEditor().getText().getLineString(caret.line);
-            int begin = Math.min(caret.column, line.length());
-            int endOfPrefix = begin;
-            while (begin > 0) {
-                char ch = line.charAt(begin - 1);
-                if (!Character.isLetterOrDigit(ch) && ch != '_' && ch != '.' && ch != ':') break;
-                begin--;
-            }
-            if (begin == endOfPrefix) return;
-
-            String prefix = line.substring(begin, endOfPrefix);
-            // Evita criar buscas em background quando nao ha sugestoes.
-            for (String candidate : LoveApiCatalog.SUGGESTIONS) {
-                if (candidate.startsWith(prefix) && !candidate.equals(prefix)) {
-                    requireCompletion();
-                    break;
-                }
+            if (caret.column > line.length()) return;
+            char ch = line.charAt(caret.column - 1);
+            if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '.' || ch == ':') {
+                requireCompletion();
             }
         }, delayMs);
     }

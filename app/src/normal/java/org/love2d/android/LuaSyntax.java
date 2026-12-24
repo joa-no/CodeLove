@@ -34,7 +34,8 @@ final class LuaSyntax {
     }
 
     static List<int[]> scan(String text, Set<String> names) {
-        int tables = 0;
+        List<String> tables = new ArrayList<>();
+        String path = null;
         char previous = 0;
         List<int[]> out = new ArrayList<int[]>();
         int n = text.length();
@@ -65,8 +66,22 @@ final class LuaSyntax {
             }
             char before = previous;
             previous = c;
-            if (c == '{') tables++;
-            if (c == '}' && tables > 0) tables--;
+            // Preserve the assignment target across whitespace and comments.
+            // A null entry isolates anonymous constructors from their parent.
+            String prior = path;
+            path = null;
+            if (names != null) {
+                if (c == '{') {
+                    tables.add(before == '=' ? prior : null);
+                } else if (c == '}' && !tables.isEmpty()) {
+                    tables.remove(tables.size() - 1);
+                } else if (c == '.' && before != '.') {
+                    path = prior;
+                } else if (c == '=' && before != '=' && prior != null && !text.startsWith("==", i)) {
+                    names.add(prior);
+                    path = prior;
+                }
+            }
 
             if (c == '"' || c == '\'') {
                 int end = scanQuoted(text, i, c);
@@ -103,10 +118,13 @@ final class LuaSyntax {
                     if (names != null && (word.equals("local") || word.equals("function"))) {
                         collectDeclaration(text, end, word.equals("function"), names);
                     }
-                } else if (names != null && tables == 0 && before != '.' && before != ':') {
-                    int next = skipSpace(text, end);
-                    if (next < n && text.charAt(next) == '=' && !text.startsWith("==", next)) {
-                        names.add(word);
+                } else if (names != null) {
+                    if (before == '.') {
+                        path = member(prior, word);
+                    } else if (tables.isEmpty()) {
+                        if (before != ':') path = word;
+                    } else if (before == '{' || before == ',' || before == ';') {
+                        path = member(tables.get(tables.size() - 1), word);
                     }
                 }
                 i = end;
@@ -116,6 +134,18 @@ final class LuaSyntax {
             i++;
         }
         return out;
+    }
+
+    private static String member(String owner, String key) {
+        // Bound intermediate strings even for deeply nested or incomplete input.
+        if (owner == null || owner.length() + key.length() >= 512) return null;
+        return owner + "." + key;
+    }
+
+    static boolean matchesName(String candidate, String prefix) {
+        // Only direct members of the requested table belong in this menu.
+        return candidate.startsWith(prefix) && candidate.length() > prefix.length()
+                && candidate.lastIndexOf('.') < prefix.length();
     }
 
     private static int skipSpace(String text, int i) {
