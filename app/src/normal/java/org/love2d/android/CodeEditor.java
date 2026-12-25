@@ -1401,9 +1401,9 @@ final class CodeEditor {
                     Runnable reopen = () -> retryRecoveryOpen(target, saf);
                     // A recovered write may still leave a draft or diagram decision.
                     // Update the same row instead of opening another recovery dialog.
-                    CodeLoveModal.RecoveryItem next = recoveryItem(saf, error.record.target, reopen);
-                    if (next == null) reopen.run();
-                    return next;
+                    CodeLoveModal.RecoveryItem pendingItem = recoveryItem(saf, error.record.target, reopen);
+                    if (pendingItem == null) reopen.run();
+                    return pendingItem;
                 });
                 return true;
             } catch (EditorTextCodec.InvalidEncodingException error) {
