@@ -12,11 +12,11 @@ A native Lua and LÖVE development environment for Android.
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=242436" alt="Android 10+" />
   <img src="https://img.shields.io/badge/Lua-A78BFA?style=for-the-badge&logo=lua&logoColor=white" alt="Lua" />
   <img src="https://img.shields.io/badge/L%C3%96VE-242436?style=for-the-badge" alt="LÖVE" />
-  <img src="https://img.shields.io/badge/source%20version-1.3.0-A78BFA?style=for-the-badge&labelColor=242436" alt="Source version 1.3.0" />
+  <img src="https://img.shields.io/badge/source%20version-1.4.0-A78BFA?style=for-the-badge&labelColor=242436" alt="Source version 1.4.0" />
   <a href="https://discord.gg/YGR2f76urQ"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the CodeLove Discord" /></a>
 </p>
 
-[Downloads](https://github.com/joa-no/CodeLove/releases) · [Community](#community) · [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Build from source](#build-from-source) · [Licenses](#licenses--credits)
+[Downloads](https://github.com/joa-no/CodeLove/releases) · [Changelog](CHANGELOG.md) · [Community](#community) · [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Build from source](#build-from-source) · [Licenses](#licenses--credits)
 
 </div>
 
@@ -51,8 +51,8 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 
 - Lua and LÖVE syntax highlighting, autocomplete, parameter hints, auto-pairs, indentation and line numbers.
 - File tabs, explicit saving and direct local project-folder access with a built-in folder picker. Android's Storage Access Framework (SAF) is used for import and export.
-- Experimental Node Editor (1.4.0 development branch): visual Lua/LÖVE programming in landscape mode. The regular text editor remains the primary editor.
-- Create, move, rename and delete files and folders.
+- Build Lua/LÖVE logic visually in landscape mode with the experimental Node Editor. The regular text editor remains the primary editor.
+- Create and rename files and folders. Select multiple items to move or delete them together.
 - Run and restart projects with the integrated LÖVE runtime, or open `.love` archives directly and import them as editable projects.
 - Inspect live logs, FPS, average frame time and the active renderer using a movable, resizable in-game console with adjustable background opacity.
 - Select OpenGL or Vulkan for previews on supported devices.
@@ -62,7 +62,7 @@ CodeLove combines a native Android interface, Sora Editor and the [LÖVE](https:
 - Slim, discreet editor scrollbars with full-size touch targets.
 - Light/dark/system themes, six selectable interface accent colors, and English, Portuguese and Spanish localization.
 
-CodeLove works directly with your selected project folder.
+CodeLove works directly with your selected project folder. Save your changes before removing files in another app. When CodeLove confirms that a file has disappeared from the project, it closes the tab and discards unsaved edits.
 
 The experimental Node Editor uses CodeLove-specific diagram metadata in the project's `.codelove/` directory. Keep that directory with your project when making backups. Node-owned Lua is read-only in the regular editor; ordinary Lua remains editable there and is not automatically converted into a diagram. The experimental mode is not recommended as the primary editor. Exported games do not include the root diagram metadata directory. See the Node Editor user guide in [English](docs/node-editor/README.md), [Português](docs/node-editor/pt-BR.md) or [Español](docs/node-editor/es.md), and [development and validation](docs/development.md#experimental-node-editor-140) for implementation details and limitations.
 
@@ -81,6 +81,8 @@ Download and install the signed `app-release.apk` from [GitHub Releases](https:/
 Android may require permission to install APKs from your browser, file manager or CodeLove itself when installing a verified in-app update. Compatibility with every device has not been verified. Back up your projects and signing keys before uninstalling a previous build; debug and official release signatures differ.
 
 ## Exporting games
+
+APK and AAB exports use OpenGL by default. Choose Vulkan or Automatic in the export dialog for each project. Automatic lets LÖVE use the renderer settings in `conf.lua` or its default order. The preview setting is independent.
 
 Export standard `.love` files, standalone Android APKs or Android App Bundles directly on your device, without a build server. APKs can be installed directly; AABs are intended for app-store distribution and cannot be installed directly. Keep a secure backup of each game's signing key (`.p12`) outside the game project folder, with its password stored separately. Files inside the game project may be included in exported games. Export refuses common signing-container extensions (.p12, .pfx, .pkcs12, .jks, .keystore and .bks); renamed keys and keys inside other archives are not detected. For game updates, retain the application ID and signing identity and increase the version code. Google Play App Signing may use a different distribution certificate. See the [APK export guide](docs/exportacao-apk.md) and [AAB export guide](docs/exportacao-aab.md). Store acceptance remains subject to the store's requirements.
 

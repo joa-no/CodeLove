@@ -2,7 +2,7 @@
 
 [English](README.md) · [Português](pt-BR.md)
 
-> Modo experimental. El editor Lua tradicional sigue siendo el editor principal. Esta guía describe la implementación en desarrollo de 1.4.0; valida el comportamiento en Android antes de depender de él en un juego.
+> Modo experimental. El editor de Lua sigue siendo el editor principal. Prueba el proyecto en Android antes de usar el editor de nodos en un juego.
 
 ## Primeros pasos
 

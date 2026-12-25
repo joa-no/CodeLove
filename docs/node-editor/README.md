@@ -2,7 +2,7 @@
 
 [Português](pt-BR.md) · [Español](es.md)
 
-> Experimental mode. The regular Lua editor remains the primary editor. This guide describes the 1.4.0 development implementation; validate behavior on Android before relying on it in a game.
+> Experimental mode. The regular Lua editor remains the primary editor. Test your project on Android before relying on the Node Editor in a game.
 
 ## Getting started
 
