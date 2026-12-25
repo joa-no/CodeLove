@@ -14,7 +14,7 @@ The following resolved dependency inventory was reviewed during the release audi
 | --- | --- | --- |
 | Sora Editor | 0.24.7 | absent |
 | apksig | 8.13.2 | absent |
-| Bouncy Castle bcprov/bcpkix/bcutil | 1.86 (published 1.3.0); 1.87 (1.4.0 candidate, verification pending) | absent |
+| Bouncy Castle bcprov/bcpkix/bcutil | 1.86 (published 1.3.0); 1.87 (verified in the 1.4.0 candidate) | absent |
 | JSpecify | 1.0.0 | absent |
 | Kotlin stdlib/common | 2.4.10 | 2.2.10 |
 | Kotlin coroutines | 1.6.4 | 1.6.4 |
@@ -28,7 +28,7 @@ The following resolved dependency inventory was reviewed during the release audi
 
 Other AndroidX groups in both graphs: annotation-experimental 1.4.1, arch.core 2.2.0, interpolator 1.0.0, lifecycle 2.6.2, profileinstaller 1.3.0, startup 1.1.1, tracing 1.2.0 and versionedparcelable 1.1.1.
 
-The 1.4.0 candidate pins Bouncy Castle 1.87 for the editor and stages the same version for host signing checks. The upstream 11 November 2026 release includes security fixes, including CVE-2026-103605 concerning raw JCA password-based encryption. CodeLove uses the platform-selected PKCS12 KeyStore and explicitly supplied Bouncy Castle providers for certificate/CMS generation; this update does not change provider selection, key format or stored keys. The exact release dependency graph, original JAR notices and compatibility with existing keys must be verified before publication. See https://www.bouncycastle.org/resources/new-release-bouncy-castle-java-1-87/.
+The 1.4.0 candidate pins Bouncy Castle 1.87 for the editor and stages the same version for host signing checks. The upstream 11 November 2026 release includes security fixes, including CVE-2026-103605 concerning raw JCA password-based encryption. CodeLove uses the platform-selected PKCS12 KeyStore and explicitly supplied Bouncy Castle providers for certificate/CMS generation; this update does not change provider selection, key format or stored keys. The 1.4.0 candidate's dependency reports confirm 1.87 for all three modules. The editor APK includes the corresponding JVM notices. Test previously created game signing keys separately from the editor update signature. See https://www.bouncycastle.org/resources/new-release-bouncy-castle-java-1-87/.
 
 ## Native dependencies and notices
 
@@ -75,3 +75,15 @@ Published release asset SHA-256 digests (GitHub release metadata):
 The separately identified modified-library test APK was tested on Android. The exported StarGuard test APK contained the OpenAL marker across all three ABIs, no Sora classes or marker, and the applicable runtime notices. It was not an official release.
 
 See [rebuild and relink instructions](rebuild-and-relink.md) and [licensing scope](../LICENSING.md). The full historical audit is preserved in [Git history](https://github.com/joa-no/CodeLove/blob/3fcbf4e7dacad2f667e095cbd334de7f36239e40/docs/dependency-audit.md). These checks are technical evidence, not legal certification, a full vulnerability audit or a guarantee of device compatibility.
+
+
+## CodeLove 1.4.0 candidate verification
+
+[Release run 51827027342](https://github.com/joa-no/CodeLove/actions/runs/51827027342) built revision `47df15086d9fdf01a0b0b2c987ff1037e68de5d6`. The signed editor APK, export checks, archive rebuild, modified-library relink and packaged notice checks passed. The editor signing certificate matched the published 1.3.0 APK. The optional standalone AAB build was disabled.
+
+| Candidate file | SHA-256 |
+| --- | --- |
+| `app-normal-record-release.apk` | `74853ef8945a832d0a18bda416a9feb8339ef40f0c7de896513c9b6f8deecffe` |
+| `codelove-source-47df15086d9f.tar.gz` | `b76fa8f81198ac7e527420daee2f0e703e831dce434d46c270656fac3df420c6` |
+
+These hashes identify this candidate only. Verify the final APK and matching source package again after any change.

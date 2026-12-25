@@ -1,6 +1,6 @@
 # CodeLove — Terms of service / Termos de serviço / Términos del servicio
 
-Applies to the open-source GitHub edition of CodeLove 1.3.0.
+Applies to the open-source GitHub edition of CodeLove 1.4.0.
 
 ## English
 
@@ -13,7 +13,7 @@ CodeLove is an independent, modified distribution of LÖVE for Android, maintain
 
 ## Português
 
-Aplica-se à edição de código aberto do CodeLove 1.3.0 distribuída pelo GitHub.
+Aplica-se à edição de código aberto do CodeLove 1.4.0 distribuída pelo GitHub.
 
 O CodeLove é uma distribuição independente e modificada do LÖVE para Android, mantida por joa-no. Não é afiliado nem endossado pelo projeto LÖVE.
 
@@ -24,7 +24,7 @@ O CodeLove é uma distribuição independente e modificada do LÖVE para Android
 
 ## Español
 
-Se aplica a la edición de código abierto de CodeLove 1.3.0 distribuida por GitHub.
+Se aplica a la edición de código abierto de CodeLove 1.4.0 distribuida por GitHub.
 
 CodeLove es una distribución independiente y modificada de LÖVE para Android, mantenida por joa-no. No está afiliada ni respaldada por el proyecto LÖVE.
 
