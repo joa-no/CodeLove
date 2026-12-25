@@ -737,6 +737,10 @@ final class NodeEditorView extends FrameLayout {
         return landscapeAvailable ? session.playbackPreview(target) : null;
     }
 
+    void forgetDeletedGraph(File file, EditorRecoveryStore.Target target) {
+        session.forgetDeletedGraph(file, target);
+    }
+
     void sourceUnavailable() { session.sourceUnavailable(); }
     void metadataWritten(NodeGraph expected, String metadata) { session.metadataWritten(expected, metadata); }
     void graphSaved(NodeGraph expected) { session.graphSaved(expected); }

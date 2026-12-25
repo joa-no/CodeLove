@@ -749,6 +749,7 @@ final class CodeEditor {
             CodeLoveNotice.show(activity, R.string.cl_node_code_dirty);
             return;
         }
+        if (refreshMissingTab(file.getAbsolutePath())) return;
         final File expectedFile = file;
         final ProjectStorage saf = (ProjectStorage) storage;
         final TabState tab = openTabs.get(file.getAbsolutePath());
@@ -1002,6 +1003,10 @@ final class CodeEditor {
                 if (saved != null) return detachedRecoveryItem(projectStorage, EditorRecoveryStore.SAVE, saved);
                 if (recovery.isPendingNodeCompanion(target)) return null;
                 EditorRecoveryStore.Record draft = recovery.load(EditorRecoveryStore.DRAFT, target);
+                if (draft != null && projectStorage.deletedDraftSource(draft.target)) {
+                    recovery.clearDraft(draft.target);
+                    return null;
+                }
                 return draft == null ? null : detachedRecoveryItem(projectStorage, EditorRecoveryStore.DRAFT, draft);
             }
         }
@@ -1489,6 +1494,14 @@ final class CodeEditor {
             ProjectStorage projectStorage = (ProjectStorage) tab.storage;
             try {
                 File resolved = projectStorage.resolveOpenDocument(tab.file, tab.recoveryTarget);
+                if (resolved == null && projectStorage.confirmedLocalDeletion(tab.file, tab.recoveryTarget)) {
+                    // Cancel queued checkpoints as well as the persisted draft. Never touch save journals.
+                    recovery.clearDraft(tab.recoveryTarget);
+                    openTabs.remove(key);
+                    nodeEditor.forgetDeletedGraph(tab.file, tab.recoveryTarget);
+                    changed = true;
+                    continue;
+                }
                 if (resolved == null || !projectStorage.isFile(resolved)) {
                     if (tab.dirty || graphIsDirty(tab)) conflict = true;
                     else {
@@ -1598,7 +1611,31 @@ final class CodeEditor {
         }
     }
 
+    // Also handle deletion while Android keeps the editor resumed (e.g. split screen).
+    void refreshMissingTabsBeforeSwitch() {
+        for (String key : new ArrayList<>(openTabs.keySet())) {
+            if (missingLocalPath(openTabs.get(key))) {
+                reconcileExternalTabs();
+                return;
+            }
+        }
+    }
+
+    private boolean missingLocalPath(TabState tab) {
+        return tab != null && tab.storage instanceof ProjectStorage
+                && ((ProjectStorage) tab.storage).isLocal()
+                && java.nio.file.Files.notExists(tab.file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private boolean refreshMissingTab(String key) {
+        TabState tab = openTabs.get(key);
+        if (!missingLocalPath(tab)) return false;
+        reconcileExternalTabs();
+        return openTabs.get(key) != tab;
+    }
+
     private boolean closeTab(String key) {
+        if (refreshMissingTab(key)) return true;
         snapshotActiveTab();
         TabState target = openTabs.get(key);
         if (target == null) return true;
@@ -1735,7 +1772,9 @@ final class CodeEditor {
         if (file == null || !dirty) {
             return true;
         }
-        if (textReadOnly || !canWriteTraditionalSource()) {
+        if (refreshMissingTab(file.getAbsolutePath())) return false;
+        if (!canWriteTraditionalSource()) return false;
+        if (textReadOnly) {
             CodeLoveNotice.show(activity, R.string.cl_node_generated_readonly);
             return false;
         }
@@ -1813,20 +1852,27 @@ final class CodeEditor {
         if (!(storage instanceof ProjectStorage) || file == null || !highlightLua) return true;
         try {
             ProjectStorage saf = (ProjectStorage) storage;
-            if (saf.hasPendingNodeSave(file)) return false;
+            if (saf.hasPendingNodeSave(file)) {
+                CodeLoveNotice.show(activity, R.string.cl_recovery_close_pair_tab);
+                return false;
+            }
             String raw = saf.readNodeMetadata(file);
             if (raw == null) return true;
             String current = saf.readText(file, MAX_BYTES);
-            return current != null && NodeGraphStore.obsoleteForSource(raw, current);
+            if (current != null && NodeGraphStore.obsoleteForSource(raw, current)) return true;
+            CodeLoveNotice.show(activity, R.string.cl_node_generated_readonly);
+            return false;
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot verify textual ownership", error);
+            notifySaveFailure();
             return false;
         }
     }
 
     private boolean writeTextNow(String text, String expectedCurrent) {
         if (file == null) return false;
-        if (nodeMode || textReadOnly || !canWriteTraditionalSource()) {
+        if (!canWriteTraditionalSource()) return false;
+        if (nodeMode || textReadOnly) {
             CodeLoveNotice.show(activity, R.string.cl_node_generated_readonly);
             return false;
         }

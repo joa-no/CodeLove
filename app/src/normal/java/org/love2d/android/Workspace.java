@@ -948,6 +948,8 @@ public final class Workspace {
             if (afterSwitch != null) afterSwitch.run();
             return;
         }
+        if (editor.hasUnsavedTabs() || editor.hasUnsavedNodeGraphs())
+            editor.refreshMissingTabsBeforeSwitch();
         if (enabled && editor.hasUnsavedTabs()) {
             CodeLoveNotice.show(activity, R.string.cl_save_before_switch);
             return;

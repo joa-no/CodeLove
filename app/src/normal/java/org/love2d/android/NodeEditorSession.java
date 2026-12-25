@@ -202,6 +202,13 @@ final class NodeEditorSession {
         }
     }
 
+    void forgetDeletedGraph(File file, EditorRecoveryStore.Target target) {
+        String key = graphIdentity(file, target);
+        graphs.remove(key);
+        bindings.remove(key);
+        if (Objects.equals(key, graphKey)) setFile(null, null, null, null);
+    }
+
     boolean isDirty(File file, EditorRecoveryStore.Target target) {
         NodeGraph value = graphs.get(graphIdentity(file, target));
         return value != null && value.isDirty();

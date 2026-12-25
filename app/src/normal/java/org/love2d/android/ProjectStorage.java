@@ -166,6 +166,26 @@ final class ProjectStorage implements CodeEditor.Storage {
         return resolveRecoveryTarget(new EditorRecoveryStore.Target(recoveryProject(), expected.document, relative));
     }
 
+    // Call only after resolveOpenDocument(file, target) completed without finding a match.
+    // A failed lookup, replacement, or a previous mount is not evidence of deletion.
+    boolean confirmedLocalDeletion(File file, EditorRecoveryStore.Target target) {
+        return isLocal() && target != null && recoveryProject().equals(target.project)
+                && LocalStoragePaths.relativeDocumentPath(target.path)
+                && new File(projectRoot, target.path).equals(file)
+                && java.nio.file.Files.notExists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+    }
+
+    synchronized boolean deletedDraftSource(EditorRecoveryStore.Target target) {
+        if (!isLocal() || !recoveryProject().equals(target.project)
+                || !LocalStoragePaths.relativeDocumentPath(target.path)) return false;
+        File source = new File(projectRoot, target.path);
+        try {
+            return resolveOpenDocument(source, target) == null && confirmedLocalDeletion(source, target);
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     /** Only a unique, verified identity within the project can authorize moving a companion. */
     private Entry findLocalDocument(Entry directory, String identity, int depth, int[] count)
             throws IOException {
