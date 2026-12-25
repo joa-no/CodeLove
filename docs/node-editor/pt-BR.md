@@ -15,7 +15,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 ## Exemplos progressivos
 
 1. **Olá na tela:** conecte `love.draw` → Desenhar texto. Valor Olá, X=20, Y=20. Execute. O texto aparece a cada quadro.
-2. **Contador de toques:** em `love.load`, Definir variável `score` como número 0. Em `love.touchpressed`, Alterar variável `score` para aumentar 1. Em `love.draw`, Desenhar texto com a entrada de valor ligada a Ler variável `score` (número). Salve e execute: cada toque deve aumentar o número.
+2. **Contador de toques:** em `love.load`, Criar variável `score` como número 0. Em `love.touchpressed`, Alterar variável `score` para aumentar 1. Em `love.draw`, Desenhar texto com a entrada de valor ligada a Ler variável `score` (número). Salve e execute: cada toque deve aumentar o número.
 3. **Imagem e áudio:** coloque `assets/player.png` e `assets/click.ogg` no projeto. Em `love.load`, Carregar imagem (`player`) → Carregar áudio (`click`, Static). Em `love.draw`, Desenhar imagem `player` em (100,100). Em `love.touchpressed`, Controle de áudio na opção Reproduzir, nome `click`. A prévia da janela não é a reprodução do jogo.
 4. **Animação:** para uma spritesheet 128×32 com quatro quadros 32×32, carregue a imagem como `sheet` em `love.load` e depois Criar animação `walk`, imagem `sheet`, largura/altura 32, quantidade 4, FPS 8. Toque na imagem para selecionar quadros; a sequência define a ordem, ex.: 2,4,1. Usar primeiros quadros volta ao modo de quantidade. Em `love.update`, Atualizar animação `walk`; em `love.draw`, Desenhar animação `walk` em (100,100). As imagens devem existir no projeto.
 5. **Física:** em `love.load`, crie mundo (X=0,Y=500), corpo dinâmico `box` centrado em (100,50), tamanho 32×32, e corpo estático `floor` centrado em (160,220), tamanho 320×20. Em `love.update`, Atualizar física. Em `love.draw`, desenhe retângulo 32×32 e conecte X/Y a operações que subtraem 16 das saídas de posição X/Y do corpo. Desenhe o chão em (0,210), largura 320, altura 20. Adapte à tela. Os corpos de colisão não são desenhados automaticamente; este exemplo desenha uma representação sem rotação. Para rotacionar uma imagem ou animação, conecte a saída do ângulo físico.
@@ -47,7 +47,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 
 ### Variáveis
 
-- **Definir variável** — Armazena um número, texto ou booleano pelo nome; conecte à execução.
+- **Criar variável** — Cria ou substitui uma variável nomeada do tipo número, texto, booleano ou tabela; conecte à execução.
 - **Ler variável** — Fornece o valor atual com o mesmo nome e tipo.
 - **Alterar variável** — Aumenta/diminui um número ou inverte um booleano.
 
@@ -71,7 +71,7 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 - **Se / Senão** — Executa uma das saídas Verdadeiro/Falso e depois Após.
 - **Repetir (FOR)** — Repete o corpo uma quantidade numérica de vezes e depois segue. Não fornece índice; evite contagens excessivas.
 
-### Lua externo
+### Integração Lua
 
 - **Ler número externo** — Lê um número global ou de módulo, ex.: player.health.
 - **Definir número externo** — Atribui um número a uma referência externa existente.
@@ -141,6 +141,6 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 
 - Somente `love.update` expõe seu argumento (`dt`) como saída de dados. Outros argumentos aparecem no Lua gerado, mas ainda não possuem saídas visuais. Usar `dt` em outro evento bloqueia a prévia, o salvamento e a execução; guarde o resultado do cálculo em uma variável para utilizá-lo em outro evento. Não há filtros específicos de entrada, saída do índice de repetição nem conversão de Lua arbitrário em nós.
 - Variáveis e listas nomeadas existem no Lua gerado durante a sessão do jogo, não como armazenamento permanente. Nome e tipo da variável devem coincidir. Variáveis locais não definidas retornam 0, texto vazio ou falso. Listas começam em 1.
-- Lua externo exige referências existentes. Use globais pontuadas como `player.health` ou campos de módulo como `modules.player:stats.health`. Funções recebem zero ou um argumento, sem saída de retorno ou self implícito.
+- Integração Lua exige referências existentes. Use globais pontuadas como `player.health` ou campos de módulo como `modules.player:stats.health`. Funções recebem zero ou um argumento, sem saída de retorno ou self implícito.
 - A física suporta um mundo e corpos retangulares; as prévias ilustram parâmetros literais em vez de executar Box2D. A verificação de contato pode perder colisões breves. Animações usam quadros de tamanho igual em grade, repetem em loop e não possuem atlas irregular, linha do tempo ou eventos de quadros. A sequência personalizada tem limite de 1024 caracteres, com índices positivos únicos. Imagens grandes podem ser reduzidas na prévia; os arquivos do jogo permanecem intactos.
 - O suporte de prévia Android para imagem/áudio não é idêntico ao LÖVE. Recursos ausentes, incompatíveis, ambíguos ou dependentes da execução podem não ter prévia. Teste o jogo real e a exportação.

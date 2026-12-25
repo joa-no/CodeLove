@@ -15,7 +15,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 ## Tutorials
 
 1. **Hello on screen:** connect `love.draw` → Draw text. Set value to Hello, X to 20, Y to 20. Run. The text is drawn each frame.
-2. **Touch counter:** in `love.load`, Define variable `score` as number 0. In `love.touchpressed`, Change variable `score` by increasing 1. In `love.draw`, connect Draw text to Read variable `score` (number) through the data port. Save and run; each touch should increase the number.
+2. **Touch counter:** in `love.load`, Create variable `score` as number 0. In `love.touchpressed`, Change variable `score` by increasing 1. In `love.draw`, connect Draw text to Read variable `score` (number) through the data port. Save and run; each touch should increase the number.
 3. **Image and audio:** place `assets/player.png` and `assets/click.ogg` in the project. In `love.load`, connect Load image (`player`) → Load audio (`click`, Static). In `love.draw`, Draw image named `player` at (100,100). In `love.touchpressed`, set Audio control to Play with name `click`. The form's preview is not the game's playback.
 4. **Animation:** for a 128×32 sprite sheet with four 32×32 frames, load it as `sheet` in `love.load` and then Create animation named `walk`, image `sheet`, width/height 32, count 4, FPS 8. Tap the sheet to select frames; the sequence field defines the order, e.g. 2,4,1. Use first frames restores the count mode. In `love.update`, Update animation `walk`; in `love.draw`, Draw animation `walk` at (100,100). Images must be real files in the project.
 5. **Physics:** in `love.load`, create a world (X=0,Y=500), a dynamic body `box` centered at (100,50), size 32×32, and a static body `floor` centered at (160,220), size 320×20. In `love.update`, Update physics. In `love.draw`, draw a rectangle with width/height 32 and connect its X/Y to math nodes subtracting 16 from the body's X/Y outputs. Draw the floor at (0,210), width 320, height 20. Adjust the layout for your screen. The collision bodies do not render themselves; this example draws an axis-aligned representation. Use a physics angle output with image/animation drawing when rotation is needed.
@@ -47,7 +47,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 
 ### Variables
 
-- **Define variable** — Store a named number, text or boolean; execute this action.
+- **Create variable** — Create or replace a named number, text, boolean or table; execute this action.
 - **Read variable** — Output the current value of a matching name and type.
 - **Change variable** — Increase or decrease a number by an amount, or toggle a boolean.
 
@@ -71,7 +71,7 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 - **If / Else** — Run exactly one of the True/False branches, then After.
 - **For** — Repeat its body a numeric number of times, then After. No loop-index output; keep counts reasonable.
 
-### External Lua
+### Lua integration
 
 - **Read external number** — Read a numeric global or module field, e.g. player.health.
 - **Set external number** — Assign a numeric value to an existing external reference.
@@ -141,6 +141,6 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 
 - Only `love.update` exposes its callback argument (`dt`) as a data port. Other callback arguments appear in generated Lua but do not yet have visual outputs. Using `dt` in another event blocks preview, save and play; store a calculated value in a variable to use it elsewhere. Input-specific conditions, loop index output and arbitrary Lua-to-node conversion are not available.
 - Named variables and lists exist in the generated Lua file during a game session, not as permanent storage. Variable names and types must match. Unset local variables default to 0, empty text or false. Lists are one-based.
-- External Lua requires existing references. Use dotted globals such as `player.health` or module fields such as `modules.player:stats.health`. Function calls have zero or one argument, no return port or implicit self.
+- Lua integration requires existing references. Use dotted globals such as `player.health` or module fields such as `modules.player:stats.health`. Function calls have zero or one argument, no return port or implicit self.
 - Physics supports one world and rectangular bodies only; previews illustrate literal parameters rather than run Box2D. Contact polling can miss brief collisions. Animations use equal-size grid frames, repeat in a loop, and have no irregular atlas, timeline or frame events. A custom sequence is limited to 1024 characters, with unique positive frame indices. Large images may be reduced for preview; actual game assets remain unchanged.
 - Android image/audio preview support is not identical to LÖVE. Missing, unsupported, ambiguous or runtime-dependent resources may have no preview. Test the actual game and export before release.

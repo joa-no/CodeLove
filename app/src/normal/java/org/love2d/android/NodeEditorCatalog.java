@@ -58,9 +58,11 @@ final class NodeEditorCatalog {
         panel.setClipToOutline(true);
         panel.setFocusableInTouchMode(true);
 
-        // Keep search and Close on one row so results remain reachable above the IME.
-        LinearLayout searchRow = new LinearLayout(activity);
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Match the shared dialog header and let search fill the row beneath it.
+        CodeLoveDialogHeader heading = new CodeLoveDialogHeader(activity,
+                activity.getString(R.string.cl_node_catalog), android.R.string.cancel, -1, 0, false);
+        heading.close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
         EditText search = new EditText(activity);
         search.setSingleLine(true);
         search.setTextSize(13);
@@ -73,12 +75,9 @@ final class NodeEditorCatalog {
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
-        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(0, ui.dp(38), 1f);
-        searchRow.addView(search, searchParams);
-        CodeLoveDialogHeader.Action close = CodeLoveDialogHeader.closeAction(activity, android.R.string.cancel);
-        close.setOnClickListener(v -> dialog.dismiss());
-        searchRow.addView(close, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
-        panel.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, ui.dp(38));
+        searchParams.bottomMargin = ui.dp(4);
+        panel.addView(search, searchParams);
         if (source != null) {
             TextView context = ui.catalogText(activity.getString(R.string.cl_node_compatible_catalog),
                     12, Workspace.COLOR_FOLDER);

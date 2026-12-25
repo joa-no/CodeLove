@@ -362,7 +362,7 @@
     <string name="cl_node_action">Acción</string>
     <string name="cl_node_add_unavailable">El evento ya existe o se alcanzó el límite de nodos.</string>
     <string name="cl_node_invalid_connection">Puertos ocupados o conexión no válida.</string>
-    <string name="cl_node_catalog">Añadir nodo</string>
+    <string name="cl_node_catalog">Nodos</string>
     <string name="cl_node_search">Buscar nodos…</string>
     <string name="cl_node_events">Eventos</string>
     <string name="cl_node_actions">Acciones</string>
@@ -451,7 +451,7 @@
     <string name="cl_node_traditional_title">Archivo del editor tradicional</string>
     <string name="cl_node_traditional_detail">Este archivo pertenece al editor tradicional y no tiene un diagrama asociado. Puedes ver el código aquí, pero no editarlo.</string>
     <string name="cl_node_view_source">Ver código</string>
-    <string name="cl_node_category_external">Lua externo</string>
+    <string name="cl_node_category_external">Integración Lua</string>
     <string name="cl_node_external_get_number">Leer número externo</string>
     <string name="cl_node_external_set_number">Definir número externo</string>
     <string name="cl_node_external_get_text">Leer texto externo</string>
@@ -488,7 +488,7 @@
     <string name="cl_node_help_run">Guardar y ejecutar</string>
     <string name="cl_node_help_run_body">Usa el icono de guardar para conservar los nodos y el Lua. El icono de código muestra el Lua generado. Usa Play para probar el proyecto. Dibuja formas y texto desde love.draw; los colores usan valores de 0 a 1.</string>
     <string name="cl_node_help_external">Integración con archivos Lua</string>
-    <string name="cl_node_help_external_body">Los archivos Lua tradicionales son de solo lectura en el modo Node. Los archivos visuales son de solo lectura en el editor tradicional. Los nodos de Lua externo usan un nombre global, como puntos, o una referencia a un módulo, como jugador:vida. Usa jugador:curar para llamar a una función exportada. Cambiar el Lua generado en otra aplicación puede eliminar los nodos asociados; el código Lua se conserva.</string>
+    <string name="cl_node_help_external_body">Los archivos Lua tradicionales son de solo lectura en el modo Node. Los archivos visuales son de solo lectura en el editor tradicional. Los nodos de Integración Lua usan un nombre global, como puntos, o una referencia a un módulo, como jugador:vida. Usa jugador:curar para llamar a una función exportada. Cambiar el Lua generado en otra aplicación puede eliminar los nodos asociados; el código Lua se conserva.</string>
     <string name="cl_node_help_intro_title">¿Qué es el Node Editor?</string>
     <string name="cl_node_help_back">Atrás</string>
     <string name="cl_node_help_next">Siguiente</string>
@@ -531,7 +531,7 @@
     <string name="cl_node_context_help">Ayuda del nodo</string>
     <string name="cl_node_help_events">Inicia acciones cuando ocurre este evento de LÖVE, por ejemplo touchpressed al tocar la pantalla.</string>
     <string name="cl_node_help_values">Proporciona un número, texto o booleano fijo a otro nodo.</string>
-    <string name="cl_node_help_variables">Lee o define una variable por su nombre. Elige Tabla al definir una variable para agrupar propiedades como player.x. Crea la tabla en love.load antes de usar sus propiedades. Volver a definirla reinicia todos los valores. Selecciona el tipo correspondiente para leer o cambiar una propiedad.</string>
+    <string name="cl_node_help_variables">Lee o define una variable por su nombre. Elige Tabla en Crear variable para agrupar propiedades como player.x. Crea la tabla en love.load antes de usar sus propiedades. Volver a definirla reinicia todos los valores. Selecciona el tipo correspondiente para leer o cambiar una propiedad.</string>
     <string name="cl_node_help_math">Calcula un número con A y B. Por ejemplo, puntos + 1 aumenta la puntuación.</string>
     <string name="cl_node_help_comparison">Compara dos valores y devuelve verdadero o falso. Por ejemplo, puntos &gt;= 10 comprueba la victoria.</string>
     <string name="cl_node_help_logic">Combina o invierte booleanos. Y exige ambos, O al menos uno, NO invierte un valor.</string>
@@ -573,7 +573,7 @@
     <string name="cl_create_node_file">Node Editor</string>
     <string name="cl_create_node_detail">Crea un diagrama visual en Lua (experimental).</string>
     <string name="cl_create_node_lua_only">Los archivos del Node Editor deben usar la extensión .lua.</string>
-    <string name="cl_node_define_variable">Definir variable</string>
+    <string name="cl_node_define_variable">Crear variable</string>
     <string name="cl_node_read_variable">Leer variable</string>
     <string name="cl_node_math_operation">Operación matemática</string>
     <string name="cl_node_comparison">Comparación</string>

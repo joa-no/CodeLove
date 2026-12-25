@@ -362,7 +362,7 @@
     <string name="cl_node_action">Action</string>
     <string name="cl_node_add_unavailable">Event already exists or node limit reached.</string>
     <string name="cl_node_invalid_connection">Ports are occupied or the connection is invalid.</string>
-    <string name="cl_node_catalog">Add node</string>
+    <string name="cl_node_catalog">Nodes</string>
     <string name="cl_node_search">Search nodes…</string>
     <string name="cl_node_events">Events</string>
     <string name="cl_node_actions">Actions</string>
@@ -451,7 +451,7 @@
     <string name="cl_node_traditional_title">Traditional Lua file</string>
     <string name="cl_node_traditional_detail">This file belongs to the traditional editor and has no associated diagram. Its code can be viewed here, but not edited.</string>
     <string name="cl_node_view_source">View code</string>
-    <string name="cl_node_category_external">External Lua</string>
+    <string name="cl_node_category_external">Lua integration</string>
     <string name="cl_node_external_get_number">Read external number</string>
     <string name="cl_node_external_set_number">Set external number</string>
     <string name="cl_node_external_get_text">Read external text</string>
@@ -488,7 +488,7 @@
     <string name="cl_node_help_run">Save and run</string>
     <string name="cl_node_help_run_body">Use the save icon to store both the nodes and the Lua. The code icon shows generated Lua. Use Play to test the project. Draw shapes and text from love.draw; colors use values from 0 to 1.</string>
     <string name="cl_node_help_external">Working with Lua files</string>
-    <string name="cl_node_help_external_body">Traditional Lua files are read-only in Node mode. Visual files are read-only in the traditional editor. External Lua nodes use a global name such as score or a module reference such as player:health. Use player:heal to call an exported function. Changing generated Lua in another app can remove its associated nodes; the Lua itself is preserved.</string>
+    <string name="cl_node_help_external_body">Traditional Lua files are read-only in Node mode. Visual files are read-only in the traditional editor. Lua integration nodes use a global name such as score or a module reference such as player:health. Use player:heal to call an exported function. Changing generated Lua in another app can remove its associated nodes; the Lua itself is preserved.</string>
     <string name="cl_node_help_intro_title">What is the Node Editor?</string>
     <string name="cl_node_help_back">Back</string>
     <string name="cl_node_help_next">Next</string>
@@ -531,7 +531,7 @@
     <string name="cl_node_context_help">Node help</string>
     <string name="cl_node_help_events">Starts actions when this LÖVE event occurs. For example, touchpressed runs on a new touch.</string>
     <string name="cl_node_help_values">Supplies a fixed number, text or boolean to another node.</string>
-    <string name="cl_node_help_variables">Read or set a named variable. Choose Table in Define variable to group fields such as player.x. Create the table in love.load before using its fields. Defining it again resets all its fields. Select the matching type to read or change a field.</string>
+    <string name="cl_node_help_variables">Read or set a named variable. Choose Table in Create variable to group fields such as player.x. Create the table in love.load before using its fields. Defining it again resets all its fields. Select the matching type to read or change a field.</string>
     <string name="cl_node_help_math">Calculates a number from inputs A and B. For example, score + 1 increases a score.</string>
     <string name="cl_node_help_comparison">Compares two values and outputs true or false. For example, score &gt;= 10 checks victory.</string>
     <string name="cl_node_help_logic">Combines or inverts boolean values. AND requires both, OR at least one, NOT reverses one.</string>
@@ -573,7 +573,7 @@
     <string name="cl_create_node_file">Node Editor</string>
     <string name="cl_create_node_detail">Create a visual Lua diagram (experimental).</string>
     <string name="cl_create_node_lua_only">Node Editor files must use the .lua extension.</string>
-    <string name="cl_node_define_variable">Define variable</string>
+    <string name="cl_node_define_variable">Create variable</string>
     <string name="cl_node_read_variable">Read variable</string>
     <string name="cl_node_math_operation">Math operation</string>
     <string name="cl_node_comparison">Comparison</string>
