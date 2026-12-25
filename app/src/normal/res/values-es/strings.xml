@@ -681,9 +681,7 @@
     <string name="cl_storage_locations">Ubicaciones de almacenamiento</string>
     <string name="cl_storage_internal">Almacenamiento interno</string>
     <string name="cl_storage_parent">‹ Carpeta anterior</string>
-    <string name="cl_storage_new_folder">Nueva carpeta</string>
-    <string name="cl_storage_folder_name">Nombre de la carpeta</string>
-    <string name="cl_storage_no_subfolders">Sin subcarpetas</string>
+    <string name="cl_storage_empty">Carpeta vacía</string>
     <string name="cl_storage_resolve_legacy">Resuelve la recuperación pendiente del proyecto anterior antes de migrar su almacenamiento.</string>
     <string name="cl_storage_legacy_recovery">Recuperar proyecto anterior</string>
     <string name="cl_storage_keep_legacy">El proyecto SAF anterior tiene una recuperación pendiente. ¿Continuar con la nueva carpeta y conservar los registros de recuperación para después?</string>

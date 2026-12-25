@@ -38,6 +38,22 @@ public final class LocalStoragePathsCheck {
             Files.createSymbolicLink(link, sibling.toPath());
             require(!LocalStoragePaths.canonicalInside(project, link.toFile()), "reject symbolic link");
             require(!LocalStoragePaths.canonicalInside(project, link.resolve("file").toFile()), "reject symlink traversal");
+            Files.createDirectory(project.toPath().resolve(".codelove"));
+            require(LocalStoragePaths.pickerEntries(volume, project).isEmpty(), "hide metadata and links");
+            Files.createFile(project.toPath().resolve("main.lua"));
+            var files = LocalStoragePaths.pickerEntries(volume, project);
+            require(files.size() == 1 && !files.get(0).directory, "file-only folder is not empty");
+            Files.createFile(project.toPath().resolve("Bugs.txt"));
+            Files.createDirectory(project.toPath().resolve("topdown"));
+            Files.createDirectory(project.toPath().resolve("Plataforma"));
+            var entries = LocalStoragePaths.pickerEntries(volume, project);
+            require(entries.size() == 4 && entries.get(0).directory && entries.get(1).directory
+                    && !entries.get(2).directory && !entries.get(3).directory, "folders before files");
+            require(entries.get(0).file.getName().equals("Plataforma")
+                    && entries.get(2).file.getName().equals("Bugs.txt"), "alphabetical groups");
+            var androidEntries = LocalStoragePaths.pickerEntries(volume, android);
+            require(androidEntries.size() == 1 && androidEntries.get(0).file.equals(media),
+                    "hide protected directories");
             require(LocalStoragePaths.relativeDocumentPath("Games/My game"), "relative provider path");
             for (String bad : new String[]{"", "/Games", "Games/../Other", "Games/.", "Games//x", "Games\\x", "Games/"})
                 require(!LocalStoragePaths.relativeDocumentPath(bad), "invalid provider path: " + bad);

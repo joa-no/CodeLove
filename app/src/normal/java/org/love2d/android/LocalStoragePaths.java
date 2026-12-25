@@ -5,6 +5,9 @@ package org.love2d.android;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 /** Pure path rules used by the picker, import mapping and local file access. */
 final class LocalStoragePaths {
@@ -23,6 +26,31 @@ final class LocalStoragePaths {
         if (!canonicalInside(volume, file)) return false;
         File android = new File(volume, "Android");
         return !inside(new File(android, "data"), file) && !inside(new File(android, "obb"), file);
+    }
+
+    static final class PickerEntry {
+        final File file;
+        final boolean directory;
+
+        PickerEntry(File file, boolean directory) {
+            this.file = file;
+            this.directory = directory;
+        }
+    }
+
+    static List<PickerEntry> pickerEntries(File volume, File folder) throws IOException {
+        if (!allowed(volume, folder)) throw new IOException("Folder unavailable");
+        File[] children = folder.listFiles();
+        if (children == null) throw new IOException("Cannot list folder");
+        List<PickerEntry> entries = new ArrayList<>();
+        for (File child : children) {
+            if (".codelove".equals(child.getName()) || !allowed(volume, child)) continue;
+            boolean directory = child.isDirectory();
+            if (directory || child.isFile()) entries.add(new PickerEntry(child, directory));
+        }
+        entries.sort(Comparator.comparing((PickerEntry item) -> !item.directory)
+                .thenComparing(item -> item.file.getName(), String.CASE_INSENSITIVE_ORDER));
+        return entries;
     }
 
     static boolean selectable(File volume, File folder) throws IOException {

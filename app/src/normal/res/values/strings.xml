@@ -681,9 +681,7 @@
     <string name="cl_storage_locations">Storage locations</string>
     <string name="cl_storage_internal">Internal storage</string>
     <string name="cl_storage_parent">‹ Parent folder</string>
-    <string name="cl_storage_new_folder">New folder</string>
-    <string name="cl_storage_folder_name">Folder name</string>
-    <string name="cl_storage_no_subfolders">No subfolders</string>
+    <string name="cl_storage_empty">Empty folder</string>
     <string name="cl_storage_resolve_legacy">Resolve the pending recovery of the previous project before changing its storage.</string>
     <string name="cl_storage_legacy_recovery">Recover previous project</string>
     <string name="cl_storage_keep_legacy">The previous SAF project has pending recovery. Continue with the new folder and keep those recovery records for later?</string>
