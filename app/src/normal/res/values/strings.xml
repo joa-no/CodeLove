@@ -306,10 +306,10 @@
     <string name="cl_invalid_utf8">Invalid UTF-8 text. The original file was not changed.</string>
     <string name="cl_recovery_title">Recover editor changes</string>
     <string name="cl_recovery_notice">Review the unsaved changes below. Original files are not changed automatically.</string>
+    <string name="cl_recovery_settings_hint">Drafts and interrupted saves</string>
     <string name="cl_recovery_save_detail">Saving %1$s was interrupted. Restore the previous file or keep the current one.</string>
     <string name="cl_recovery_restore_original">Restore previous file</string>
     <string name="cl_recovery_keep_current">Keep current file</string>
-    <string name="cl_recovery_draft_detail">Recover unsaved changes to %1$s or discard them.</string>
     <string name="cl_recovery_restore_draft">Recover</string>
     <string name="cl_recovery_discard_draft">Discard</string>
     <string name="cl_recovery_failed">Could not protect or recover editor changes. Existing recovery records are retained.</string>
@@ -335,7 +335,7 @@
     <string name="cl_lua_unfinished_long_string">Unclosed long string near %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Unclosed block comment near %1$s</string>
     <string name="cl_file_not_text_editable">This file format cannot be edited as text.</string>
-    <string name="cl_recovery_blocked_use">Saving %1$s was interrupted. Review recovery from the project add menu or reopen the project before running or exporting the game.</string>
+    <string name="cl_recovery_blocked_use">Saving %1$s was interrupted. Open Settings in Code mode to review recovery before running or exporting the game.</string>
     <string name="cl_recovery_discard_record">Discard record</string>
     <string name="cl_recovery_discard_pair_warning">Discard the stored recovery versions? This cannot be undone. Current project files are not changed by this action and may still be inconsistent.</string>
     <string name="cl_recovery_close_pair_tab">Close the involved tabs before recovery. If necessary, exit Node mode and discard only unsaved in-memory diagram changes.</string>

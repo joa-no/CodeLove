@@ -110,7 +110,6 @@ final class WorkspaceProjects {
                     activity.getString(R.string.cl_love_import)));
             List<Runnable> actions = new ArrayList<>(Arrays.asList(this::addExistingProject, this::chooseLoveImport));
             List<Integer> icons = new ArrayList<>(Arrays.asList(WorkspaceIconView.FOLDER, WorkspaceIconView.ANDROID));
-            addLegacyAction(labels, actions, icons);
             host.overlay().showMenu(anchor, labels, actions, icons);
             return;
         }
@@ -133,15 +132,6 @@ final class WorkspaceProjects {
         labels.add(activity.getString(R.string.cl_love_import));
         icons.add(WorkspaceIconView.ANDROID);
         actions.add(this::chooseLoveImport);
-        final ProjectStorage storage = host.storage();
-        if (host.editor().hasPendingRecovery(storage)) {
-            labels.add(activity.getString(R.string.cl_recovery_title));
-            icons.add(WorkspaceIconView.UNDO);
-            actions.add(() -> {
-                if (!host.isDisposed() && host.storage() == storage) host.editor().showRecoveryNotice(storage);
-            });
-        }
-        addLegacyAction(labels, actions, icons);
         host.overlay().showMenu(anchor, labels, actions, icons);
     }
 
@@ -411,15 +401,12 @@ final class WorkspaceProjects {
         }
     }
 
-    private void addLegacyAction(List<String> labels, List<Runnable> actions, List<Integer> icons) {
+    ProjectStorage pendingLegacyRecovery() {
         ProjectStorage legacy = legacyProject();
-        if (legacy == null || host.storage() == legacy || !hasLegacyRecovery(legacy)) return;
-        labels.add(activity.getString(R.string.cl_storage_legacy_recovery));
-        icons.add(WorkspaceIconView.UNDO);
-        actions.add(() -> openLegacyRecovery(legacy, true));
+        return legacy != null && host.storage() != legacy && hasLegacyRecovery(legacy) ? legacy : null;
     }
 
-    private void openLegacyRecovery(ProjectStorage legacy, boolean offerGrant) {
+    void openLegacyRecovery(ProjectStorage legacy, boolean offerGrant) {
         if (legacy == null || host.isDisposed() || !host.isCurrent() || host.files.isBatchInProgress()
                 || host.playback.isPreparing() || host.playback.isPlaying()) return;
         if (!host.editor().closeAllTabs()) return;

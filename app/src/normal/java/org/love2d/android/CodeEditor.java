@@ -821,7 +821,7 @@ final class CodeEditor {
     private void offerNodeInterruptedWrite(ProjectStorage saf, ProjectStorage.InterruptedSaveException error) {
         try {
             File interrupted = saf.resolveRecoveryTarget(error.record.target);
-            offerInterruptedSave(interrupted, saf, error, () -> {});
+            offerInterruptedSave(interrupted, saf, error, () -> null);
         } catch (IOException | RuntimeException unavailable) {
             CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
         }
@@ -918,7 +918,12 @@ final class CodeEditor {
     boolean hasPendingRecovery(ProjectStorage storage) {
         if (storage == null) return false;
         try {
-            return !storage.pendingRecoveryTargets().isEmpty();
+            for (EditorRecoveryStore.Target target : storage.pendingRecoveryTargets()) {
+                // A checkpoint for an ordinary open tab is not an abandoned draft.
+                if (!hasRecoveryTab(target) || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target))
+                    return true;
+            }
+            return false;
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot inspect recovery records", error);
             return false;
@@ -954,6 +959,11 @@ final class CodeEditor {
     }
 
     private CodeLoveModal.RecoveryItem recoveryItem(ProjectStorage projectStorage, EditorRecoveryStore.Target target) throws IOException {
+        return recoveryItem(projectStorage, target, null);
+    }
+
+    private CodeLoveModal.RecoveryItem recoveryItem(ProjectStorage projectStorage,
+            EditorRecoveryStore.Target target, Runnable afterDraftDecision) throws IOException {
         EditorRecoveryStore.Record pair = recovery.load(EditorRecoveryStore.NODE_SAVE, target);
         if (projectStorage.isLocal()) {
             // A previous mount or an external move may have changed the recorded identity.
@@ -991,19 +1001,28 @@ final class CodeEditor {
         }
         if (!recovery.hasRecord(EditorRecoveryStore.DRAFT, target)
                 || recovery.isPendingNodeCompanion(target)) return null;
-        return new CodeLoveModal.RecoveryItem(target.path, null,
-                activity.getString(R.string.cl_recovery_restore_draft),
-                () -> recoverListedDraft(projectStorage, target),
-                activity.getString(R.string.cl_recovery_discard_draft), () -> {
-                    // Never discard an unresolved save journal.
-                    if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
-                            || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target))
-                        return recoveryItem(projectStorage, target);
-                    if (recovery.isPendingNodeCompanion(target)) return null;
-                    if (hasRecoveryTab(target)) throw new IOException("Document already open");
-                    recovery.clearDraft(target);
-                    return null;
-                });
+        return draftRecoveryItem(target.path, () -> {
+            CodeLoveModal.RecoveryItem next = recoverListedDraft(projectStorage, target);
+            if (next == null && afterDraftDecision != null) afterDraftDecision.run();
+            return next;
+        }, () -> {
+            // Never discard an unresolved save journal.
+            if (recovery.hasRecord(EditorRecoveryStore.SAVE, target)
+                    || recovery.hasRecord(EditorRecoveryStore.NODE_SAVE, target))
+                return recoveryItem(projectStorage, target, afterDraftDecision);
+            if (recovery.isPendingNodeCompanion(target)) return null;
+            if (hasRecoveryTab(target)) throw new IOException("Document already open");
+            recovery.clearDraft(target);
+            if (afterDraftDecision != null) afterDraftDecision.run();
+            return null;
+        });
+    }
+
+    private CodeLoveModal.RecoveryItem draftRecoveryItem(String path,
+            CodeLoveModal.RecoveryAction recover, CodeLoveModal.RecoveryAction discard) {
+        return new CodeLoveModal.RecoveryItem(path, null,
+                activity.getString(R.string.cl_recovery_restore_draft), recover,
+                activity.getString(R.string.cl_recovery_discard_draft), discard);
     }
 
     private CodeLoveModal.RecoveryItem detachedRecoveryItem(ProjectStorage project, int kind,
@@ -1097,18 +1116,8 @@ final class CodeEditor {
             projectStorage.inspectInterruptedWrite(resolved);
             return recoveryItem(projectStorage, target);
         } catch (ProjectStorage.InterruptedSaveException error) {
-            return new CodeLoveModal.RecoveryItem(target.path,
-                    activity.getString(R.string.cl_recovery_save_detail, resolved.getName()),
-                    activity.getString(R.string.cl_recovery_restore_original), () -> {
-                        File checked = projectStorage.resolveRecoveryTarget(target);
-                        projectStorage.resolveInterruptedSave(checked, error, true);
-                        return recoveryItem(projectStorage, target);
-                    },
-                    activity.getString(R.string.cl_recovery_keep_current), () -> {
-                        File checked = projectStorage.resolveRecoveryTarget(target);
-                        projectStorage.resolveInterruptedSave(checked, error, false);
-                        return recoveryItem(projectStorage, target);
-                    });
+            return interruptedSaveItem(resolved, projectStorage, error,
+                    () -> recoveryItem(projectStorage, target));
         }
     }
 
@@ -1139,13 +1148,18 @@ final class CodeEditor {
         }
         TabState tab = new TabState(resolved, projectStorage, current);
         if (!target.sameDocument(tab.recoveryTarget)) throw new IOException("Recovery identity changed");
+        activateRecoveredDraft(tab, draft, text);
+        return null;
+    }
+
+    private void activateRecoveredDraft(TabState tab, EditorRecoveryStore.Record draft, String text)
+            throws IOException {
         tab.original = EditorTextCodec.decode(draft.before, draft.before.length);
         tab.text = text;
         tab.dirty = true;
         tab.lastCheckpoint = text;
         activateTab(tab);
         listener.onEdited();
-        return null;
     }
 
     private void activateTab(TabState tab) {
@@ -1164,27 +1178,30 @@ final class CodeEditor {
         }
     }
 
-    private void offerInterruptedSave(File target, ProjectStorage saf,
+    private void offerInterruptedSave(File target, ProjectStorage projectStorage,
                                       ProjectStorage.InterruptedSaveException error,
-                                      Runnable afterDecision) {
-        CodeLoveModal.choose(activity, activity.getString(R.string.cl_recovery_title),
-                activity.getString(R.string.cl_recovery_save_detail, target.getName()),
-                activity.getString(R.string.cl_recovery_restore_original),
-                () -> resolveInterruptedSave(target, saf, error, true, afterDecision),
-                activity.getString(R.string.cl_recovery_keep_current),
-                () -> resolveInterruptedSave(target, saf, error, false, afterDecision));
+                                      CodeLoveModal.RecoveryAction afterDecision) {
+        CodeLoveModal.recoveryList(activity, java.util.Collections.singletonList(
+                interruptedSaveItem(target, projectStorage, error, afterDecision)));
     }
 
-    private void resolveInterruptedSave(File target, ProjectStorage saf,
-                                        ProjectStorage.InterruptedSaveException error,
-                                        boolean restore, Runnable afterDecision) {
-        try {
-            saf.resolveInterruptedSave(target, error, restore);
-            afterDecision.run();
-        } catch (IOException | RuntimeException failure) {
-            Log.w(TAG, "Interrupted save recovery failed", failure);
-            CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
-        }
+    private CodeLoveModal.RecoveryItem interruptedSaveItem(File target, ProjectStorage projectStorage,
+            ProjectStorage.InterruptedSaveException error, CodeLoveModal.RecoveryAction afterDecision) {
+        return new CodeLoveModal.RecoveryItem(error.record.target.path,
+                activity.getString(R.string.cl_recovery_save_detail, target.getName()),
+                activity.getString(R.string.cl_recovery_restore_original),
+                () -> resolveInterruptedSave(target, projectStorage, error, true, afterDecision),
+                activity.getString(R.string.cl_recovery_keep_current),
+                () -> resolveInterruptedSave(target, projectStorage, error, false, afterDecision));
+    }
+
+    private CodeLoveModal.RecoveryItem resolveInterruptedSave(File target, ProjectStorage projectStorage,
+            ProjectStorage.InterruptedSaveException error, boolean restore,
+            CodeLoveModal.RecoveryAction afterDecision) throws IOException {
+        File checked = projectStorage.resolveRecoveryTarget(error.record.target);
+        if (!target.equals(checked)) throw new IOException("Recovery document changed");
+        projectStorage.resolveInterruptedSave(checked, error, restore);
+        return afterDecision.run();
     }
 
     private boolean offerDraft(TabState tab) {
@@ -1197,26 +1214,31 @@ final class CodeEditor {
                 recovery.clearDraft(tab.recoveryTarget);
                 return false;
             }
-            String original = EditorTextCodec.decode(draft.before, draft.before.length);
-            CodeLoveModal.choose(activity, activity.getString(R.string.cl_recovery_title),
-                    activity.getString(R.string.cl_recovery_draft_detail, tab.file.getName()),
-                    activity.getString(R.string.cl_recovery_restore_draft), () -> {
-                        tab.original = original;
-                        tab.text = text;
-                        tab.dirty = true;
-                        tab.lastCheckpoint = text;
-                        activateTab(tab);
-                        listener.onEdited();
-                    },
-                    activity.getString(R.string.cl_recovery_discard_draft), () -> {
-                        try {
-                            recovery.clearDraft(tab.recoveryTarget);
-                            retryRecoveryOpen(tab.file, tab.storage);
-                        } catch (IOException error) {
-                            Log.w(TAG, "Cannot discard draft", error);
-                            notifyRecoveryFailure();
-                        }
-                    });
+            CodeLoveModal.RecoveryItem item;
+            if (tab.storage instanceof ProjectStorage) {
+                ProjectStorage projectStorage = (ProjectStorage) tab.storage;
+                item = recoveryItem(projectStorage, tab.recoveryTarget,
+                        () -> retryRecoveryOpen(tab.file, tab.storage));
+                if (item == null) {
+                    showRecoveryNotice(projectStorage);
+                    return true;
+                }
+            } else {
+                // Older app-private files use the same layout without a project backend.
+                item = draftRecoveryItem(tab.file.getName(), () -> {
+                    if (hasRecoveryTab(tab.recoveryTarget))
+                        throw new IOException("Document already open");
+                    activateRecoveredDraft(tab, draft, text);
+                    return null;
+                }, () -> {
+                    if (hasRecoveryTab(tab.recoveryTarget))
+                        throw new IOException("Document already open");
+                    recovery.clearDraft(tab.recoveryTarget);
+                    retryRecoveryOpen(tab.file, tab.storage);
+                    return null;
+                });
+            }
+            CodeLoveModal.recoveryList(activity, java.util.Collections.singletonList(item));
             return true;
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot read editor draft", error);
@@ -1355,7 +1377,14 @@ final class CodeEditor {
                 text = storage != null ? storage.readText(target, MAX_BYTES) : readText(target);
             } catch (ProjectStorage.InterruptedSaveException error) {
                 ProjectStorage saf = (ProjectStorage) storage;
-                offerInterruptedSave(target, saf, error, () -> retryRecoveryOpen(target, saf));
+                offerInterruptedSave(target, saf, error, () -> {
+                    Runnable reopen = () -> retryRecoveryOpen(target, saf);
+                    // A recovered write may still leave a draft or diagram decision.
+                    // Update the same row instead of opening another recovery dialog.
+                    CodeLoveModal.RecoveryItem next = recoveryItem(saf, error.record.target, reopen);
+                    if (next == null) reopen.run();
+                    return next;
+                });
                 return true;
             } catch (EditorTextCodec.InvalidEncodingException error) {
                 throw error;
@@ -1695,7 +1724,7 @@ final class CodeEditor {
             requireTraditionalSaveTarget(expectedTab);
             current = storage != null ? storage.readText(file, MAX_BYTES) : readText(file);
         } catch (ProjectStorage.InterruptedSaveException error) {
-            offerInterruptedSave(file, (ProjectStorage) storage, error, () -> {});
+            offerInterruptedSave(file, (ProjectStorage) storage, error, () -> null);
             return false;
         } catch (EditorTextCodec.InvalidEncodingException error) {
             CodeLoveNotice.error(activity, R.string.cl_invalid_utf8);
@@ -1812,7 +1841,7 @@ final class CodeEditor {
                     return false;
                 }
             } catch (ProjectStorage.InterruptedSaveException error) {
-                offerInterruptedSave(file, (ProjectStorage) storage, error, () -> {});
+                offerInterruptedSave(file, (ProjectStorage) storage, error, () -> null);
                 return false;
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Cannot confirm save target", error);

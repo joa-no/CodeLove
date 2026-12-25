@@ -306,10 +306,10 @@
     <string name="cl_invalid_utf8">Texto UTF-8 inválido. O arquivo original não foi alterado.</string>
     <string name="cl_recovery_title">Recuperar alterações do editor</string>
     <string name="cl_recovery_notice">Revise as alterações não salvas abaixo. Os arquivos originais não são alterados automaticamente.</string>
+    <string name="cl_recovery_settings_hint">Rascunhos e salvamentos interrompidos</string>
     <string name="cl_recovery_save_detail">O salvamento de %1$s foi interrompido. Restaure o arquivo anterior ou mantenha o atual.</string>
     <string name="cl_recovery_restore_original">Restaurar arquivo anterior</string>
     <string name="cl_recovery_keep_current">Manter arquivo atual</string>
-    <string name="cl_recovery_draft_detail">Recupere as alterações não salvas de %1$s ou descarte-as.</string>
     <string name="cl_recovery_restore_draft">Recuperar</string>
     <string name="cl_recovery_discard_draft">Descartar</string>
     <string name="cl_recovery_failed">Não foi possível proteger ou recuperar as alterações. Os registros de recuperação existentes foram preservados.</string>
@@ -335,7 +335,7 @@
     <string name="cl_lua_unfinished_long_string">Texto longo não fechado perto de %1$s</string>
     <string name="cl_lua_unfinished_long_comment">Comentário de bloco não fechado perto de %1$s</string>
     <string name="cl_file_not_text_editable">Este formato de arquivo não pode ser editado como texto.</string>
-    <string name="cl_recovery_blocked_use">O salvamento de %1$s foi interrompido. Revise a recuperação no menu de adição do projeto ou reabra o projeto antes de executar ou exportar o jogo.</string>
+    <string name="cl_recovery_blocked_use">O salvamento de %1$s foi interrompido. Abra as Configurações no modo Código para revisar a recuperação antes de executar ou exportar o jogo.</string>
     <string name="cl_recovery_discard_record">Descartar registro</string>
     <string name="cl_recovery_discard_pair_warning">Descartar as versões armazenadas para recuperação? Esta ação é irreversível. Os arquivos atuais do projeto não serão alterados por esta ação e ainda podem estar inconsistentes.</string>
     <string name="cl_recovery_close_pair_tab">Feche as abas envolvidas antes de recuperar. Se necessário, saia do modo Node e descarte apenas as alterações não salvas do diagrama em memória.</string>

@@ -206,6 +206,28 @@ final class WorkspaceSettings {
                 host.projects.addExistingProject();
             }));
 
+        final ProjectStorage projectStorage = host.storage();
+        if (host.editor().hasPendingRecovery(projectStorage)) {
+            View recoveryRow = buildSettingsRow(
+                WorkspaceIconView.UNDO, activity.getString(R.string.cl_recovery_title),
+                activity.getString(R.string.cl_recovery_settings_hint), v -> {
+                    if (settingsDialog != null) settingsDialog.dismiss();
+                    if (!host.isDisposed() && host.storage() == projectStorage)
+                        host.editor().showRecoveryNotice(projectStorage);
+                });
+            addProjectAction(content, recoveryRow);
+        }
+        final ProjectStorage previousProject = host.projects.pendingLegacyRecovery();
+        if (previousProject != null) {
+            View recoveryRow = buildSettingsRow(
+                WorkspaceIconView.UNDO, activity.getString(R.string.cl_storage_legacy_recovery),
+                previousProject.getDisplayName(), v -> {
+                    if (settingsDialog != null) settingsDialog.dismiss();
+                    host.projects.openLegacyRecovery(previousProject, true);
+                });
+            addProjectAction(content, recoveryRow);
+        }
+
         View folderDivider = new View(activity);
         folderDivider.setBackgroundColor(COLOR_BORDER);
         LinearLayout.LayoutParams folderDividerLp = new LinearLayout.LayoutParams(
@@ -328,6 +350,13 @@ final class WorkspaceSettings {
         } catch (android.content.ActivityNotFoundException | SecurityException e) {
             CodeLoveNotice.error(activity, R.string.cl_settings_link_failed);
         }
+    }
+
+    private void addProjectAction(LinearLayout content, View row) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = host.dp(8);
+        content.addView(row, lp);
     }
 
     private View buildSettingsRow(int iconKind, String name, String description,
