@@ -40,14 +40,15 @@ final class GameExportApk {
     static void prepare(Activity activity, ProjectStorage storage,
                         String name, String packageName, String versionName,
                         int versionCode, Uri iconUri, String architecture,
-                        int orientation, int permissions, boolean bundle, boolean includeExportArtifacts) {
+                        int orientation, int permissions, int renderer, boolean bundle, boolean includeExportArtifacts) {
         if (activity == null || storage == null || activity.isFinishing()) return;
         final OfflineApkIdentity identity;
         final File signingKey;
         try {
             if (!OfflineGameApk.isSupportedArchitecture(architecture)
-                    || !OfflineBinaryManifest.validGameOptions(orientation, permissions)) {
-                throw new IOException("Invalid APK architecture");
+                    || !OfflineBinaryManifest.validGameOptions(orientation, permissions)
+                    || !OfflineBinaryManifest.validRenderer(renderer)) {
+                throw new IOException("Invalid Android export options");
             }
             identity = OfflineApkIdentity.create(packageName, name, versionName, versionCode);
             if (bundle && versionCode > 2100000000) throw new IOException("Invalid AAB version code");
@@ -88,7 +89,7 @@ final class GameExportApk {
                     CodeLoveModal.ExportProgress progress = new CodeLoveModal.ExportProgress(
                         activity, R.string.cl_export_stage_archive, false, bundle);
                     new Thread(() -> build(activity, storage, identity, iconUri,
-                            signingKey, password, architecture, orientation, permissions, progress, bundle, includeExportArtifacts),
+                            signingKey, password, architecture, orientation, permissions, renderer, progress, bundle, includeExportArtifacts),
                             "CodeLove-ApkExport").start();
                 });
     }
@@ -96,7 +97,7 @@ final class GameExportApk {
     private static void build(Activity activity, ProjectStorage storage,
                               OfflineApkIdentity identity, Uri iconUri,
                               File signingKey, char[] password, String architecture,
-                              int orientation, int permissions,
+                              int orientation, int permissions, int renderer,
                               CodeLoveModal.ExportProgress progress, boolean bundle, boolean includeExportArtifacts) {
         File love = null;
         File apk = null;
@@ -130,12 +131,12 @@ final class GameExportApk {
             int signStage = bundle ? R.string.cl_export_aab_stage_sign : R.string.cl_export_stage_sign;
             if (bundle) {
                 OfflineAabExportPipeline.export(activity, love, apk, signingKey, password,
-                    identity, iconUri, orientation, permissions,
+                    identity, iconUri, orientation, permissions, renderer,
                     () -> progress.stage(R.string.cl_export_aab_stage_assembly, 2),
                     () -> progress.stage(signStage, 3));
             } else {
                 OfflineApkExportPipeline.export(activity, love, apk,
-                    signingKey, password, null, identity, iconUri, architecture, orientation, permissions,
+                    signingKey, password, null, identity, iconUri, architecture, orientation, permissions, renderer,
                     () -> progress.stage(R.string.cl_export_stage_assembly, 2),
                     () -> progress.stage(signStage, 3));
             }

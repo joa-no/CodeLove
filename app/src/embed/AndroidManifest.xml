@@ -6,5 +6,8 @@
     <application
         android:icon="@drawable/game_launcher"
         android:roundIcon="@drawable/game_launcher"
-        tools:replace="android:icon" />
+        tools:replace="android:icon">
+        <!-- Standalone renderer selection, personalized by the offline exporter. -->
+        <meta-data android:name="org.love2d.android.EXPORT_RENDERER" android:value="0" />
+    </application>
 </manifest>

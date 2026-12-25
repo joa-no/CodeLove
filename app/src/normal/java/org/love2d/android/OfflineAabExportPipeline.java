@@ -23,7 +23,7 @@ final class OfflineAabExportPipeline {
     static String export(Context context, File gameLove, File destination,
                          File gameKeyStore, char[] password,
                          OfflineApkIdentity identity, Uri iconUri,
-                         int orientation, int permissions,
+                         int orientation, int permissions, int renderer,
                          Runnable onAssembly, Runnable onSigning)
             throws IOException, GeneralSecurityException {
         if (context == null || gameLove == null || !gameLove.isFile()
@@ -31,7 +31,8 @@ final class OfflineAabExportPipeline {
                 || gameKeyStore == null || !gameKeyStore.isFile()
                 || password == null || identity == null
                 || identity.versionCode > 2100000000
-                || !OfflineBinaryManifest.validGameOptions(orientation, permissions))
+                || !OfflineBinaryManifest.validGameOptions(orientation, permissions)
+                || !OfflineBinaryManifest.validRenderer(renderer))
             throw new IOException("Invalid offline AAB export inputs");
         File parent = destination.getAbsoluteFile().getParentFile();
         if (parent == null || !parent.isDirectory())
@@ -48,7 +49,7 @@ final class OfflineAabExportPipeline {
             try (FileOutputStream output = new FileOutputStream(unsigned)) {
                 OfflineAabGame.writeUnsigned(template, overlay, gameLove, output, identity,
                     iconUri == null ? null : OfflineApkIcon.fromDocument(context, iconUri),
-                    orientation, permissions);
+                    orientation, permissions, renderer);
             }
             if (onSigning != null) onSigning.run();
             return OfflineAabSigner.sign(unsigned, destination, gameKeyStore, password,

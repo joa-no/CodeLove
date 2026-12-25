@@ -192,7 +192,7 @@ final class WorkspaceProjects {
                         return;
                     }
                     GameExportPackage.prepare(activity, storage, name, includeExportArtifacts);
-                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, bundle, includeExportArtifacts) -> {
+                }, (name, packageName, version, code, iconUri, architecture, orientation, permissions, renderer, bundle, includeExportArtifacts) -> {
                     if (host.isNodeMode() || host.isDisposed() || host.storage() != storage || host.project() == null
                             || !sameFile(host.project(), project)) {
                         host.toast(activity.getString(R.string.cl_export_love_project_changed));
@@ -208,10 +208,10 @@ final class WorkspaceProjects {
                         java.lang.reflect.Method method = type.getDeclaredMethod(
                             "prepare", Activity.class, ProjectStorage.class,
                             String.class, String.class, String.class, int.class, Uri.class, String.class,
-                            int.class, int.class, boolean.class, boolean.class);
+                            int.class, int.class, int.class, boolean.class, boolean.class);
                         method.setAccessible(true);
                         method.invoke(null, activity, storage, name, packageName,
-                            version, code, iconUri, architecture, orientation, permissions, bundle, includeExportArtifacts);
+                            version, code, iconUri, architecture, orientation, permissions, renderer, bundle, includeExportArtifacts);
                     } catch (ReflectiveOperationException e) {
                         Log.e(TAG, "Offline Android export handler unavailable", e);
                         CodeLoveNotice.error(activity, R.string.cl_locale_export_13);

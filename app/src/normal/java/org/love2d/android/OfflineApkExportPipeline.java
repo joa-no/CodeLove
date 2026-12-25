@@ -30,7 +30,7 @@ final class OfflineApkExportPipeline {
             Context context, File gameLove, File destination,
             File gameKeyStore, char[] password, String alias,
             OfflineApkIdentity identity, Uri iconUri, String architecture,
-            int orientation, int permissions, Runnable onAssembly, Runnable onSigning)
+            int orientation, int permissions, int renderer, Runnable onAssembly, Runnable onSigning)
             throws IOException, GeneralSecurityException {
         if (context == null || gameLove == null || destination == null
                 || gameKeyStore == null || password == null || identity == null) {
@@ -50,7 +50,7 @@ final class OfflineApkExportPipeline {
             try (FileOutputStream output = new FileOutputStream(unsigned)) {
                 OfflineGameApk.writeUnsignedAssets(template, gameLove, output,
                         identity, iconUri == null ? null : OfflineApkIcon.fromDocument(context, iconUri), architecture,
-                        orientation, permissions);
+                        orientation, permissions, renderer);
             }
             try {
                 if (onSigning != null) onSigning.run();

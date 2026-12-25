@@ -693,4 +693,6 @@
     <string name="cl_storage_continue">Continue</string>
     <string name="cl_storage_legacy_reauthorize">Select the original SAF folder again to restore access to its pending recovery.</string>
     <string name="cl_storage_legacy_wrong_folder">Select the same previously authorized folder.</string>
+    <string name="cl_export_renderer">Renderer</string>
+    <string name="cl_export_renderer_auto">Automatic</string>
 </resources>

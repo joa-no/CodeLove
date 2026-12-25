@@ -52,7 +52,7 @@ final class GameExportDialog {
 
     interface ExportAndroidListener {
         void onExport(String name, String packageName, String versionName,
-                      int versionCode, Uri icon, String architecture, int orientation, int permissions, boolean bundle,
+                      int versionCode, Uri icon, String architecture, int orientation, int permissions, int renderer, boolean bundle,
                       boolean includeExportArtifacts);
     }
 
@@ -452,6 +452,15 @@ final class GameExportDialog {
         addChoiceCards(activity, body, R.string.cl_export_orientation, orientationLabels,
             selectedOrientation, new String[]{"phone_auto", "phone_horizontal", "phone"}, null);
 
+        final int[] selectedRenderer = {prefs.getInt(key + "renderer", OfflineBinaryManifest.RENDERER_OPENGL)};
+        if (!OfflineBinaryManifest.validRenderer(selectedRenderer[0]))
+            selectedRenderer[0] = OfflineBinaryManifest.RENDERER_OPENGL;
+        View rendererSpace = new View(activity);
+        body.addView(rendererSpace, new LinearLayout.LayoutParams(-1, dp(activity, 12)));
+        addChoiceCards(activity, body, R.string.cl_export_renderer,
+            new String[]{"OpenGL", "Vulkan", activity.getString(R.string.cl_export_renderer_auto)},
+            selectedRenderer, null, null);
+
         section(activity, body, activity.getString(R.string.cl_export_permissions), "shield");
         final int[] bits = {OfflineBinaryManifest.INTERNET, OfflineBinaryManifest.VIBRATE,
             OfflineBinaryManifest.BLUETOOTH, OfflineBinaryManifest.MICROPHONE};
@@ -466,7 +475,8 @@ final class GameExportDialog {
             SharedPreferences.Editor settings = prefs.edit();
             if (!bundle) settings.putString(key + "architecture", architectures[selectedArchitecture[0]]);
             settings.putInt(key + "orientation", orientations[selectedOrientation[0]])
-                .putInt(key + "permissions", permissionMask(checks, bits)).apply();
+                .putInt(key + "permissions", permissionMask(checks, bits))
+                .putInt(key + "renderer", selectedRenderer[0]).apply();
         };
 
         divider(activity, body, 14, 6);
@@ -698,7 +708,7 @@ final class GameExportDialog {
                 identityValue(version),
                 Integer.parseInt(identityValue(versionCode)),
                 iconString.isEmpty() ? null : Uri.parse(iconString), architectures[selectedArchitecture[0]],
-                orientations[selectedOrientation[0]], permissionMask(checks, bits), bundle, includeExportArtifacts);
+                orientations[selectedOrientation[0]], permissionMask(checks, bits), selectedRenderer[0], bundle, includeExportArtifacts);
         });
     }
 
@@ -743,7 +753,7 @@ final class GameExportDialog {
         LinearLayout row = null;
         for (int i = 0; i < labels.length; i++) {
             // Universal spans the first row; the three individual ABIs share the second.
-            if (i == 0 || (!visual && i == 1)) {
+            if (i == 0 || (label == R.string.cl_export_architecture && i == 1)) {
                 row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);

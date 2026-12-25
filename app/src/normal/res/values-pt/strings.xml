@@ -693,4 +693,6 @@
     <string name="cl_storage_continue">Continuar</string>
     <string name="cl_storage_legacy_reauthorize">Selecione novamente a pasta SAF original para recuperar o acesso aos registros pendentes.</string>
     <string name="cl_storage_legacy_wrong_folder">Selecione a mesma pasta autorizada anteriormente.</string>
+    <string name="cl_export_renderer">Renderizador</string>
+    <string name="cl_export_renderer_auto">Automático</string>
 </resources>
