@@ -739,6 +739,7 @@ public final class Workspace {
     void setDrawerOpen(boolean opened) {
         if (!opened) files.clearFileSelection();
         if (opened && !fileDrawerOpen) {
+            editor.setEditorPopupsSuppressed(true);
             InputMethodManager imm = (InputMethodManager)
                 activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.hideSoftInputFromWindow(root.getWindowToken(), 0);
@@ -772,6 +773,7 @@ public final class Workspace {
         if (!nodeMode && !isVerticalEditor()) return;
         int width = currentDrawerWidth();
         boolean visible = drawerProgress > 0.0001f;
+        editor.setEditorPopupsSuppressed(visible || fileDrawerOpen);
         panel.setVisibility(visible ? View.VISIBLE : View.GONE);
         panel.setTranslationX((drawerProgress - 1f) * width);
         drawerScrim.setAlpha(drawerProgress);
@@ -1024,6 +1026,7 @@ public final class Workspace {
             fileDrawerOpen = false;
             cancelDrawerAnimation();
             drawerProgress = 0f;
+            editor.setEditorPopupsSuppressed(false);
         }
         boolean panelShown = !overlayDrawer || fileDrawerOpen;
         if (movePanelButton != null) {

@@ -102,6 +102,7 @@ final class CodeEditor {
     private final TextView traditionalFileTitle, traditionalFileDetail, viewTraditionalCode;
     private boolean showingTraditionalCode;
     private boolean textReadOnly;
+    private boolean editorPopupsSuppressed;
     private final io.github.rosemoe.sora.widget.CodeEditor soraInput;
     private final CodeLoveParameterHints soraParameterHints;
     private final CodeLoveLuaDiagnostics luaDiagnostics;
@@ -659,11 +660,30 @@ final class CodeEditor {
                 ? View.VISIBLE : View.GONE);
         updateReadOnlyNotice();
         boolean editableLua = tab != null && highlightLua && !textReadOnly;
-        soraParameterHints.setEnabled(editableLua);
+        updateParameterHintsAccess();
         soraOutdent.setEnabled(editableLua);
         soraPairedDeletion.setEnabled(editableLua);
         soraClosingOvertype.setEnabled(editableLua);
         luaDiagnostics.setEnabled(editableLua);
+    }
+
+    /** Keep editor-owned floating windows behind an open file drawer. */
+    void setEditorPopupsSuppressed(boolean suppressed) {
+        if (editorPopupsSuppressed == suppressed) return;
+        editorPopupsSuppressed = suppressed;
+        var completion = soraInput.getComponent(
+                io.github.rosemoe.sora.widget.component.EditorAutoCompletion.class);
+        completion.setEnabled(!suppressed);
+        if (!suppressed) completion.applyColorScheme();
+        soraInput.getComponent(
+                io.github.rosemoe.sora.widget.component.EditorTextActionWindow.class)
+                .setEnabled(!suppressed);
+        updateParameterHintsAccess();
+    }
+
+    private void updateParameterHintsAccess() {
+        soraParameterHints.setEnabled(file != null && highlightLua && !textReadOnly
+                && !editorPopupsSuppressed);
     }
 
     void setNodeMode(boolean enabled) {

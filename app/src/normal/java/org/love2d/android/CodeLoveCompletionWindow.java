@@ -43,6 +43,13 @@ final class CodeLoveCompletionWindow extends EditorAutoCompletion {
         setCompletionWndPositionMode(WINDOW_POS_MODE_FOLLOW_CURSOR_ALWAYS);
     }
 
+    @Override
+    public void setEnabled(boolean enabled) {
+        // Discard a deferred Backspace lookup even if completion is enabled again.
+        if (!enabled) completionEditRevision++;
+        super.setEnabled(enabled);
+    }
+
     /**
      * O Sora so atualiza sugestoes ao apagar quando a janela ainda esta
      * visivel. Se um erro de digitacao zerar a lista (Randomk), a exclusao

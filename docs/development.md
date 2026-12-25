@@ -91,6 +91,8 @@ Settings offers CodeLove (default), Ocean, Sunset, Forest, High contrast and Dra
 
 On Android, switch palettes with an unsaved Lua tab, check cursor, undo and scroll position, switch tabs and reopen the app. Verify light, dark and automatic appearance, three languages, cancellation and scrolling on a short landscape screen. Check the language chooser as well because it shares the dialog layout.
 
+When the file drawer overlays the editor, autocomplete, text-selection actions and parameter hints are suspended until it is closed, including during the drawer animation. The text and selection are preserved; the side-by-side landscape layout does not suspend these controls. On Android, open the drawer while each popup is visible, including immediately after typing or Backspace; verify that none covers the drawer, then close it and check that normal completion, selection and parameter hints still work. Also check a tab switch, theme change with the drawer open, and entry/exit from Node mode.
+
 ## Node volume and RGBA input
 
 Volume and the four channels of both color nodes accept manual values from 0 through 1, with a comma or period as the decimal separator. Color sliders have ten intervals. Volume drags adjust the starting value by 0.1 per step, stopping at the endpoints. Typed precision is preserved until the control is moved. Connected inputs and unchanged legacy color values are left intact.
