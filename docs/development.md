@@ -174,3 +174,5 @@ Open two files and edit one without saving. Delete the edited file externally an
 Select 480 local files and delete them together. Repeat with a move into a folder containing a conflicting filename. The preflight must stop the entire conflicting move. Local operations recheck each selected identity and destination directly. Legacy SAF projects retain provider listings.
 
 Select a saved file followed by a dirty Lua or Node file. Try moving and deleting both. Verify that both tabs stay open and all files remain unchanged. Repeat with a conflicting destination. On success, only completed items should lose their tabs. Delete a large folder from the context menu and verify that progress remains responsive, the tree refreshes and unrelated tabs stay open.
+
+Move the open, saved Lua file through its context menu. Check that the editor reopens the new path without a move error. Repeat with its parent folder and a nested Lua file. On a failed move or rename, the original tabs should stay open. Verify that renaming an expanded folder preserves its expanded descendants and leaves similarly named siblings unchanged.

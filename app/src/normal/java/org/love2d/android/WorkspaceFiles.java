@@ -664,10 +664,7 @@ final class WorkspaceFiles {
                 try {
                     storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
                     storage.verifyExplorerDocument(destination, id, true);
-                    for (ProjectStorage.Entry entry : storage.list(destination)) {
-                        if (entry.name.equals(row.file.getName()))
-                            throw new IOException("Destination already contains item");
-                    }
+                    storage.verifyMoveDestination(destination, row.file.getName());
                 } catch (IOException | RuntimeException error) {
                     Log.w(TAG, "Move selection changed", error);
                     CodeLoveNotice.error(activity, R.string.cl_cannot_move);
@@ -873,13 +870,12 @@ final class WorkspaceFiles {
         }
 
         final File editedFile = host.editor().isOpen() ? host.editor().getFile() : null;
-        final boolean editedInsideTarget = editedFile != null && isInside(editedFile, target);
-        if (host.editor().hasTabInside(target) && !host.editor().closeTabsInside(target)) return;
+        if (!host.editor().canCloseTabsInside(target)) return;
 
         host.playback.cancelPendingPlayback();
         host.playback.clearPlaying();
 
-        final String editedRelativePath = editedInsideTarget && editedFile != null
+        final String editedRelativePath = editedFile != null && isInside(editedFile, target)
             ? relativePath(target, editedFile) : null;
 
         try {
@@ -895,19 +891,12 @@ final class WorkspaceFiles {
                 return;
             }
 
+            host.editor().closeTabsInside(target);
             updateExpandedAfterMove(target, moved, destination);
-
-
             renderTree();
-            if (editedInsideTarget && editedRelativePath != null) {
-                File reopened = new File(moved, editedRelativePath);
-                if (host.storage() != null) {
-                    refreshProjectPath(moved);
-                }
-                openInEditor(reopened);
-            }
-            host.saveState();
             host.toast(activity.getString(R.string.cl_locale_export_14));
+            if (editedRelativePath != null) reopenMovedFile(moved, editedRelativePath);
+            host.saveState();
         } catch (IOException | RuntimeException e) {
             Log.w(TAG, "File operation failed", e);
             CodeLoveNotice.error(activity, R.string.cl_cannot_move);
@@ -916,6 +905,11 @@ final class WorkspaceFiles {
     }
 
     private void updateExpandedAfterMove(File target, File moved, File destination) {
+        updateExpandedPaths(target, moved);
+        expanded.add(destination.getAbsolutePath());
+    }
+
+    private void updateExpandedPaths(File target, File moved) {
         String oldPath = target.getAbsolutePath();
         String newPath = moved.getAbsolutePath();
         Set<String> next = new HashSet<>();
@@ -926,7 +920,6 @@ final class WorkspaceFiles {
         }
         expanded.clear();
         expanded.addAll(next);
-        expanded.add(destination.getAbsolutePath());
     }
 
     private String relativePath(File rootDir, File file) {
@@ -936,14 +929,19 @@ final class WorkspaceFiles {
         return filePath.substring(rootPath.length() + 1);
     }
 
-    private void refreshProjectPath(File directory) throws IOException {
-        if (host.storage() == null || directory == null
-            || !host.storage().contains(directory)) return;
-        List<ProjectStorage.Entry> children = host.storage().list(directory);
-        for (ProjectStorage.Entry child : children) {
-            if (child.directory) {
-                refreshProjectPath(child.file);
+    private void reopenMovedFile(File moved, String relative) {
+        // moveDocument already registered the moved entry. Only descendants need resolving.
+        File reopened = relative.isEmpty() ? moved : new File(moved, relative);
+        try {
+            ProjectStorage storage = host.storage();
+            if (!relative.isEmpty() && storage != null
+                    && (!reopened.equals(storage.resolveOpenDocument(reopened)) || !storage.isFile(reopened))) {
+                throw new IOException("Moved document is unavailable");
             }
+            openInEditor(reopened);
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Cannot reopen document after move", error);
+            CodeLoveNotice.error(activity, R.string.cl_file_unopenable);
         }
     }
 
@@ -1097,22 +1095,13 @@ final class WorkspaceFiles {
     private void doDirectRename(File target, String newName) {
         boolean isActiveProject = host.project() != null && sameFile(target, host.project());
         File editedFile = host.editor().isOpen() ? host.editor().getFile() : null;
-        if (host.editor().hasTabInside(target) && !host.editor().closeTabsInside(target)) return;
+        if (!host.editor().canCloseTabsInside(target)) return;
 
         host.playback.cancelPendingPlayback();
         try {
             File dest = host.storage().rename(target, newName).getAbsoluteFile();
-            String oldPath = target.getAbsolutePath();
-            String newPath = dest.getAbsolutePath();
-            Set<String> next = new HashSet<String>();
-            for (String path : expanded) {
-                if (path.equals(oldPath)) next.add(newPath);
-                else if (path.startsWith(oldPath + File.separator))
-                    next.add(newPath + path.substring(oldPath.length()));
-                else next.add(path);
-            }
-            expanded.clear();
-            expanded.addAll(next);
+            host.editor().closeTabsInside(target);
+            updateExpandedPaths(target, dest);
 
             if (isActiveProject) {
                 host.setProjectFile(dest);
@@ -1130,7 +1119,7 @@ final class WorkspaceFiles {
     private void doRename(File target, File dest) {
         boolean isActiveProject = host.project() != null && sameFile(target, host.project());
         File editedFile = host.editor().isOpen() ? host.editor().getFile() : null;
-        if (host.editor().hasTabInside(target) && !host.editor().closeTabsInside(target)) return;
+        if (!host.editor().canCloseTabsInside(target)) return;
 
         host.playback.cancelPendingPlayback();
         if (!target.renameTo(dest)) {
@@ -1139,17 +1128,8 @@ final class WorkspaceFiles {
             return;
         }
 
-        String oldPath = target.getAbsolutePath();
-        String newPath = dest.getAbsolutePath();
-        Set<String> next = new HashSet<String>();
-        for (String path : expanded) {
-            if (path.equals(oldPath)) next.add(newPath);
-            else if (path.startsWith(oldPath + File.separator))
-                next.add(newPath + path.substring(oldPath.length()));
-            else next.add(path);
-        }
-        expanded.clear();
-        expanded.addAll(next);
+        host.editor().closeTabsInside(target);
+        updateExpandedPaths(target, dest);
 
         if (isActiveProject) {
             host.setProjectFile(dest);

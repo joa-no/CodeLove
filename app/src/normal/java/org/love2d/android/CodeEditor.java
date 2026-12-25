@@ -1773,15 +1773,6 @@ final class CodeEditor {
         return true;
     }
 
-    boolean hasTabInside(File target) {
-        if (target == null) return false;
-        String prefix = target.getAbsolutePath();
-        for (String path : openTabs.keySet()) {
-            if (path.equals(prefix) || path.startsWith(prefix + File.separator)) return true;
-        }
-        return false;
-    }
-
     boolean hasUnsavedChanges() {
         return dirty;
     }
