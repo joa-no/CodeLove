@@ -680,7 +680,6 @@
     <string name="cl_storage_register_failed">Não foi possível registrar a pasta selecionada.</string>
     <string name="cl_storage_locations">Locais de armazenamento</string>
     <string name="cl_storage_internal">Armazenamento interno</string>
-    <string name="cl_storage_parent">‹ Pasta anterior</string>
     <string name="cl_storage_empty">Pasta vazia</string>
     <string name="cl_storage_resolve_legacy">Resolva a recuperação pendente do projeto anterior antes de migrar o armazenamento.</string>
     <string name="cl_storage_legacy_recovery">Recuperar projeto anterior</string>

@@ -680,7 +680,6 @@
     <string name="cl_storage_register_failed">Could not save the selected project folder.</string>
     <string name="cl_storage_locations">Storage locations</string>
     <string name="cl_storage_internal">Internal storage</string>
-    <string name="cl_storage_parent">‹ Parent folder</string>
     <string name="cl_storage_empty">Empty folder</string>
     <string name="cl_storage_resolve_legacy">Resolve the pending recovery of the previous project before changing its storage.</string>
     <string name="cl_storage_legacy_recovery">Recover previous project</string>

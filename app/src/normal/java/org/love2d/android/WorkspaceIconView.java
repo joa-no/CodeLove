@@ -42,6 +42,7 @@ final class WorkspaceIconView extends View {
     static final int REDO = 28;
     static final int NODE_LINK = 29;
     static final int COPY = 30;
+    static final int HOME = 31;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -69,6 +70,19 @@ final class WorkspaceIconView extends View {
 
         // Desenho em uma grade de 24 x 24.
         switch (kind) {
+            case HOME:
+                path.moveTo(2, 11);
+                path.lineTo(12, 2);
+                path.lineTo(22, 11);
+                path.moveTo(5, 9);
+                path.lineTo(5, 21);
+                path.lineTo(10, 21);
+                path.lineTo(10, 14);
+                path.lineTo(14, 14);
+                path.lineTo(14, 21);
+                path.lineTo(19, 21);
+                path.lineTo(19, 9);
+                break;
             case UNDO:
                 path.moveTo(9f, 4f);
                 path.lineTo(3f, 10f);

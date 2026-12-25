@@ -20,6 +20,11 @@ public final class LocalStoragePathsCheck {
             File volume = Files.createDirectory(temp.resolve("volume")).toFile().getCanonicalFile();
             File sibling = Files.createDirectory(temp.resolve("volume-else")).toFile().getCanonicalFile();
             File project = Files.createDirectory(new File(volume, "Projects").toPath()).toFile();
+            File deep = new File(project, "Área 1/Projects");
+            require(LocalStoragePaths.breadcrumbs(volume, deep).equals(
+                    java.util.Arrays.asList(project, deep.getParentFile(), deep)), "ordered breadcrumb targets");
+            require(LocalStoragePaths.breadcrumbs(volume, volume).isEmpty(), "root has no folder crumbs");
+            require(LocalStoragePaths.breadcrumbs(volume, sibling).isEmpty(), "exclude sibling volume");
             File android = Files.createDirectory(new File(volume, "Android").toPath()).toFile();
             File data = Files.createDirectory(new File(android, "data").toPath()).toFile();
             File obb = Files.createDirectory(new File(android, "obb").toPath()).toFile();

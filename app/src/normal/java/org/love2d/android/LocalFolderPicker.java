@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -26,7 +27,8 @@ final class LocalFolderPicker {
     private final Consumer<File> selected;
     private final List<LocalStorageAccess.Volume> volumes;
     private final CodeLoveDialogHeader header;
-    private final TextView path, up;
+    private final HorizontalScrollView path;
+    private final LinearLayout crumbs;
     private final ListView list;
     private final PickerAdapter adapter = new PickerAdapter();
     private List<LocalStoragePaths.PickerEntry> entries = Collections.emptyList();
@@ -53,13 +55,12 @@ final class LocalFolderPicker {
         header = new CodeLoveDialogHeader(activity, activity.getString(R.string.cl_select_main_folder),
                 R.string.cl_close, WorkspaceIconView.CHECK, R.string.cl_select_main_folder, false);
         panel.addView(header, new LinearLayout.LayoutParams(-1, -2));
-        path = CodeLoveModal.text(activity, "", 13, Workspace.COLOR_MUTED);
-        path.setMaxLines(2);
-        path.setEllipsize(TextUtils.TruncateAt.START);
-        path.setPadding(dp(4), dp(7), dp(4), dp(7));
-        panel.addView(path);
-        up = CodeLoveModal.button(activity, activity.getString(R.string.cl_storage_parent), false);
-        panel.addView(up, new LinearLayout.LayoutParams(-1, dp(40)));
+        path = new HorizontalScrollView(activity);
+        path.setHorizontalScrollBarEnabled(false);
+        crumbs = new LinearLayout(activity);
+        crumbs.setGravity(Gravity.CENTER_VERTICAL);
+        path.addView(crumbs);
+        panel.addView(path, new LinearLayout.LayoutParams(-1, -2));
 
         list = new ListView(activity);
         list.setDivider(null);
@@ -80,11 +81,6 @@ final class LocalFolderPicker {
         dialog = CodeLoveModal.show(activity, panel);
         header.close.setOnClickListener(v -> dialog.dismiss());
         header.primary.setOnClickListener(v -> choose());
-        up.setOnClickListener(v -> {
-            if (folder == null || volume == null) return;
-            if (folder.equals(volume.root)) showVolumes();
-            else open(volume, folder.getParentFile());
-        });
 
         showVolumes();
         if (initial != null) {
@@ -101,11 +97,60 @@ final class LocalFolderPicker {
         if (volumes.size() == 1) open(volumes.get(0), volumes.get(0).root);
     }
 
+    private void renderPath() {
+        crumbs.removeAllViews();
+        String locations = activity.getString(R.string.cl_storage_locations);
+        if (volume == null) {
+            addLabel(locations, null);
+        } else {
+            String name = volume.primary ? activity.getString(R.string.cl_storage_internal)
+                    : volume.root.getName();
+            if (folder.equals(volume.root)) {
+                addLabel(locations, v -> { if (!loading) showVolumes(); });
+                addSeparator();
+                addLabel(name, null);
+            } else {
+                LinearLayout home = new LinearLayout(activity);
+                home.setGravity(Gravity.CENTER);
+                home.addView(new WorkspaceIconView(activity, WorkspaceIconView.HOME, Workspace.COLOR_FOLDER),
+                        new LinearLayout.LayoutParams(dp(17), dp(17)));
+                home.setContentDescription(name);
+                home.setOnClickListener(v -> open(volume, volume.root));
+                crumbs.addView(home, new LinearLayout.LayoutParams(dp(36), dp(40)));
+                for (File part : LocalStoragePaths.breadcrumbs(volume.root, folder)) {
+                    addSeparator();
+                    addLabel(part.getName(), part.equals(folder) ? null : v -> open(volume, part));
+                }
+            }
+        }
+        path.post(() -> path.scrollTo(crumbs.getWidth(), 0));
+    }
+
+    private void addLabel(String name, View.OnClickListener action) {
+        TextView label = CodeLoveModal.text(activity, name, 12,
+                action == null ? Workspace.COLOR_MUTED : Workspace.COLOR_FOLDER);
+        label.setSingleLine(true);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(dp(6), 0, dp(6), 0);
+        label.setMinimumHeight(dp(40));
+        if (action != null) {
+            label.setMinimumWidth(dp(36));
+            label.setOnClickListener(action);
+        }
+        crumbs.addView(label, new LinearLayout.LayoutParams(-2, -2));
+    }
+
+    private void addSeparator() {
+        WorkspaceIconView arrow = new WorkspaceIconView(activity, WorkspaceIconView.CHEVRON_RIGHT,
+                Workspace.COLOR_MUTED);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        crumbs.addView(arrow, new LinearLayout.LayoutParams(dp(12), dp(12)));
+    }
+
     private void showVolumes() {
         folder = null;
         volume = null;
-        path.setText(R.string.cl_storage_locations);
-        up.setVisibility(View.GONE);
+        renderPath();
         header.primary.setEnabled(false);
         entries = Collections.emptyList();
         adapter.notifyDataSetChanged();
@@ -115,7 +160,6 @@ final class LocalFolderPicker {
     private void open(LocalStorageAccess.Volume nextVolume, File next) {
         if (loading || next == null) return;
         loading = true;
-        up.setEnabled(false);
         header.primary.setEnabled(false);
         new Thread(() -> {
             try {
@@ -132,16 +176,13 @@ final class LocalFolderPicker {
                             List<LocalStoragePaths.PickerEntry> items) {
         if (!dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
         loading = false;
-        up.setEnabled(true);
         if (items == null) {
             CodeLoveNotice.error(activity, R.string.cl_folder_unavailable);
         } else {
             folder = next;
             volume = nextVolume;
             entries = items;
-            path.setText(folder.getAbsolutePath());
-            up.setVisibility(View.VISIBLE);
-            up.setText(folder.equals(volume.root) ? R.string.cl_storage_locations : R.string.cl_storage_parent);
+            renderPath();
             adapter.notifyDataSetChanged();
             list.setSelection(0);
         }

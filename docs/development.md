@@ -179,4 +179,4 @@ Move the open, saved Lua file through its context menu. Check that the editor re
 
 ## Project folder picker (1.5.0)
 
-The picker lists folders first, then muted files for reference. Only folders open. The checkmark selects the current folder. The internal `.codelove` directory is hidden. Create subfolders from the explorer. Verify navigation, empty folders, a folder containing only files and dismissal during loading on Android.
+The picker lists folders first, then muted files for reference. Only folders open. The checkmark selects the current folder. The compact path scrolls horizontally to the current folder. Tap an ancestor to jump to it or Home to return to the volume root. At the root, tap Storage locations to switch volumes. Verify long paths and volume switching on Android. The internal `.codelove` directory is hidden. Create subfolders from the explorer. Verify navigation, empty folders, a folder containing only files and dismissal during loading on Android.

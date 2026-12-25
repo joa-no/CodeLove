@@ -6,6 +6,7 @@ package org.love2d.android;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
@@ -26,6 +27,17 @@ final class LocalStoragePaths {
         if (!canonicalInside(volume, file)) return false;
         File android = new File(volume, "Android");
         return !inside(new File(android, "data"), file) && !inside(new File(android, "obb"), file);
+    }
+
+    /** Display path for a validated folder. The picker renders the volume separately. */
+    static List<File> breadcrumbs(File volume, File folder) {
+        if (!inside(volume, folder)) return Collections.emptyList();
+        List<File> parts = new ArrayList<>();
+        for (File part = folder; !part.equals(volume); part = part.getParentFile()) {
+            parts.add(part);
+        }
+        Collections.reverse(parts);
+        return parts;
     }
 
     static final class PickerEntry {
