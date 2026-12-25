@@ -551,7 +551,7 @@ final class WorkspaceFiles {
             labels.add(activity.getString(R.string.cl_rename));
             actions.add(() -> rename(file));
             labels.add(activity.getString(R.string.cl_delete));
-            actions.add(() -> delete(file));
+            actions.add(() -> delete(row));
             if (host.project() != null && isInside(file, host.project())) {
                 labels.add(activity.getString(R.string.cl_move_to));
                 actions.add(() -> showMoveDestinationMenu(row));
@@ -725,8 +725,9 @@ final class WorkspaceFiles {
     /** Execute only confirmed document identities, with one tab preflight and one final refresh. */
     private void performFileBatch(ProjectStorage storage, List<Row> rows, File destination, String destinationId) {
         if (!canStartBatch(storage) || rows.isEmpty()) return;
+        final boolean singleDelete = destination == null && !fileSelectionMode && rows.size() == 1;
         for (Row row : rows) {
-            if (!selectableRow(row) || !host.editor().closeTabsInside(row.file)) return;
+            if (!selectableRow(row) || !host.editor().canCloseTabsInside(row.file)) return;
         }
         final boolean move = destination != null;
         host.playback.cancelPendingPlayback();
@@ -797,6 +798,7 @@ final class WorkspaceFiles {
                         || activity.isFinishing() || activity.isDestroyed()) return;
                 progress.dismiss();
                 for (Row row : completed) {
+                    host.editor().closeTabsInside(row.file);
                     if (move) updateExpandedAfterMove(row.file, new File(destination, row.file.getName()), destination);
                     else expanded.removeIf(path -> isInside(new File(path), row.file));
                 }
@@ -804,6 +806,11 @@ final class WorkspaceFiles {
                 renderTree();
                 host.saveState();
                 host.updatePlayButton();
+                if (singleDelete) {
+                    if (completed.isEmpty()) CodeLoveNotice.error(activity, R.string.cl_cannot_delete);
+                    else if (!cleanupFailed.isEmpty()) CodeLoveNotice.error(activity, R.string.cl_node_delete_metadata_failed);
+                    return;
+                }
                 String detail = activity.getString(R.string.cl_batch_result_count, completed.size(), rows.size());
                 if (!passed) detail += "\n\n" + activity.getString(R.string.cl_batch_not_started);
                 if (!failed.isEmpty()) detail += "\n\n" + activity.getString(R.string.cl_batch_failed)
@@ -1162,38 +1169,53 @@ final class WorkspaceFiles {
         host.saveState();
     }
 
-    private void delete(final File target) {
-        String what = "\"" + target.getName() + "\"";
-        boolean targetIsDirectory = host.storage() != null
-            && host.storage().contains(target)
-            ? host.storage().isDirectory(target)
-            : target.isDirectory();
-        String message = targetIsDirectory
-            ? activity.getString(R.string.cl_confirm_delete_folder, what)
-            : activity.getString(R.string.cl_confirm_delete_file, what);
-        host.overlay().confirm(message, activity.getString(R.string.cl_delete), () -> doDelete(target));
+    private void delete(Row row) {
+        ProjectStorage storage = host.storage();
+        String what = "\"" + row.file.getName() + "\"";
+        String message = activity.getString(row.dir ? R.string.cl_confirm_delete_folder
+                : R.string.cl_confirm_delete_file, what);
+        host.overlay().confirm(message, activity.getString(R.string.cl_delete), () -> {
+            if (storage != null) {
+                performFileBatch(storage, java.util.Collections.singletonList(row), null, null);
+            } else if (host.storage() == null && !batchInProgress && host.editor().canCloseTabsInside(row.file)) {
+                deleteLocal(row.file);
+            }
+        });
     }
 
-    private void doDelete(File target) {
-        boolean isActiveProject = host.project() != null && sameFile(target, host.project());
-        if (host.editor().hasTabInside(target) && !host.editor().closeTabsInside(target)) return;
-
+    private void deleteLocal(File target) {
         host.playback.cancelPendingPlayback();
-        boolean ok;
-        if (host.storage() != null && host.storage().contains(target)) {
-            ok = host.storage().delete(target,
-                    () -> CodeLoveNotice.error(activity, R.string.cl_node_delete_metadata_failed));
-        } else {
-            ok = FileOps.deleteRecursive(target);
-        }
+        batchInProgress = true;
+        Dialog progress = CodeLoveModal.progress(activity, activity.getString(R.string.cl_delete),
+                activity.getString(R.string.cl_batch_working));
+        new Thread(() -> {
+            boolean deleted;
+            try {
+                deleted = FileOps.deleteRecursive(target);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Local deletion failed", error);
+                deleted = false;
+            }
+            final boolean ok = deleted;
+            activity.runOnUiThread(() -> {
+                batchInProgress = false;
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                progress.dismiss();
+                if (!host.isDisposed() && host.isCurrent() && host.storage() == null) finishLocalDelete(target, ok);
+            });
+        }, "CodeLove-LocalDelete").start();
+    }
+
+    private void finishLocalDelete(File target, boolean ok) {
         if (!ok) {
             CodeLoveNotice.error(activity, R.string.cl_cannot_delete);
             return;
         }
 
+        host.editor().closeTabsInside(target);
         expanded.remove(target.getAbsolutePath());
 
-        if (isActiveProject) {
+        if (host.project() != null && sameFile(target, host.project())) {
             host.playback.deleteRuntimeProject();
             host.setProjectFile(null);
             host.setProjectStorage(null);

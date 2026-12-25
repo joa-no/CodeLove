@@ -1674,6 +1674,14 @@ final class CodeEditor {
 
     /** Mantem exclusao, movimento e renomeacao seguros para todas as abas. */
     boolean closeTabsInside(File target) {
+        return checkTabsInside(target, true);
+    }
+
+    boolean canCloseTabsInside(File target) {
+        return checkTabsInside(target, false);
+    }
+
+    private boolean checkTabsInside(File target, boolean close) {
         if (target == null) return true;
         snapshotActiveTab();
         ArrayList<String> affected = new ArrayList<>();
@@ -1692,7 +1700,7 @@ final class CodeEditor {
                 affected.add(path);
             }
         }
-        if (affected.isEmpty()) return true;
+        if (!close || affected.isEmpty()) return true;
         boolean activeRemoved = file != null && affected.contains(file.getAbsolutePath());
         for (String path : affected) {
             TabState tab = openTabs.remove(path);

@@ -571,10 +571,7 @@ final class WorkspaceProjects {
         host.playback.clearPlaying();
 
         host.editor().setStorage(storage);
-        if (storage != null) {
-        } else {
-            host.playback.deleteRuntimeProject();
-        }
+        if (storage == null) host.playback.deleteRuntimeProject();
 
         host.projectTitle().setText(projectDisplayName(project));
         host.placeholder().setVisibility(View.GONE);
