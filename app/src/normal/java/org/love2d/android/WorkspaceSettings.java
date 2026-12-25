@@ -194,20 +194,9 @@ final class WorkspaceSettings {
         rendererDividerLp.setMargins(0, host.dp(10), 0, host.dp(10));
         content.addView(rendererDivider, rendererDividerLp);
 
-        String currentFolderName = host.storage() != null
-            ? host.storage().getDisplayName() : null;
-        content.addView(buildSettingsRow(
-            WorkspaceIconView.FOLDER, activity.getString(R.string.cl_main_folder),
-            currentFolderName == null
-                ? activity.getString(R.string.cl_main_folder_choose)
-                : activity.getString(R.string.cl_main_folder_active, currentFolderName),
-            v -> {
-                if (settingsDialog != null) settingsDialog.dismiss();
-                host.projects.addExistingProject();
-            }));
-
         final ProjectStorage projectStorage = host.storage();
-        if (host.editor().hasPendingRecovery(projectStorage)) {
+        final boolean pendingRecovery = host.editor().hasPendingRecovery(projectStorage);
+        if (pendingRecovery) {
             View recoveryRow = buildSettingsRow(
                 WorkspaceIconView.UNDO, activity.getString(R.string.cl_recovery_title),
                 activity.getString(R.string.cl_recovery_settings_hint), v -> {
@@ -228,12 +217,14 @@ final class WorkspaceSettings {
             addProjectAction(content, recoveryRow);
         }
 
-        View folderDivider = new View(activity);
-        folderDivider.setBackgroundColor(COLOR_BORDER);
-        LinearLayout.LayoutParams folderDividerLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, host.dp(1)));
-        folderDividerLp.setMargins(0, host.dp(10), 0, host.dp(10));
-        content.addView(folderDivider, folderDividerLp);
+        if (pendingRecovery || previousProject != null) {
+            View recoveryDivider = new View(activity);
+            recoveryDivider.setBackgroundColor(COLOR_BORDER);
+            LinearLayout.LayoutParams recoveryDividerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, host.dp(1)));
+            recoveryDividerLp.setMargins(0, host.dp(10), 0, host.dp(10));
+            content.addView(recoveryDivider, recoveryDividerLp);
+        }
 
         content.addView(buildSettingsRow(
             WorkspaceIconView.RELOAD, activity.getString(R.string.cl_update_check),
