@@ -43,6 +43,19 @@ public final class EditorRecoveryStoreCheck {
         }
         awaitDraftQueue(store);
         require(!store.hasRecord(EditorRecoveryStore.DRAFT, target), "Discarded draft reappeared");
+
+        EditorRecoveryStore.Target moved = new EditorRecoveryStore.Target(
+                target.project, target.document, "sub/renamed.lua");
+        synchronized (EditorRecoveryStore.class) {
+            store.queueDraft(target, "base", "stale", unexpected);
+            store.checkpointDraft(moved, "base", "unsaved");
+        }
+        awaitDraftQueue(store);
+        EditorRecoveryStore.Record record = store.load(EditorRecoveryStore.DRAFT, moved);
+        require(moved.path.equals(record.target.path) && Arrays.equals(record.after, EditorTextCodec.encode("unsaved")),
+                "A stale checkpoint replaced the moved draft");
+        store.clearDraft(moved);
+        require(!store.hasRecord(EditorRecoveryStore.DRAFT, target), "Old path retained a second draft");
     }
 
     public static void main(String[] args) throws Exception {

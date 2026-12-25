@@ -774,10 +774,7 @@ final class WorkspaceFiles {
                             storage.verifyExplorerDocument(row.file, row.documentId, row.dir);
                             if (move) {
                                 storage.verifyExplorerDocument(destination, destinationId, true);
-                                for (ProjectStorage.Entry entry : storage.list(destination)) {
-                                    if (entry.name.equals(row.file.getName()))
-                                        throw new IOException("Destination already contains item");
-                                }
+                                storage.verifyMoveDestination(destination, row.file.getName());
                                 storage.move(row.file, destination);
                             } else if (!storage.delete(row.file, () ->
                                     cleanupFailed.add(relativePath(storage.getRoot(), row.file)))) {

@@ -247,6 +247,13 @@ final class ProjectStorage implements CodeEditor.Storage {
 
     synchronized void verifyExplorerDocument(File file, String documentId, boolean directory) throws IOException {
         if (documentId == null || !contains(file)) throw new IOException("Invalid explorer document");
+        if (isLocal()) {
+            Entry listed = requireEntry(file);
+            if (directory != listed.directory || !documentId.equals(listed.documentId))
+                throw new IOException("Explorer selection changed");
+            ((LocalProjectFileAccess) access).verifyListed(listed);
+            return;
+        }
         if (file.equals(projectRoot)) {
             if (!directory || !rootDocumentId.equals(documentId))
                 throw new IOException("Project identity changed");
@@ -834,7 +841,26 @@ final class ProjectStorage implements CodeEditor.Storage {
         return names;
     }
 
+    synchronized void verifyMoveDestination(File parent, String name) throws IOException {
+        if (isLocal()) {
+            if (((LocalProjectFileAccess) access).lookupChild(requireEntry(parent), name) != null)
+                throw new IOException("Destination already contains item");
+            return;
+        }
+        for (Entry entry : list(parent))
+            if (entry.name.equals(name)) throw new IOException("Destination already contains item");
+    }
+
     private File nodeChild(File parent, String name, boolean directory, boolean create) throws IOException {
+        if (isLocal() && !create) {
+            Entry item = ((LocalProjectFileAccess) access).lookupChild(requireEntry(parent), name);
+            if (item == null) return null;
+            if (item.directory != directory) throw new IOException("Conflicting Node metadata: " + name);
+            String cached = idByPath.get(item.file.getAbsolutePath());
+            if (cached != null && !item.documentId.equals(cached)) forgetRecursive(item.file);
+            remember(item.file, item.uri, item.documentId, directory);
+            return item.file;
+        }
         Entry found = null;
         for (Entry entry : list(parent)) {
             if (!name.equals(entry.name)) continue;
@@ -1120,6 +1146,12 @@ final class ProjectStorage implements CodeEditor.Storage {
 
     synchronized private void forgetRecursive(File file) {
         String path = file.getAbsolutePath();
+        if (Boolean.FALSE.equals(dirByPath.get(path))) {
+            uriByPath.remove(path);
+            idByPath.remove(path);
+            dirByPath.remove(path);
+            return;
+        }
         ArrayList<String> paths = new ArrayList<String>(uriByPath.keySet());
         for (String item : paths) {
             if (item.equals(path) || item.startsWith(path + File.separator)) {

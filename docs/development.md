@@ -169,6 +169,8 @@ The offline exporters rewrite the integer `org.love2d.android.EXPORT_RENDERER` a
 
 ## Explorer regression checks
 
-Open two files and edit one without saving. Delete the edited file externally and return. Only its tab should close. Verify that switching modes works and no draft reappears on restart. Repeat for a dirty diagram, a nested folder and deletion while the app is stopped. Move the source within the project or revoke storage access to check that the draft is retained.
+Open two files and edit one without saving. Delete the edited file externally and return. Only its tab should close. Verify that switching modes works and no draft reappears on restart. Repeat for a dirty diagram, a nested folder and deletion while the app is stopped. Move or rename an edited Lua file within the project, return and save. Check that the tab follows the verified identity, the draft survives and only the new path is written. Repeat with an edited diagram. If the source changed independently, another tab owns the destination or access was revoked, keep the pending edits separate.
+
+Select 480 local files and delete them together. Repeat with a move into a folder containing a conflicting filename. The preflight must stop the entire conflicting move. Local operations recheck each selected identity and destination directly. Legacy SAF projects retain provider listings.
 
 Select a saved file followed by a dirty Lua or Node file. Try moving and deleting both. Verify that both tabs stay open and all files remain unchanged. Repeat with a conflicting destination. On success, only completed items should lose their tabs. Delete a large folder from the context menu and verify that progress remains responsive, the tree refreshes and unrelated tabs stay open.

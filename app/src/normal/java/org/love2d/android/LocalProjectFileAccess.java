@@ -69,6 +69,16 @@ final class LocalProjectFileAccess implements ProjectFileAccess {
         return stat;
     }
 
+    void verifyListed(ProjectStorage.Entry item) throws IOException {
+        verify(item);
+    }
+
+    ProjectStorage.Entry lookupChild(ProjectStorage.Entry parent, String name) throws IOException {
+        File path = child(parent, name);
+        if (Files.notExists(path.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
+        return entry(path);
+    }
+
     ProjectStorage.Entry entry(File file) throws IOException {
         return entry(file, inspect(file));
     }

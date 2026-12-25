@@ -283,7 +283,7 @@ final class WorkspaceSettings {
         legal.setGravity(Gravity.CENTER);
         legal.setOrientation(LinearLayout.HORIZONTAL);
         TextView terms = settingsFooterLink(R.string.cl_settings_terms, () ->
-            openSettingsLink("https://github.com/joa-no/CodeLove/blob/66ef26cecb9dfc2f6e687f830d53668931eb68b1/TERMS.md"));
+            openSettingsLink("https://github.com/joa-no/CodeLove/blob/99f5f9ae35697e6d658215f8e0bcac63fff8f17d/TERMS.md"));
         TextView credits = settingsFooterLink(R.string.cl_settings_licenses_credits, () -> {
             if (settingsDialog != null) settingsDialog.dismiss();
             showAbout();

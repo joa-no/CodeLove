@@ -1544,28 +1544,47 @@ final class CodeEditor {
                 EditorRecoveryStore.Target resolvedTarget = projectStorage.recoveryTarget(resolved);
                 boolean identityChanged = tab.recoveryTarget == null
                         || !tab.recoveryTarget.sameDocument(resolvedTarget);
-                if (tab.dirty) {
-                    if (identityChanged || !resolved.equals(tab.file) || !current.equals(tab.original)) {
+                boolean moved = !resolved.equals(tab.file);
+                boolean pending = tab.dirty || graphIsDirty(tab);
+                if (pending && (moved || identityChanged)) {
+                    // A path alone must never transfer unsaved work to another file.
+                    if (!projectStorage.isLocal() || identityChanged || !current.equals(tab.original)
+                            || openTabs.containsKey(resolved.getAbsolutePath())
+                            || (graphIsDirty(tab) && !resolved.getName().toLowerCase(Locale.ROOT).endsWith(".lua"))) {
+                        conflict = true;
+                        if (key.equals(active)) unavailableActive = key;
+                        continue;
+                    }
+                }
+                if (tab.dirty && !moved) {
+                    if (!current.equals(tab.original)) {
                         conflict = true;
                         if (key.equals(active)) unavailableActive = key;
                     }
                     continue;
                 }
-                if (!resolved.equals(tab.file) || identityChanged) {
-                    if (graphIsDirty(tab)) {
-                        conflict = true;
-                        if (key.equals(active)) unavailableActive = key;
-                        continue;
-                    }
+                if (moved || identityChanged) {
                     try {
-                        projectStorage.reconcileMovedNodeMetadata(tab.file, resolved, tab.recoveryTarget, resolvedTarget, current);
+                        if (!tab.dirty)
+                            projectStorage.reconcileMovedNodeMetadata(tab.file, resolved, tab.recoveryTarget, resolvedTarget, current);
                     } catch (IOException | RuntimeException error) {
                         Log.w(TAG, "Cannot move associated Node metadata", error);
                         CodeLoveNotice.error(activity, R.string.cl_node_cleanup_failed);
                     }
-                    nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
                     TabState renamed = new TabState(resolved, tab.storage, current);
-                    reconcileCleanNodeMetadata(renamed, current);
+                    if (pending && !resolvedTarget.sameDocument(renamed.recoveryTarget)) {
+                        conflict = true;
+                        continue;
+                    }
+                    if (tab.dirty) {
+                        // Draft keys use document identity. Replace its path without deleting the old record first.
+                        recovery.checkpointDraft(resolvedTarget, tab.original, tab.text);
+                        renamed.text = renamed.lastCheckpoint = tab.text;
+                        renamed.dirty = true;
+                    } else {
+                        nodeEditor.forgetCleanGraph(tab.file, tab.recoveryTarget);
+                        reconcileCleanNodeMetadata(renamed, current);
+                    }
                     renamed.selection = tab.selection;
                     renamed.scrollY = tab.scrollY;
                     openTabs.remove(key);

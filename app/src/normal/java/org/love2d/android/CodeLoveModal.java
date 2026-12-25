@@ -114,7 +114,7 @@ final class CodeLoveModal {
         header.addView(manual, manualParams);
         manual.setOnClickListener(v -> {
             // Keep the manual aligned with this release, including development builds.
-            String url = "https://github.com/joa-no/CodeLove/blob/22d46750e6e3b816915176e16d615c1041f30575/docs/node-editor/"
+            String url = "https://github.com/joa-no/CodeLove/blob/47df15086d9fdf01a0b0b2c987ff1037e68de5d6/docs/node-editor/"
                     + activity.getString(R.string.cl_node_help_manual_file);
             try {
                 activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
