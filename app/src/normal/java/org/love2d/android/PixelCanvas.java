@@ -24,7 +24,7 @@ final class PixelCanvas extends View {
     private Bitmap bitmap;
     private float scale, left, top, focusX, focusY, span;
     private int lastX, lastY;
-    private boolean navigating, drawing;
+    private boolean navigating, drawing, customView;
 
     PixelCanvas(PixelEditorActivity host, PixelDocument doc) {
         super(host);
@@ -52,13 +52,28 @@ final class PixelCanvas extends View {
         invalidate();
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) { fit(); }
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        if (w <= 0 || h <= 0) return;
+        if (!customView || oldW <= 0 || oldH <= 0) {
+            fit();
+            return;
+        }
+        // Keep the same sprite pixel under the center when the device rotates.
+        float centerX = (oldW / 2f - left) / scale;
+        float centerY = (oldH / 2f - top) / scale;
+        scale = boundedScale(scale);
+        left = w / 2f - centerX * scale;
+        top = h / 2f - centerY * scale;
+        constrainPan();
+        reportZoom();
+    }
 
     private float fitScale() {
         return Math.min(getWidth() / (float) doc.width(), getHeight() / (float) doc.height()) * .96f;
     }
 
     void fit() {
+        customView = false;
         scale = fitScale();
         left = (getWidth() - doc.width() * scale) / 2;
         top = (getHeight() - doc.height() * scale) / 2;
@@ -66,7 +81,7 @@ final class PixelCanvas extends View {
         invalidate();
     }
 
-    private void reportZoom() {
+    void reportZoom() {
         host.zoom.setText(Math.max(1, Math.round(scale * 100)) + "%");
     }
 
@@ -97,19 +112,29 @@ final class PixelCanvas extends View {
         lastY = y;
     }
 
+    private float boundedScale(float value) {
+        float fit = fitScale();
+        return Math.max(fit / 2, Math.min(Math.max(host.dp(96), fit * 4), value));
+    }
+
+    private void constrainPan() {
+        float w = doc.width() * scale, h = doc.height() * scale;
+        float marginX = Math.min(host.dp(32), Math.min(w, getWidth()) / 2);
+        float marginY = Math.min(host.dp(32), Math.min(h, getHeight()) / 2);
+        left = Math.max(marginX - w, Math.min(getWidth() - marginX, left));
+        top = Math.max(marginY - h, Math.min(getHeight() - marginY, top));
+    }
+
     private void navigate(MotionEvent e, boolean start) {
         float x = (e.getX(0) + e.getX(1)) / 2, y = (e.getY(0) + e.getY(1)) / 2;
         float distance = Math.max(1f, (float) Math.hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)));
         if (!start) {
-            float next = Math.max(fitScale() / 2, Math.min(Math.max(host.dp(96), fitScale() * 4),
-                    scale * distance / span));
+            customView = true;
+            float next = boundedScale(scale * distance / span);
             left = x - (focusX - left) * next / scale;
             top = y - (focusY - top) * next / scale;
             scale = next;
-            left = Math.max(Math.min(host.dp(32), doc.width()*scale/2) - doc.width()*scale,
-                    Math.min(getWidth() - host.dp(32), left));
-            top = Math.max(Math.min(host.dp(32), doc.height()*scale/2) - doc.height()*scale,
-                    Math.min(getHeight() - host.dp(32), top));
+            constrainPan();
             reportZoom();
             invalidate();
         }

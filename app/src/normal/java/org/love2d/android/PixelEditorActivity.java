@@ -53,7 +53,6 @@ public final class PixelEditorActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Workspace.configureTheme(this);
-        Workspace.applySavedOrientation(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(COLOR_OUTER);
         root.setFitsSystemWindows(true);
@@ -200,7 +199,7 @@ public final class PixelEditorActivity extends Activity {
         body.addView(panel, landscape ? new LayoutParams(Math.min(dp(224), width / 3), -1)
                 : new LayoutParams(-1, Math.min(dp(254), height * 38 / 100)));
         panel.setVisibility(collapsed ? View.GONE : View.VISIBLE);
-        canvas.post(canvas::fit);
+        canvas.post(canvas::reportZoom);
         update();
     }
 

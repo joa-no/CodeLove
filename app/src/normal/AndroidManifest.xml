@@ -29,6 +29,7 @@
         <!-- Area de desenvolvimento sem SDL. -->
         <activity
             android:name=".PixelEditorActivity"
+            android:screenOrientation="fullUser"
             android:label="@string/px_editor"
             android:exported="false"
             android:enableOnBackInvokedCallback="false"
