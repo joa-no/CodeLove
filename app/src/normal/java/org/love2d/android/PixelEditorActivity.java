@@ -174,18 +174,10 @@ public final class PixelEditorActivity extends Activity {
         save = icon(header, WorkspaceIconView.SAVE, R.string.px_save, this::saveImage);
         LinearLayout body = box(!landscape);
         page.addView(body, new LayoutParams(-1, 0, 1));
-        LinearLayout workspace = box(false);
-        body.addView(workspace, landscape ? new LayoutParams(0, -1, 1) : new LayoutParams(-1, 0, 1));
-        LinearLayout rail = box(true);
-        ScrollView railScroll = new ScrollView(this);
-        railScroll.addView(rail);
-        workspace.addView(railScroll, dp(48), -1);
-        for (int i = 0; i < tools.length; i++) {
-            PixelCanvas.Tool tool = PixelCanvas.Tool.values()[i];
-            tools[i] = icon(rail, TOOL_ICONS[i], TOOL_LABELS[i], () -> { canvas.tool = tool; update(); });
-        }
         FrameLayout stage = new FrameLayout(this);
-        workspace.addView(stage, new LayoutParams(0, -1, 1));
+        // Keep both fingers on the canvas if a pinch crosses a floating tool.
+        stage.setMotionEventSplittingEnabled(false);
+        body.addView(stage, landscape ? new LayoutParams(0, -1, 1) : new LayoutParams(-1, 0, 1));
         zoom = text("", 12, false);
         zoom.setGravity(Gravity.CENTER);
         zoom.setBackground(CodeLoveModal.background(this, COLOR_FIELD, 9, true));
@@ -193,6 +185,22 @@ public final class PixelEditorActivity extends Activity {
         FrameLayout.LayoutParams drawing = new FrameLayout.LayoutParams(-1, -1);
         if (!landscape) drawing.bottomMargin = dp(34);
         stage.addView(canvas, drawing);
+
+        LinearLayout rail = box(true);
+        for (int i = 0; i < tools.length; i++) {
+            PixelCanvas.Tool tool = PixelCanvas.Tool.values()[i];
+            tools[i] = icon(rail, TOOL_ICONS[i], TOOL_LABELS[i], () -> { canvas.tool = tool; update(); });
+        }
+        ScrollView railScroll = new ScrollView(this) {
+            @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+                // Let touches in the gaps reach the canvas when all tools fit.
+                return (canScrollVertically(-1) || canScrollVertically(1)) && super.onTouchEvent(event);
+            }
+        };
+        railScroll.setBackgroundColor(Color.TRANSPARENT);
+        railScroll.setVerticalScrollBarEnabled(false);
+        railScroll.addView(rail);
+        stage.addView(railScroll, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT));
         stage.addView(zoom, new FrameLayout.LayoutParams(dp(60), dp(32), Gravity.RIGHT | Gravity.BOTTOM));
         ScrollView panel = new ScrollView(this);
         panel.setBackground(CodeLoveModal.background(this, COLOR_PANEL, 14, true));
