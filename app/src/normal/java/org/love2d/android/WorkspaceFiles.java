@@ -1308,7 +1308,9 @@ final class WorkspaceFiles {
             ProjectStorage storage = host.storage();
             if (PixelFile.supported(mime) && storage != null && storage.isLocal() && storage.contains(file)) {
                 Intent chooser = Intent.createChooser(view, null);
-                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS,
+                // Initial targets can occupy a separate page on One UI. Let the resolver
+                // rank the private editor alongside the normal image viewers instead.
+                chooser.putExtra(Intent.EXTRA_ALTERNATE_INTENTS,
                         new Intent[]{PixelFile.intent(activity, storage, file, false)});
                 activity.startActivity(chooser);
             } else {
