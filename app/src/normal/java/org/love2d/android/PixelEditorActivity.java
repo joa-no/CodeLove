@@ -21,7 +21,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.LinearLayout.LayoutParams;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.io.IOException;
@@ -269,7 +268,7 @@ public final class PixelEditorActivity extends Activity {
         panel.addView(line, params);
     }
 
-    private static String format(int color) {
+    static String format(int color) {
         return Color.alpha(color) == 255 ? String.format(Locale.ROOT, "#%06X", color & 0xffffff)
                 : String.format(Locale.ROOT, "#%08X", color);
     }
@@ -355,54 +354,12 @@ public final class PixelEditorActivity extends Activity {
 
     private void colorDialog() {
         LinearLayout content = box(true);
-        int[] value = {canvas.color};
-        View sample = new View(this);
-        content.addView(sample, -1, dp(32));
-        EditText input = field(content, format(value[0]), InputType.TYPE_CLASS_TEXT
+        EditText input = field(content, format(canvas.color), InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 9);
-        SeekBar[] bars = new SeekBar[4];
-        for (int i = 0; i < bars.length; i++) {
-            LinearLayout row = box(false);
-            row.addView(text("RGBA".substring(i, i + 1), 14, true), dp(24), -2);
-            SeekBar bar = new SeekBar(this);
-            bars[i] = bar;
-            bar.setMax(255);
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(COLOR_FOLDER));
-            bar.setThumbTintList(android.content.res.ColorStateList.valueOf(COLOR_FOLDER));
-            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                public void onStartTrackingTouch(SeekBar b) {}
-                public void onStopTrackingTouch(SeekBar b) {}
-                public void onProgressChanged(SeekBar b, int p, boolean user) {
-                    if (user) input.setText(format(Color.argb(bars[3].getProgress(), bars[0].getProgress(),
-                            bars[1].getProgress(), bars[2].getProgress())));
-                }
-            });
-            row.addView(bar, new LayoutParams(0, dp(42), 1));
-            content.addView(row);
-        }
-        input.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            public void afterTextChanged(android.text.Editable s) {
-                String code = s.toString();
-                if (!code.matches("#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")) {
-                    input.setError(getString(R.string.px_hex));
-                    return;
-                }
-                input.setError(null);
-                int c = Color.parseColor(code.startsWith("#") ? code : "#" + code);
-                value[0] = c;
-                sample.setBackgroundColor(c);
-                bars[0].setProgress(Color.red(c));
-                bars[1].setProgress(Color.green(c));
-                bars[2].setProgress(Color.blue(c));
-                bars[3].setProgress(Color.alpha(c));
-            }
-        });
-        input.setText(format(canvas.color));
+        PixelColorControls controls = new PixelColorControls(this, content, input, canvas.color);
         showForm(R.string.px_color, content, () -> {
             if (input.getError() != null) return false;
-            canvas.color = value[0];
+            canvas.color = controls.color();
             return true;
         });
     }
