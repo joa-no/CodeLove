@@ -43,6 +43,13 @@ final class WorkspaceIconView extends View {
     static final int NODE_LINK = 29;
     static final int COPY = 30;
     static final int HOME = 31;
+    static final int BACK = 32;
+    static final int IMAGE = 33;
+    static final int GRID = 34;
+    static final int PENCIL = 35;
+    static final int ERASER = 36;
+    static final int FILL = 37;
+    static final int PICK = 38;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -70,6 +77,90 @@ final class WorkspaceIconView extends View {
 
         // Desenho em uma grade de 24 x 24.
         switch (kind) {
+            case BACK:
+                path.moveTo(20, 12);
+                path.lineTo(4, 12);
+                path.moveTo(11, 5);
+                path.lineTo(4, 12);
+                path.lineTo(11, 19);
+                break;
+            case IMAGE:
+                path.moveTo(3, 3);
+                path.lineTo(21, 3);
+                path.lineTo(21, 21);
+                path.lineTo(3, 21);
+                path.close();
+                path.moveTo(3, 17);
+                path.lineTo(9, 11);
+                path.lineTo(14, 16);
+                path.lineTo(18, 12);
+                path.lineTo(21, 15);
+                path.addCircle(15, 8, 1.5f, Path.Direction.CW);
+                break;
+            case GRID:
+                path.moveTo(3, 3);
+                path.lineTo(21, 3);
+                path.lineTo(21, 21);
+                path.lineTo(3, 21);
+                path.close();
+                path.moveTo(12, 3);
+                path.lineTo(12, 21);
+                path.moveTo(3, 12);
+                path.lineTo(21, 12);
+                break;
+            case PENCIL:
+                path.moveTo(3, 21);
+                path.lineTo(4, 16);
+                path.lineTo(17, 3);
+                path.lineTo(21, 7);
+                path.lineTo(8, 20);
+                path.close();
+                path.moveTo(14, 6);
+                path.lineTo(18, 10);
+                break;
+            case ERASER:
+                path.moveTo(3, 14);
+                path.lineTo(14, 3);
+                path.lineTo(21, 10);
+                path.lineTo(10, 21);
+                path.lineTo(9, 21);
+                path.close();
+                path.moveTo(8, 9);
+                path.lineTo(15, 16);
+                path.moveTo(10, 21);
+                path.lineTo(21, 21);
+                break;
+            case FILL:
+                path.moveTo(2, 12);
+                path.lineTo(10, 4);
+                path.lineTo(18, 12);
+                path.lineTo(10, 20);
+                path.close();
+                path.moveTo(6, 2);
+                path.lineTo(12, 8);
+                path.moveTo(3, 12);
+                path.lineTo(17, 12);
+                path.moveTo(20, 15);
+                path.lineTo(18, 19);
+                path.lineTo(19, 21);
+                path.lineTo(21, 21);
+                path.lineTo(22, 19);
+                path.close();
+                break;
+            case PICK:
+                path.moveTo(3, 21);
+                path.lineTo(4, 16);
+                path.lineTo(13, 7);
+                path.lineTo(17, 11);
+                path.lineTo(8, 20);
+                path.close();
+                path.moveTo(11, 5);
+                path.lineTo(19, 13);
+                path.moveTo(14, 7);
+                path.lineTo(18, 3);
+                path.lineTo(21, 6);
+                path.lineTo(17, 10);
+                break;
             case HOME:
                 path.moveTo(2, 11);
                 path.lineTo(12, 2);

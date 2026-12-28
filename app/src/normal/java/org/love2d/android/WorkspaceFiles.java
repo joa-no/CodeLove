@@ -955,11 +955,35 @@ final class WorkspaceFiles {
             final String folderId = storage.explorerDocumentId(folder);
             host.overlay().chooseFileEditor(
                     () -> newFileName(folder, false, storage, folderId),
-                    () -> newFileName(folder, true, storage, folderId));
+                    () -> newFileName(folder, true, storage, folderId),
+                    storage.isLocal() ? () -> newSprite(folder, storage, folderId) : null);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot identify file destination", error);
             CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
         }
+    }
+
+    private static String spriteName(String name) {
+        return name.toLowerCase(Locale.ROOT).endsWith(".png") ? name : name + ".png";
+    }
+
+    private void newSprite(File folder, ProjectStorage storage, String folderId) {
+        host.overlay().askText(activity.getString(R.string.cl_add_file_in, folder.getName()),
+                "", activity.getString(R.string.cl_create), true,
+                name -> !isSafeName(name) || name.equalsIgnoreCase(".png")
+                        ? activity.getString(R.string.cl_invalid_file_name)
+                        : translatedNameError(FileOps.checkName(folder, spriteName(name))),
+                name -> {
+                    if (host.isDisposed() || host.storage() != storage) return;
+                    try {
+                        storage.verifyExplorerDocument(folder, folderId, true);
+                        host.playback.cancelPendingPlayback();
+                        activity.startActivity(PixelFile.intent(activity, storage,
+                                new File(folder, spriteName(name)), true));
+                    } catch (IOException | RuntimeException error) {
+                        CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+                    }
+                });
     }
 
     private void newFileName(final File folder, boolean visual, ProjectStorage storage, String folderId) {
@@ -1281,7 +1305,15 @@ final class WorkspaceFiles {
             view.setDataAndType(uri, mime);
             view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             view.setClipData(android.content.ClipData.newRawUri(file.getName(), uri));
-            activity.startActivity(view);
+            ProjectStorage storage = host.storage();
+            if (PixelFile.supported(mime) && storage != null && storage.isLocal() && storage.contains(file)) {
+                Intent chooser = Intent.createChooser(view, null);
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS,
+                        new Intent[]{PixelFile.intent(activity, storage, file, false)});
+                activity.startActivity(chooser);
+            } else {
+                activity.startActivity(view);
+            }
         } catch (android.content.ActivityNotFoundException e) {
             CodeLoveNotice.error(activity, R.string.cl_external_media_no_app);
         } catch (Exception e) {

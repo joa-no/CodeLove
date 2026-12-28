@@ -180,3 +180,19 @@ Move the open, saved Lua file through its context menu. Check that the editor re
 ## Project folder picker (1.5.0)
 
 The picker lists folders first, then muted files for reference. Only folders open. The checkmark selects the current folder. The compact path scrolls horizontally to the current folder. Tap an ancestor to jump to it or Home to return to the volume root. At the root, tap Storage locations to switch volumes. Verify long paths and volume switching on Android. The internal `.codelove` directory is hidden. Create subfolders from the explorer. Verify navigation, empty folders, a folder containing only files and dismissal during loading on Android.
+
+## Pixel Editor (1.5.0)
+
+In a local project, use **+ → New file → Pixel Editor** for a transparent 32 × 32 PNG, or tap a PNG, JPEG or WebP and choose Pixel Editor in the Android chooser. The private activity is editor-only. External viewers keep read-only access. Legacy SAF workspaces keep their existing viewer flow. Static images are limited to 1024 pixels per side and 8 MiB encoded. A new file appears on disk only after Save. Existing static PNGs are re-encoded as raster pixels without preserving ancillary metadata. JPEG and WebP edits go to a separate PNG. The activity checks the project and parent identities, verifies the staged PNG and checks the original bytes and identity before replacement. As with other filesystem operations, the final check and rename are separate operations.
+
+Draw with one finger. Two fingers pan and pinch without keeping a stray mark. Tap the zoom percentage to fit, the image icon by the filename to toggle properties, the color field for RGBA or hex, and Image for nearest-neighbor resizing. The inspector is on the right in landscape and below the canvas in portrait. Each gesture is one history step. Undo history and unsaved changes are in memory only. Back asks before discarding changes.
+
+Run the model checks with Java 17 from the repository root:
+
+```sh
+out=$(mktemp -d)
+javac --release 17 -d "$out" app/src/normal/java/org/love2d/android/PixelDocument.java app/src/testOffline/java/org/love2d/android/PixelDocumentCheck.java
+java -cp "$out" org.love2d.android.PixelDocumentCheck
+```
+
+On Android verify both orientations, themes and locales, new PNG cancellation and save, transparency after reopening, external viewer selection, copy naming, conflicting external edits and missing storage. Verify the original image remains unchanged on cancellation and the explorer refreshes after returning.

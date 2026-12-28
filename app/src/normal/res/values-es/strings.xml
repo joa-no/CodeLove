@@ -689,4 +689,27 @@
     <string name="cl_storage_legacy_wrong_folder">Selecciona la misma carpeta autorizada anteriormente.</string>
     <string name="cl_export_renderer">Renderizador</string>
     <string name="cl_export_renderer_auto">Automático</string>
+    <string name="px_editor">Pixel Editor</string>
+    <string name="px_create">Crear una imagen PNG transparente.</string>
+    <string name="px_pencil">Lápiz</string>
+    <string name="px_eraser">Borrador</string>
+    <string name="px_fill">Rellenar</string>
+    <string name="px_pick">Cuentagotas</string>
+    <string name="px_panel">Mostrar u ocultar propiedades</string>
+    <string name="px_grid">Alternar cuadrícula</string>
+    <string name="px_save">Guardar imagen</string>
+    <string name="px_saved">Imagen guardada</string>
+    <string name="px_color">Color</string>
+    <string name="px_image">Imagen</string>
+    <string name="px_size">Tamaño del lápiz</string>
+    <string name="px_eraser_size">Tamaño del borrador</string>
+    <string name="px_apply">Aplicar</string>
+    <string name="px_width">Ancho (px)</string>
+    <string name="px_height">Alto (px)</string>
+    <string name="px_hex">Usa #RRGGBB o #AARRGGBB.</string>
+    <string name="px_limits">Indica de 1 a 1024 píxeles por lado.</string>
+    <string name="px_open_error">No se pudo abrir la imagen. Usa PNG, JPEG o WebP estático de hasta 1024 × 1024 px y 8 MB.</string>
+    <string name="px_changed">La imagen cambió o el nombre ya está en uso. No se sobrescribió ningún archivo.</string>
+    <string name="px_copy">Los cambios se guardarán en una copia PNG llamada %1$s.</string>
+    <string name="px_discard">¿Descartar los cambios sin guardar en la imagen?</string>
 </resources>

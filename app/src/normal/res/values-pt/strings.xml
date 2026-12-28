@@ -689,4 +689,27 @@
     <string name="cl_storage_legacy_wrong_folder">Selecione a mesma pasta autorizada anteriormente.</string>
     <string name="cl_export_renderer">Renderizador</string>
     <string name="cl_export_renderer_auto">Automático</string>
+    <string name="px_editor">Pixel Editor</string>
+    <string name="px_create">Criar uma imagem PNG transparente.</string>
+    <string name="px_pencil">Lápis</string>
+    <string name="px_eraser">Borracha</string>
+    <string name="px_fill">Preencher</string>
+    <string name="px_pick">Conta-gotas</string>
+    <string name="px_panel">Mostrar ou ocultar propriedades</string>
+    <string name="px_grid">Alternar grade</string>
+    <string name="px_save">Salvar imagem</string>
+    <string name="px_saved">Imagem salva</string>
+    <string name="px_color">Cor</string>
+    <string name="px_image">Imagem</string>
+    <string name="px_size">Tamanho do lápis</string>
+    <string name="px_eraser_size">Tamanho da borracha</string>
+    <string name="px_apply">Aplicar</string>
+    <string name="px_width">Largura (px)</string>
+    <string name="px_height">Altura (px)</string>
+    <string name="px_hex">Use #RRGGBB ou #AARRGGBB.</string>
+    <string name="px_limits">Informe de 1 a 1024 pixels por lado.</string>
+    <string name="px_open_error">Não foi possível abrir a imagem. Use PNG, JPEG ou WebP estático de até 1024 × 1024 px e 8 MB.</string>
+    <string name="px_changed">A imagem mudou ou o nome já está em uso. Nenhum arquivo foi sobrescrito.</string>
+    <string name="px_copy">As alterações serão salvas em uma cópia PNG chamada %1$s.</string>
+    <string name="px_discard">Descartar alterações não salvas na imagem?</string>
 </resources>

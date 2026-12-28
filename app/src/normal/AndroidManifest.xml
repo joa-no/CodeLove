@@ -28,6 +28,14 @@
 
         <!-- Area de desenvolvimento sem SDL. -->
         <activity
+            android:name=".PixelEditorActivity"
+            android:label="@string/px_editor"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+
+        <activity
             android:name=".EditorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"

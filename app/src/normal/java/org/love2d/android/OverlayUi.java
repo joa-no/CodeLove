@@ -186,7 +186,7 @@ final class OverlayUi {
         scrim.addView(card, lp);
     }
 
-    void chooseFileEditor(Runnable code, Runnable node) {
+    void chooseFileEditor(Runnable code, Runnable node, Runnable pixel) {
         FrameLayout scrim = openScrim(0x99000000);
         fitTextToViewport = true;
         applyTextViewportInsets();
@@ -206,6 +206,8 @@ final class OverlayUi {
                 R.string.cl_create_code_detail, code);
         addEditorChoice(options, WorkspaceIconView.NODE, R.string.cl_create_node_file,
                 R.string.cl_create_node_detail, node);
+        if (pixel != null) addEditorChoice(options, WorkspaceIconView.IMAGE, R.string.px_editor,
+                R.string.px_create, pixel);
         scroll.addView(options);
         card.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
         int width = Math.max(1, Math.min(dp(360), root.getWidth() - viewportLeft - viewportRight - dp(32)));

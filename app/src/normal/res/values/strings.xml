@@ -689,4 +689,27 @@
     <string name="cl_storage_legacy_wrong_folder">Select the same previously authorized folder.</string>
     <string name="cl_export_renderer">Renderer</string>
     <string name="cl_export_renderer_auto">Automatic</string>
+    <string name="px_editor">Pixel Editor</string>
+    <string name="px_create">Create a transparent PNG image.</string>
+    <string name="px_pencil">Pencil</string>
+    <string name="px_eraser">Eraser</string>
+    <string name="px_fill">Fill</string>
+    <string name="px_pick">Eyedropper</string>
+    <string name="px_panel">Show or hide properties</string>
+    <string name="px_grid">Toggle grid</string>
+    <string name="px_save">Save image</string>
+    <string name="px_saved">Image saved</string>
+    <string name="px_color">Color</string>
+    <string name="px_image">Image</string>
+    <string name="px_size">Pencil size</string>
+    <string name="px_eraser_size">Eraser size</string>
+    <string name="px_apply">Apply</string>
+    <string name="px_width">Width (px)</string>
+    <string name="px_height">Height (px)</string>
+    <string name="px_hex">Use #RRGGBB or #AARRGGBB.</string>
+    <string name="px_limits">Enter 1 to 1024 pixels per side.</string>
+    <string name="px_open_error">Cannot open image. Use a static PNG, JPEG or WebP up to 1024 × 1024 px and 8 MB.</string>
+    <string name="px_changed">The image changed or the name is already in use. Nothing was overwritten.</string>
+    <string name="px_copy">Changes will be saved to a PNG copy named %1$s.</string>
+    <string name="px_discard">Discard unsaved image changes?</string>
 </resources>
