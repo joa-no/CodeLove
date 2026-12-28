@@ -712,4 +712,26 @@
     <string name="px_changed">The image changed or the name is already in use. Nothing was overwritten.</string>
     <string name="px_copy">Changes will be saved to a PNG copy named %1$s.</string>
     <string name="px_discard">Discard unsaved image changes?</string>
+    <string name="px_palettes">Palettes</string>
+    <string name="px_default">Default</string>
+    <string name="px_recent">Recent</string>
+    <string name="px_new_palette">New palette</string>
+    <string name="px_palette_name">Palette name</string>
+    <string name="px_bad_name">Choose a unique, nonempty name.</string>
+    <string name="px_add_color">Add current color</string>
+    <string name="px_edit_color">Edit color</string>
+    <string name="px_remove_color">Remove color</string>
+    <string name="px_delete_palette">Delete this palette from all projects?</string>
+    <string name="px_extract">Extract from image</string>
+    <string name="px_extract_hint">Finding the 256 most used visible colors…</string>
+    <string name="px_empty_image">The image has no visible pixels.</string>
+    <string name="px_duplicate">This color is already in the palette.</string>
+    <string name="px_full">A palette holds up to 256 colors.</string>
+    <string name="px_no_recent">No recent colors</string>
+    <string name="px_no_colors">Tap + to add a color</string>
+    <string name="px_import">Import palette</string>
+    <string name="px_export">Export palette</string>
+    <string name="px_exported">Palette exported</string>
+    <string name="px_transfer_error">Could not transfer the palette.</string>
+    <string name="px_invalid_palette">Use a text file with up to 256 colors, one #RRGGBB or #AARRGGBB per line.</string>
 </resources>

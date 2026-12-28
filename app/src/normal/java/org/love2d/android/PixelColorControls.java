@@ -63,7 +63,7 @@ final class PixelColorControls {
                 if (!fromUser) return;
                 int c = Color.argb(bars[3].getProgress(), bars[0].getProgress(),
                         bars[1].getProgress(), bars[2].getProgress());
-                input.setText(PixelEditorActivity.format(c));
+                input.setText(PixelPalette.format(c));
             }
         };
         for (int i = 0; i < bars.length; i++) {

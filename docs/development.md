@@ -185,7 +185,7 @@ The picker lists folders first, then muted files for reference. Only folders ope
 
 In a local project, use **+ → New file → Pixel Editor** for a transparent 32 × 32 PNG, or tap a PNG, JPEG or WebP and choose Pixel Editor in the Android chooser. The private activity is editor-only. The chooser receives its explicit intent as an alternate target to avoid a separate priority section. On One UI, check that the editor and external viewers appear together and both can open the same PNG. External viewers keep read-only access. Legacy SAF workspaces keep their existing viewer flow. Static images are limited to 1024 pixels per side and 8 MiB encoded. A new file appears on disk only after Save. Existing static PNGs are re-encoded as raster pixels without preserving ancillary metadata. JPEG and WebP edits go to a separate PNG. The activity checks the project and parent identities, verifies the staged PNG and checks the original bytes and identity before replacement. As with other filesystem operations, the final check and rename are separate operations.
 
-Draw with one finger. Two fingers pan and pinch without keeping a stray mark. Tap the zoom percentage to fit, the image icon by the filename to toggle properties, the color field for RGBA or hex, and Image for nearest-neighbor resizing. The quick palette starts with black (the default pencil), white and gray, followed by red, orange, yellow, green, cyan, blue and magenta. In the color dialog, the four sliders show values from 0 to 255. Each RGB gradient holds the other channels fixed. The preview and alpha track use a checkerboard. Test #RRGGBB and #AARRGGBB entry, transparent and opaque endpoints, cancel and apply. The inspector is on the right in landscape and below the canvas in portrait. Only the Pixel Editor follows Android rotation preferences (fullUser), independently of the workspace orientation. Verify rotation with a pending edit, zoom, tool and undo history, then return to the locked workspace. Repeat with Android rotation locked. Each gesture is one history step. Undo history and unsaved changes are in memory only. Back asks before discarding changes.
+Draw with one finger. Two fingers pan and pinch without keeping a stray mark. Tap the zoom percentage to fit, the image icon by the filename to toggle properties, the color field for RGBA or hex, and Image for nearest-neighbor resizing. On first use, the quick palette starts with black (the default pencil), white and gray, followed by red, orange, yellow, green, cyan, blue and magenta. In the color dialog, the four sliders show values from 0 to 255. Each RGB gradient holds the other channels fixed. The preview and alpha track use a checkerboard. Test #RRGGBB and #AARRGGBB entry, transparent and opaque endpoints, cancel and apply. The inspector is on the right in landscape and below the canvas in portrait. Only the Pixel Editor follows Android rotation preferences (fullUser), independently of the workspace orientation. Verify rotation with a pending edit, zoom, tool and undo history, then return to the locked workspace. Repeat with Android rotation locked. Each gesture is one history step. Undo history and unsaved changes are in memory only. Back asks before discarding changes.
 
 Run the model checks with Java 17 from the repository root:
 
@@ -196,3 +196,18 @@ java -cp "$out" org.love2d.android.PixelDocumentCheck
 ```
 
 On Android verify both orientations, themes and locales, new PNG cancellation and save, transparency after reopening, external viewer selection, copy naming, conflicting external edits and missing storage. Verify the original image remains unchanged on cancellation and the explorer refreshes after returning.
+
+### Pixel palettes
+
+Tap the palette name above the color field to switch between Default, Recent and named palettes. The editor remembers the last color, the selected palette and up to 20 distinct recent colors across projects in private app preferences. A color enters Recent on confirmation, swatch selection, sampling or painting. Erasing and canceled strokes do not add entries. These preferences are independent of sprite saves, project exports and undo history.
+
+Use **+** to append the current color. From Default or Recent, choose a destination or create a named palette. Long-press a custom swatch to edit or remove it. Rename and delete apply to the selected custom palette. Swipe horizontally for more colors. Extract uses a snapshot of the open sprite including unsaved edits. It keeps the 256 most frequent distinct visible ARGB values, ignoring fully transparent pixels.
+
+Import and export use the Android document picker. UTF-8 text contains one #RRGGBB or #AARRGGBB color per line. Import accepts optional hashes, skips duplicates, requires a new name and rejects invalid files, more than 256 unique colors or more than 16 KiB. Verify restart and project switching, duplicate names, canceling dialogs, transparent swatches, empty images, scrolling in both orientations and a text round trip on Android.
+
+Run the palette checks separately with Java 17 using the same output directory as above:
+
+```sh
+javac --release 17 -d "$out" app/src/normal/java/org/love2d/android/PixelPalette.java app/src/testOffline/java/org/love2d/android/PixelPaletteCheck.java
+java -cp "$out" org.love2d.android.PixelPaletteCheck
+```

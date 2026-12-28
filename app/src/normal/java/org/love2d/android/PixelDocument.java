@@ -50,8 +50,8 @@ final class PixelDocument {
         current = new Frame(width(), height(), pixels().clone());
     }
 
-    void finish(boolean cancel) {
-        if (before == null) return;
+    boolean finish(boolean cancel) {
+        if (before == null) return false;
         if (cancel || (before.w == width() && before.h == height()
                 && Arrays.equals(before.data, pixels()))) {
             current = before;
@@ -63,7 +63,9 @@ final class PixelDocument {
             while (undo.size() > HISTORY_STEPS || total > HISTORY_PIXELS)
                 total -= undo.removeFirst().data.length;
         }
+        boolean changed = current != before;
         before = null;
+        return changed;
     }
 
     void undo() {

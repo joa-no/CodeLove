@@ -3,6 +3,7 @@
 
 package org.love2d.android;
 
+import static org.love2d.android.PixelPalette.format;
 import static org.love2d.android.Workspace.*;
 
 import android.app.Activity;
@@ -24,14 +25,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.IOException;
-import java.util.Locale;
 
 /** A standalone screen in the editor process. Returning resumes normal workspace reconciliation. */
 public final class PixelEditorActivity extends Activity {
-    private static final int[] PALETTE = {
-            Color.BLACK, Color.WHITE, 0xff808080, Color.RED, 0xffff8000,
-            Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA
-    };
+    private PixelPalettePanel palettes;
+    private PixelPaletteTransfer transfer;
     private static final int[] TOOL_ICONS = {WorkspaceIconView.PENCIL, WorkspaceIconView.ERASER,
             WorkspaceIconView.FILL, WorkspaceIconView.PICK};
     private static final int[] TOOL_LABELS = {R.string.px_pencil, R.string.px_eraser,
@@ -54,6 +52,7 @@ public final class PixelEditorActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Workspace.configureTheme(this);
+        transfer = new PixelPaletteTransfer(this, state);
         root = new FrameLayout(this);
         root.setBackgroundColor(COLOR_OUTER);
         root.setFitsSystemWindows(true);
@@ -76,7 +75,9 @@ public final class PixelEditorActivity extends Activity {
                     file = opened;
                     doc = file.document;
                     canvas = new PixelCanvas(this, doc);
+                    palettes = new PixelPalettePanel(this, canvas, transfer);
                     layoutEditor();
+                    transfer.attach(palettes);
                     if (file.copy) CodeLoveNotice.show(this, getString(R.string.px_copy, file.output.getName()));
                 });
             } catch (IOException | RuntimeException error) {
@@ -91,14 +92,14 @@ public final class PixelEditorActivity extends Activity {
 
     int dp(float value) { return CodeLoveDialogHeader.dp(this, value); }
 
-    private LinearLayout box(boolean vertical) {
+    LinearLayout box(boolean vertical) {
         LinearLayout result = new LinearLayout(this);
         result.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         result.setGravity(Gravity.CENTER_VERTICAL);
         return result;
     }
 
-    private TextView text(String name, int size, boolean bold) {
+    TextView text(String name, int size, boolean bold) {
         TextView view = CodeLoveModal.text(this, name, size, COLOR_TEXT);
         if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setSingleLine();
@@ -213,8 +214,8 @@ public final class PixelEditorActivity extends Activity {
     private LinearLayout properties() {
         LinearLayout panel = box(true);
         panel.setGravity(Gravity.TOP);
-        panel.setPadding(dp(10), dp(7), dp(10), dp(6));
-        panel.addView(text(getString(R.string.px_color), 14, true), -1, dp(23));
+        panel.setPadding(dp(10), dp(4), dp(10), dp(4));
+        palettes.addHeader(panel);
         LinearLayout colorRow = box(false);
         swatch = new View(this);
         colorRow.addView(swatch, dp(36), dp(36));
@@ -224,23 +225,13 @@ public final class PixelEditorActivity extends Activity {
         LayoutParams hexParams = new LayoutParams(0, dp(36), 1);
         hexParams.leftMargin = dp(8);
         colorRow.addView(hex, hexParams);
-        colorRow.setOnClickListener(v -> colorDialog());
+        colorRow.setOnClickListener(v -> colorDialog(canvas.color, color -> {
+            canvas.color = color;
+            palettes.remember();
+            return true;
+        }));
         panel.addView(colorRow, -1, dp(44));
-        LinearLayout row = null;
-        for (int i = 0; i < PALETTE.length; i++) {
-            if (i % (landscape ? 5 : 10) == 0) {
-                row = box(false);
-                panel.addView(row, -1, dp(34));
-            }
-            int color = PALETTE[i];
-            View chip = new View(this);
-            chip.setContentDescription(format(color));
-            chip.setBackground(CodeLoveModal.background(this, color, 6, true));
-            chip.setOnClickListener(v -> { canvas.color = color; update(); });
-            LayoutParams lp = new LayoutParams(0, dp(28), 1);
-            lp.setMargins(dp(2), 0, dp(2), 0);
-            row.addView(chip, lp);
-        }
+        palettes.addStrip(panel, landscape);
         divider(panel);
         sizeLabel = text("", 14, true);
         panel.addView(sizeLabel, -1, dp(25));
@@ -272,13 +263,20 @@ public final class PixelEditorActivity extends Activity {
         View line = new View(this);
         line.setBackgroundColor(COLOR_BORDER);
         LayoutParams params = new LayoutParams(-1, dp(1));
-        params.setMargins(0, dp(7), 0, dp(7));
+        params.setMargins(0, dp(5), 0, dp(5));
         panel.addView(line, params);
     }
 
-    static String format(int color) {
-        return Color.alpha(color) == 255 ? String.format(Locale.ROOT, "#%06X", color & 0xffffff)
-                : String.format(Locale.ROOT, "#%08X", color);
+    void rememberColor() { palettes.remember(); }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        transfer.saveState(state);
+    }
+
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        transfer.result(request, result, data);
     }
 
     void update() {
@@ -308,7 +306,7 @@ public final class PixelEditorActivity extends Activity {
         update();
     }
 
-    private EditText field(LinearLayout panel, String value, int type, int max) {
+    EditText field(LinearLayout panel, String value, int type, int max) {
         EditText input = new EditText(this);
         input.setSingleLine();
         input.setInputType(type);
@@ -322,7 +320,7 @@ public final class PixelEditorActivity extends Activity {
         return input;
     }
 
-    private void showForm(int label, LinearLayout content, java.util.function.BooleanSupplier apply) {
+    void showForm(int label, LinearLayout content, java.util.function.BooleanSupplier apply) {
         canvas.cancelStroke();
         LinearLayout panel = box(true);
         panel.setPadding(dp(12), dp(8), dp(12), dp(12));
@@ -360,15 +358,14 @@ public final class PixelEditorActivity extends Activity {
         });
     }
 
-    private void colorDialog() {
+    void colorDialog(int initial, java.util.function.IntPredicate apply) {
         LinearLayout content = box(true);
-        EditText input = field(content, format(canvas.color), InputType.TYPE_CLASS_TEXT
+        EditText input = field(content, format(initial), InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 9);
-        PixelColorControls controls = new PixelColorControls(this, content, input, canvas.color);
+        PixelColorControls controls = new PixelColorControls(this, content, input, initial);
         showForm(R.string.px_color, content, () -> {
             if (input.getError() != null) return false;
-            canvas.color = controls.color();
-            return true;
+            return apply.test(controls.color());
         });
     }
 

@@ -712,4 +712,26 @@
     <string name="px_changed">La imagen cambió o el nombre ya está en uso. No se sobrescribió ningún archivo.</string>
     <string name="px_copy">Los cambios se guardarán en una copia PNG llamada %1$s.</string>
     <string name="px_discard">¿Descartar los cambios sin guardar en la imagen?</string>
+    <string name="px_palettes">Paletas</string>
+    <string name="px_default">Predeterminada</string>
+    <string name="px_recent">Recientes</string>
+    <string name="px_new_palette">Nueva paleta</string>
+    <string name="px_palette_name">Nombre de la paleta</string>
+    <string name="px_bad_name">Elige un nombre válido y único.</string>
+    <string name="px_add_color">Añadir color actual</string>
+    <string name="px_edit_color">Editar color</string>
+    <string name="px_remove_color">Quitar color</string>
+    <string name="px_delete_palette">¿Eliminar esta paleta de todos los proyectos?</string>
+    <string name="px_extract">Extraer de la imagen</string>
+    <string name="px_extract_hint">Buscando los 256 colores visibles más usados…</string>
+    <string name="px_empty_image">La imagen no tiene píxeles visibles.</string>
+    <string name="px_duplicate">Este color ya está en la paleta.</string>
+    <string name="px_full">Cada paleta admite hasta 256 colores.</string>
+    <string name="px_no_recent">Sin colores recientes</string>
+    <string name="px_no_colors">Pulsa + para añadir</string>
+    <string name="px_import">Importar paleta</string>
+    <string name="px_export">Exportar paleta</string>
+    <string name="px_exported">Paleta exportada</string>
+    <string name="px_transfer_error">No se pudo transferir la paleta.</string>
+    <string name="px_invalid_palette">Usa un archivo de texto con hasta 256 colores, uno por línea en #RRGGBB o #AARRGGBB.</string>
 </resources>

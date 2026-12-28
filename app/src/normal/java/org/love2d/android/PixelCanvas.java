@@ -44,6 +44,8 @@ final class PixelCanvas extends View {
         refresh();
     }
 
+    int[] snapshot() { return doc.pixels().clone(); }
+
     void refresh() {
         boolean resize = bitmap == null || bitmap.getWidth() != doc.width() || bitmap.getHeight() != doc.height();
         if (resize) bitmap = Bitmap.createBitmap(doc.width(), doc.height(), Bitmap.Config.ARGB_8888);
@@ -186,12 +188,13 @@ final class PixelCanvas extends View {
                         refresh();
                     } else {
                         color = doc.pixels()[y * doc.width() + x];
+                        host.rememberColor();
                         tool = Tool.PENCIL;
                     }
                 }
             }
             if (action == MotionEvent.ACTION_UP) {
-                doc.finish(false);
+                if (doc.finish(false) && tool != Tool.ERASER) host.rememberColor();
                 drawing = false;
                 host.update();
             }
