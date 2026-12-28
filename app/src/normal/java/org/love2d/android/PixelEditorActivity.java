@@ -182,9 +182,7 @@ public final class PixelEditorActivity extends Activity {
         zoom.setGravity(Gravity.CENTER);
         zoom.setBackground(CodeLoveModal.background(this, COLOR_FIELD, 9, true));
         zoom.setOnClickListener(v -> canvas.fit());
-        FrameLayout.LayoutParams drawing = new FrameLayout.LayoutParams(-1, -1);
-        if (!landscape) drawing.bottomMargin = dp(34);
-        stage.addView(canvas, drawing);
+        stage.addView(canvas, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout rail = box(true);
         for (int i = 0; i < tools.length; i++) {
