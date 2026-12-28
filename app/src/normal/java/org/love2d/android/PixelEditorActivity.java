@@ -28,8 +28,10 @@ import java.util.Locale;
 
 /** A standalone screen in the editor process. Returning resumes normal workspace reconciliation. */
 public final class PixelEditorActivity extends Activity {
-    private static final int[] PALETTE = {0xffffedda, 0xffffc291, 0xfff58a45, 0xffc45422, 0xff703626,
-            0xff402633, 0xff915a62, 0xff85738f, 0xff828ac4, 0xffabd1ff};
+    private static final int[] PALETTE = {
+            Color.BLACK, Color.WHITE, 0xff808080, Color.RED, 0xffff8000,
+            Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA
+    };
     private static final int[] TOOL_ICONS = {WorkspaceIconView.PENCIL, WorkspaceIconView.ERASER,
             WorkspaceIconView.FILL, WorkspaceIconView.PICK};
     private static final int[] TOOL_LABELS = {R.string.px_pencil, R.string.px_eraser,

@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -76,10 +77,10 @@ final class PixelColorControls {
             GradientDrawable track = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{Color.BLACK, Color.WHITE});
             track.setCornerRadius(host.dp(4));
-            tracks[i] = track;
             LayerDrawable layers = i == 3 ? overChecker(host, checker, track)
                     : new LayerDrawable(new Drawable[]{track});
             for (int j = 0; j < layers.getNumberOfLayers(); j++) {
+                layers.setLayerInset(j, host.dp(12), 0, host.dp(12), 0);
                 layers.setLayerHeight(j, host.dp(8));
                 layers.setLayerGravity(j, Gravity.FILL_HORIZONTAL | Gravity.CENTER_VERTICAL);
             }
@@ -87,10 +88,11 @@ final class PixelColorControls {
             bars[i] = bar;
             bar.setContentDescription(channel);
             bar.setMax(255);
-            bar.setProgressTintList(null);
-            bar.setProgressBackgroundTintList(null);
+            // Keep the gradient independent of SeekBar progress tinting and drawable mutation.
+            bar.setProgressDrawable(new ColorDrawable(Color.TRANSPARENT));
+            bar.setBackground(layers);
+            tracks[i] = (GradientDrawable) layers.getDrawable(layers.getNumberOfLayers() - 1);
             bar.setThumbTintList(null);
-            bar.setProgressDrawable(layers);
             bar.setSplitTrack(false);
             GradientDrawable thumb = new GradientDrawable();
             thumb.setShape(GradientDrawable.OVAL);

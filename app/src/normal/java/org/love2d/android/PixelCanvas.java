@@ -15,7 +15,7 @@ import android.view.View;
 final class PixelCanvas extends View {
     enum Tool { PENCIL, ERASER, FILL, PICK }
     Tool tool = Tool.PENCIL;
-    int color = 0xfff58a45, size = 1;
+    int color = android.graphics.Color.BLACK, size = 1;
     boolean grid = true;
     private final PixelEditorActivity host;
     private final PixelDocument doc;
