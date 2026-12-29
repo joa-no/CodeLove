@@ -85,6 +85,8 @@ final class NodeEditorPresentation {
             case INCREASE_VARIABLE: return activity.getString(R.string.cl_node_change_variable);
             case AUDIO_PLAY: return activity.getString(R.string.cl_node_audio_control);
             case ADD: return activity.getString(R.string.cl_node_math_operation);
+            case MATH_FLOOR: return activity.getString(R.string.cl_node_math_functions_title);
+            case MATH_MIN: return activity.getString(R.string.cl_node_math_extremes);
             case EQUAL: return activity.getString(R.string.cl_node_comparison);
             default: return variantLabel(kind);
         }

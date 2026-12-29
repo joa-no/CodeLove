@@ -133,7 +133,36 @@ public final class NodeGraphCheck {
                 "Literal boolean text sample");
     }
 
+    private static void checkMathVariants() {
+        NodeGraph graph = new NodeGraph();
+        NodeGraph.Node fn = graph.add(NodeGraph.Kind.MATH_ABS, 1, 2);
+        NodeGraph.Node value = graph.add(NodeGraph.Kind.NUMBER, 2, 2);
+        NodeGraph.Node pair = graph.add(NodeGraph.Kind.MATH_MIN, 3, 2);
+        require(graph.setInputText(fn, 0, "-4") && graph.setText(value, "9")
+                && graph.connectData(fn, pair) && graph.setInputText(pair, 1, "7"), "Math operands");
+        graph.markSaved();
+        require(!graph.setVariantParameters(fn, NodeGraph.Kind.MATH_SQRT, null, new String[]{"-4"})
+                && !graph.isDirty() && fn.kind == NodeGraph.Kind.MATH_ABS, "Invalid root stays atomic");
+        require(!graph.canChangeVariant(fn, NodeGraph.Kind.MATH_MAX)
+                && !graph.canChangeVariant(pair, NodeGraph.Kind.MATH_RANDOM)
+                && !graph.canChangeVariant(pair, NodeGraph.Kind.ADD), "Different math families");
+        require(graph.connectData(value, fn)
+                && graph.setVariantParameters(fn, NodeGraph.Kind.MATH_SQRT, null, new String[]{"0"})
+                && fn.dataSource() == value && "3".equals(fn.previewMath(new String[]{"0"})),
+                "Square root keeps link and replaces invalid hidden fallback");
+        require(graph.setVariantParameters(pair, NodeGraph.Kind.MATH_MAX, null, new String[]{"0", "7"})
+                && pair.dataSource() == fn && pair.inputText(1).equals("7"), "Keep both maximum operands");
+        try {
+            String saved = NodeGraphStore.encode(graph);
+            require(saved.equals(NodeGraphStore.encode(NodeGraphStore.decode(saved))), "Switched math reload");
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
+
     private static void checkMathFunctions() {
+        int entries = 0;
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values())
+            if (kind.category == NodeGraph.Category.MATH && kind.catalogKind() == kind) entries++;
+        require(entries == 4, "Four math catalog entries");
         NodeGraph.Kind[] functions = {NodeGraph.Kind.MATH_FLOOR, NodeGraph.Kind.MATH_CEIL,
                 NodeGraph.Kind.MATH_ABS, NodeGraph.Kind.MATH_SQRT, NodeGraph.Kind.MATH_SIN,
                 NodeGraph.Kind.MATH_COS, NodeGraph.Kind.MATH_MIN, NodeGraph.Kind.MATH_MAX,
@@ -145,7 +174,9 @@ public final class NodeGraphCheck {
             NodeGraph g = new NodeGraph();
             NodeGraph.Kind kind = functions[i];
             NodeGraph.Node fn = g.add(kind, 0, 0);
-            require(kind.catalogKind() == kind && !kind.isConfigurableVariant(), "Catalog " + kind);
+            NodeGraph.Kind family = i < 6 ? NodeGraph.Kind.MATH_FLOOR
+                    : i < 8 ? NodeGraph.Kind.MATH_MIN : NodeGraph.Kind.MATH_RANDOM;
+            require(kind.catalogKind() == family && kind.isConfigurableVariant() == (i < 8), "Catalog " + kind);
             require(g.setParameters(fn, null, inputs[i]), "Inputs " + kind);
             require(java.util.Objects.equals(expected[i], fn.previewMath(inputs[i])), "Preview " + kind);
             NodeGraph.Node sum = g.add(NodeGraph.Kind.ADD, 0, 0);
@@ -470,7 +501,7 @@ public final class NodeGraphCheck {
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
-        require(families == 10, "Ten configurable families including function calls");
+        require(families == 12, "Twelve configurable families including grouped math functions");
     }
 
     private static void checkConnectedCreation() {
@@ -807,6 +838,7 @@ public final class NodeGraphCheck {
         checkGraphicPreviews();
         checkMathPreviews();
         checkMathFunctions();
+        checkMathVariants();
         for (int step = 0; step <= 10; step++) {
             String expected = step == 0 ? "0" : step == 10 ? "1" : "0." + step;
             require(expected.equals(NodeGraph.scrubUnit("0", step))

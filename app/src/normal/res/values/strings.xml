@@ -424,6 +424,8 @@
     <string name="cl_node_math_multiply">Multiply</string>
     <string name="cl_node_math_divide">Divide</string>
     <string name="cl_node_math_modulo">Modulo</string>
+    <string name="cl_node_math_functions_title">Math function</string>
+    <string name="cl_node_math_extremes">Minimum and maximum</string>
     <string name="cl_node_math_floor">Round down</string>
     <string name="cl_node_math_ceil">Round up</string>
     <string name="cl_node_math_abs">Absolute value</string>

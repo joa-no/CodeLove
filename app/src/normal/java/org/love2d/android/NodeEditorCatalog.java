@@ -37,6 +37,23 @@ final class NodeEditorCatalog {
         showCatalog(null, 0, 0, 0);
     }
 
+    // Return a specific math operation only for an unambiguous search.
+    private NodeGraph.Kind searchedMathVariant(NodeGraph.Kind family, String query) {
+        if (query.isEmpty() || !family.isMathFunction() || !family.isConfigurableVariant()) return null;
+        NodeGraph.Kind match = null;
+        int count = 0;
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+            if (kind.catalogKind() != family) continue;
+            String label = ui.variantLabel(kind).toLowerCase(Locale.ROOT);
+            if (label.equals(query) || kind.title.equals(query)) return kind;
+            if (label.contains(query) || kind.title.contains(query)) {
+                count++;
+                match = kind;
+            }
+        }
+        return count == 1 ? match : null;
+    }
+
     private NodeGraph.Kind compatibleCatalogVariant(NodeGraph current, NodeGraph.Node source,
             int output, NodeGraph.Kind family) {
         NodeGraph.Kind preferred = family == NodeGraph.Kind.EQUAL ? NodeGraph.Kind.EQUAL_NUMBER : family;
@@ -176,14 +193,16 @@ final class NodeEditorCatalog {
                     LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(ui.dp(19), ui.dp(19));
                     iconParams.rightMargin = ui.dp(9);
                     row.addView(icon, iconParams);
-                    TextView name = ui.catalogText(ui.familyTitle(kind), 13, Workspace.COLOR_TEXT);
+                    NodeGraph.Kind match = searchedMathVariant(kind, query);
+                    String title = match == null ? ui.familyTitle(kind) : ui.variantLabel(match);
+                    TextView name = ui.catalogText(title, 13, Workspace.COLOR_TEXT);
                     row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                     row.setFocusable(true);
                     row.setOnClickListener(view -> {
                         dialog.dismiss();
                         editor.releaseDialog(dialog);
                         if (editor.currentGraph() != current || !editor.isLandscapeAvailable() || !editor.isShown()) return;
-                        NodeGraph.Kind chosen = compatibleCatalogVariant(current, source, output, kind);
+                        NodeGraph.Kind chosen = compatibleCatalogVariant(current, source, output, match == null ? kind : match);
                         if (chosen == null) return;
                         if (source == null) editor.addNode(chosen);
                         else editor.chooseConnectedInput(current, source, output, chosen, dropX, dropY);

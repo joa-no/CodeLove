@@ -272,7 +272,11 @@ final class NodeGraph {
             if (isAudioControl()) return AUDIO_PLAY;
             if (isVariableChange()) return INCREASE_VARIABLE;
             if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
-            if (category == Category.MATH && !isMathFunction()) return ADD;
+            if (category == Category.MATH) {
+                if (!isMathFunction()) return ADD;
+                if (this == MATH_RANDOM) return this;
+                return inputCount() == 1 ? MATH_FLOOR : MATH_MIN;
+            }
             if (category == Category.COMPARISON) return EQUAL;
             return this;
         }
@@ -290,7 +294,8 @@ final class NodeGraph {
         }
 
         boolean isConfigurableVariant() {
-            return isCall() || isVariable() || (category == Category.MATH && !isMathFunction()) || category == Category.COMPARISON
+            return isCall() || isVariable() || (category == Category.MATH && this != MATH_RANDOM)
+                    || category == Category.COMPARISON
                     || isAudioControl() || isTypedTableOperation();
         }
 
@@ -1263,7 +1268,8 @@ final class NodeGraph {
         for (int i = 0; i < Math.min(node.sources.length, draft.sources.length); i++) {
             draft.sources[i] = node.sources[i];
             String previous = node.inputText(i);
-            if (node.kind.inputAt(i).type == kind.inputAt(i).type
+            // A negative fallback from another function cannot be saved on a square root.
+            if ((kind != Kind.MATH_SQRT && node.kind.inputAt(i).type == kind.inputAt(i).type)
                     || validatedParameter(kind, i, previous) != null)
                 draft.fallbacks[i] = previous;
         }

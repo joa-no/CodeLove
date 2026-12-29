@@ -424,6 +424,8 @@
     <string name="cl_node_math_multiply">Multiplicar</string>
     <string name="cl_node_math_divide">Dividir</string>
     <string name="cl_node_math_modulo">Módulo</string>
+    <string name="cl_node_math_functions_title">Función matemática</string>
+    <string name="cl_node_math_extremes">Mínimo y máximo</string>
     <string name="cl_node_math_floor">Redondear hacia abajo</string>
     <string name="cl_node_math_ceil">Redondear hacia arriba</string>
     <string name="cl_node_math_abs">Valor absoluto</string>
