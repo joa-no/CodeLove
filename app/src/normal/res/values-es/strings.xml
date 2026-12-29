@@ -701,6 +701,9 @@
     <string name="px_saved">Imagen guardada</string>
     <string name="px_color">Color</string>
     <string name="px_image">Imagen</string>
+    <string name="px_less_opacity">Reducir opacidad</string>
+    <string name="px_more_opacity">Aumentar opacidad</string>
+    <string name="px_value_range">Introduce un número entre %1$d y %2$d.</string>
     <string name="px_opacity">Opacidad</string>
     <string name="px_smaller">Reducir tamaño</string>
     <string name="px_larger">Aumentar tamaño</string>
