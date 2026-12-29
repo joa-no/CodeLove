@@ -69,6 +69,12 @@ final class NodeGraph {
         MATH_SQRT("math.sqrt", numeric("value", "0")),
         MATH_SIN("math.sin", numeric("value", "0")),
         MATH_COS("math.cos", numeric("value", "0")),
+        MATH_RAD("math.rad", numeric("degrees", "0")),
+        MATH_DEG("math.deg", numeric("radians", "0")),
+        MATH_DISTANCE("distance", numeric("X1", "0"), numeric("Y1", "0"), numeric("X2", "0"), numeric("Y2", "0")),
+        MATH_ANGLE("angle", numeric("X1", "0"), numeric("Y1", "0"), numeric("X2", "0"), numeric("Y2", "0")),
+        MATH_CLAMP("clamp", numeric("lower", "0"), numeric("upper", "100"), numeric("value", "0")),
+        MATH_LERP("lerp", numeric("start", "0"), numeric("end", "100"), numeric("factor", "0.5")),
         MATH_MIN("math.min", numeric("A", "0"), numeric("B", "0")),
         MATH_MAX("math.max", numeric("A", "0"), numeric("B", "0")),
         MATH_RANDOM("math.random", numeric("lower", "1"), numeric("upper", "6")),
@@ -279,6 +285,8 @@ final class NodeGraph {
             if (isVariableChange()) return INCREASE_VARIABLE;
             if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
             if (category == Category.MATH) {
+                if (this == MATH_DISTANCE || this == MATH_ANGLE) return MATH_DISTANCE;
+                if (this == MATH_CLAMP || this == MATH_LERP) return MATH_CLAMP;
                 if (!isMathFunction()) return ADD;
                 if (this == MATH_RANDOM) return this;
                 return inputCount() == 1 ? MATH_FLOOR : MATH_MIN;
@@ -327,7 +335,10 @@ final class NodeGraph {
         boolean isCall() { return category == Category.FUNCTIONS && input && dataOutputType != null; }
         boolean isExternal() { return category == Category.EXTERNAL || isCall(); }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
-        boolean isMathFunction() { return category == Category.MATH && title.startsWith("math."); }
+        boolean isGameMath() {
+            return this == MATH_DISTANCE || this == MATH_ANGLE || this == MATH_CLAMP || this == MATH_LERP;
+        }
+        boolean isMathFunction() { return category == Category.MATH && (title.startsWith("math.") || isGameMath()); }
         boolean hasMathPreview() { return category == Category.MATH && this != MATH_RANDOM; }
         boolean hasBooleanPreview() { return category == Category.COMPARISON || category == Category.LOGIC; }
         boolean hasShapePreview() {
@@ -454,7 +465,7 @@ final class NodeGraph {
                 if (literal == null) return null;
                 values[i] = Double.parseDouble(literal);
             }
-            double a = values[0], b = values.length == 2 ? values[1] : 0, result;
+            double a = values[0], b = values.length >= 2 ? values[1] : 0, result;
             switch (kind.operator) {
                 case "math.floor": result = Math.floor(a); break;
                 case "math.ceil": result = Math.ceil(a); break;
@@ -462,6 +473,18 @@ final class NodeGraph {
                 case "math.sqrt": result = Math.sqrt(a); break;
                 case "math.sin": result = Math.sin(a); break;
                 case "math.cos": result = Math.cos(a); break;
+                case "math.rad": result = Math.toRadians(a); break;
+                case "math.deg": result = Math.toDegrees(a); break;
+                case "distance": result = Math.hypot(values[2] - a, values[3] - b); break;
+                case "angle":
+                    double dx = values[2] - a, dy = values[3] - b;
+                    result = dx == 0 && dy == 0 ? 0 : Math.toDegrees(Math.atan2(dy, dx));
+                    break;
+                case "clamp": result = Math.max(Math.min(a, b), Math.min(Math.max(a, b), values[2])); break;
+                case "lerp":
+                    double t = values[2];
+                    result = t >= 0 && t <= 1 ? a * (1 - t) + b * t : a + (b - a) * t;
+                    break;
                 case "math.min": result = Math.min(a, b); break;
                 case "math.max": result = Math.max(a, b); break;
                 case "+": result = a + b; break;
@@ -1545,8 +1568,10 @@ final class NodeGraph {
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
         boolean variables = false, media = false, tables = false, physics = false, animations = false;
+        java.util.EnumSet<Kind> helpers = java.util.EnumSet.noneOf(Kind.class);
         boolean selectedFrames = false, fields = false, functions = false, results = false;
         for (Node node : nodes) {
+            if (node.kind.isGameMath()) helpers.add(node.kind);
             if (node.kind.input) disconnected++;
             if (node.kind == Kind.DEFINE_FUNCTION) functions = true;
             if (node.kind.isCall() && hasDataConsumers(node)) results = true;
@@ -1571,6 +1596,7 @@ final class NodeGraph {
                                 .append("    assert(type(t[key]) == expected, \"Invalid property: \" .. name .. \".\" .. key)\n")
                                 .append("    return t\nend\n");
                         if (media) code.append("local _cl_media = {}\n");
+                        if (!helpers.isEmpty()) emitMathHelpers(code, helpers);
                         if (tables) emitListHelpers(code);
                         if (physics) emitPhysicsHelpers(code);
                         if (animations) emitAnimationHelpers(code);
@@ -1711,6 +1737,28 @@ final class NodeGraph {
             emittedActions++;
         }
         return emittedActions;
+    }
+
+    private static void emitMathHelpers(StringBuilder code, java.util.EnumSet<Kind> helpers) {
+        if (helpers.contains(Kind.MATH_DISTANCE))
+            code.append("local function _cl_distance(x1, y1, x2, y2)\n")
+                .append("    local dx, dy = math.abs(x2 - x1), math.abs(y2 - y1)\n")
+                .append("    local m = math.max(dx, dy)\n")
+                .append("    if m == 0 then return 0 end\n")
+                .append("    return m * math.sqrt((dx / m)^2 + (dy / m)^2)\nend\n");
+        if (helpers.contains(Kind.MATH_ANGLE))
+            code.append("local function _cl_angle(x1, y1, x2, y2)\n")
+                .append("    local dx, dy = x2 - x1, y2 - y1\n")
+                .append("    if dx == 0 and dy == 0 then return 0 end\n")
+                .append("    return math.deg((math.atan2 or math.atan)(dy, dx))\nend\n");
+        if (helpers.contains(Kind.MATH_CLAMP))
+            code.append("local function _cl_clamp(low, high, value)\n")
+                .append("    if low > high then low, high = high, low end\n")
+                .append("    return math.max(low, math.min(high, value))\nend\n");
+        if (helpers.contains(Kind.MATH_LERP))
+            code.append("local function _cl_lerp(a, b, t)\n")
+                .append("    if t >= 0 and t <= 1 then return a * (1.0 - t) + b * t end\n")
+                .append("    return a + (b - a) * t\nend\n");
     }
 
     private static void emitPhysicsHelpers(StringBuilder code) {
@@ -1963,14 +2011,13 @@ final class NodeGraph {
             if (lazy) return lazyOutput(node, index);
             String name = "_cl_values[" + (index + 1) + "]";
             if (!emitted[index]) {
-                String left = input(node, 0);
-                String right = node.kind.inputCount() == 2 ? input(node, 1) : null;
+                String[] operands = operands(node);
                 if (!tableCreated) {
                     code.append(indent).append("local _cl_values = {}\n");
                     tableCreated = true;
                 }
                 code.append(indent).append(name).append(" = ");
-                appendCalculation(node, left, right);
+                appendCalculation(node, operands);
                 code.append('\n');
                 checkSourceLength(code);
                 emitted[index] = true;
@@ -1978,12 +2025,21 @@ final class NodeGraph {
             return name;
         }
 
-        private void appendCalculation(Node node, String left, String right) {
+        // Resolve all dependencies before starting a Lua statement.
+        private String[] operands(Node node) {
+            String[] args = new String[node.kind.inputCount()];
+            for (int i = 0; i < args.length; i++) args[i] = input(node, i);
+            return args;
+        }
+
+        private void appendCalculation(Node node, String[] args) {
             if (node.kind.isMathFunction()) {
-                code.append(node.kind.title).append('(').append(left);
-                if (right != null) code.append(", ").append(right);
-                code.append(')');
-            } else if (node.kind.isTableRead()) code.append(listRead(node, left));
+                if (node.kind.isGameMath()) code.append("_cl_");
+                code.append(node.kind.title).append('(').append(String.join(", ", args)).append(')');
+                return;
+            }
+            String left = args[0], right = args.length == 2 ? args[1] : null;
+            if (node.kind.isTableRead()) code.append(listRead(node, left));
             else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
             else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
             else code.append("(").append(left).append(") ").append(node.kind.operator)
@@ -2000,12 +2056,11 @@ final class NodeGraph {
                     tableCreated = true;
                 }
                 // Recursive calls emit declarations, not evaluations.
-                String left = input(node, 0);
-                String right = node.kind.inputCount() == 2 ? input(node, 1) : null;
+                String[] operands = operands(node);
                 code.append(indent).append(function).append(" = function()\n")
                         .append(indent).append("    if not _cl_calc.ready").append(key).append(" then\n")
                         .append(indent).append("        _cl_calc.values").append(key).append(" = ");
-                appendCalculation(node, left, right);
+                appendCalculation(node, operands);
                 code.append('\n').append(indent).append("        _cl_calc.ready").append(key).append(" = true\n")
                         .append(indent).append("    end\n")
                         .append(indent).append("    return _cl_calc.values").append(key).append('\n')

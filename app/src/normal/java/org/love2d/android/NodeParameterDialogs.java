@@ -210,16 +210,19 @@ final class NodeParameterDialogs {
             }
             boolean pair = kind.category == NodeGraph.Category.MATH
                     || kind.category == NodeGraph.Category.COMPARISON;
-            LinearLayout operandRow = new LinearLayout(activity);
-            operandRow.setOrientation(LinearLayout.HORIZONTAL);
-            if (pair) fieldsBox.addView(operandRow, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout operandRow = null;
             for (int i = 0; i < kind.inputCount(); i++) {
                 LinearLayout cell = fieldsBox;
                 if (pair) {
+                    if (i % 2 == 0) {
+                        operandRow = new LinearLayout(activity);
+                        operandRow.setOrientation(LinearLayout.HORIZONTAL);
+                        fieldsBox.addView(operandRow, new LinearLayout.LayoutParams(-1, -2));
+                    }
                     cell = new LinearLayout(activity);
                     cell.setOrientation(LinearLayout.VERTICAL);
                     LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
-                    if (i > 0) params.leftMargin = ui.dp(6);
+                    if (i % 2 == 1) params.leftMargin = ui.dp(6);
                     operandRow.addView(cell, params);
                 }
                 final int index = i;

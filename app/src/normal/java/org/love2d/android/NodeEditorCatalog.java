@@ -256,6 +256,12 @@ final class NodeEditorCatalog {
                     : R.string.cl_node_help_variables; break;
             case MATH:
                 switch (kind) {
+                    case MATH_DISTANCE: detail = R.string.cl_node_math_distance_help; break;
+                    case MATH_ANGLE: detail = R.string.cl_node_math_angle_help; break;
+                    case MATH_CLAMP: detail = R.string.cl_node_math_clamp_help; break;
+                    case MATH_LERP: detail = R.string.cl_node_math_lerp_help; break;
+                    case MATH_RAD: detail = R.string.cl_node_math_rad_help; break;
+                    case MATH_DEG: detail = R.string.cl_node_math_deg_help; break;
                     case MATH_SIN: case MATH_COS: detail = R.string.cl_node_math_radians; break;
                     case MATH_RANDOM: detail = R.string.cl_node_math_bounds; break;
                     case MATH_SQRT: detail = R.string.cl_node_math_nonnegative; break;
@@ -276,7 +282,7 @@ final class NodeEditorCatalog {
             default: detail = R.string.cl_node_help_debug;
         }
         StringBuilder message = new StringBuilder(activity.getString(detail));
-        if (kind.operator != null) message.append("\n\n").append(activity.getString(R.string.cl_node_help_operator, kind.operator));
+        if (kind.operator != null && !kind.isGameMath()) message.append("\n\n").append(activity.getString(R.string.cl_node_help_operator, kind.operator));
         if (kind.input) message.append("\n\n").append(activity.getString(R.string.cl_node_help_execution_in));
         if (kind.hasExecutionOutput()) message.append("\n").append(activity.getString(R.string.cl_node_help_execution_out));
         if (kind.inputCount() > 0 || kind.dataOutputType != null)

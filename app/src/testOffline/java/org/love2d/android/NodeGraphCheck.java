@@ -158,11 +158,63 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkGameMath() {
+        NodeGraph.Kind[] operations = {NodeGraph.Kind.MATH_DISTANCE, NodeGraph.Kind.MATH_ANGLE,
+                NodeGraph.Kind.MATH_CLAMP, NodeGraph.Kind.MATH_LERP, NodeGraph.Kind.MATH_RAD, NodeGraph.Kind.MATH_DEG};
+        String[][] inputs = {{"1","2","4","6"}, {"1","2","1","6"}, {"0","100","120"},
+                {"10","30","0.25"}, {"180"}, {"3.141592653589793"}};
+        double[] expected = {5, 90, 100, 15, Math.PI, 180};
+        for (int i = 0; i < operations.length; i++) {
+            NodeGraph g = new NodeGraph();
+            var kind = operations[i];
+            var fn = g.add(kind, 0, 0);
+            var print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+            require(g.setVariantParameters(fn, kind, null, inputs[i])
+                    && g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), print)
+                    && g.connectData(fn, print), "Game math fixture " + kind);
+            require(Math.abs(Double.parseDouble(fn.previewMath(inputs[i])) - expected[i]) < 1e-10,
+                    "Game math preview " + kind);
+            String code = g.preview().code;
+            String call = (kind.isGameMath() ? "_cl_" : "") + kind.title + "(" + String.join(", ", inputs[i]) + ")";
+            require(code.contains(call), "Game math Lua " + kind);
+            try {
+                String raw = NodeGraphStore.encode(g);
+                require(NodeGraphStore.decode(raw).preview().code.equals(code), "Game math reload " + kind);
+            } catch (java.io.IOException e) { throw new AssertionError(e); }
+        }
+        NodeGraph g = new NodeGraph();
+        var geometry = g.add(NodeGraph.Kind.MATH_DISTANCE, 0, 0);
+        var adjust = g.add(NodeGraph.Kind.MATH_CLAMP, 0, 0);
+        var num = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require("0".equals(geometry.previewMath(new String[]{"2","1","2","1"}))
+                && "0".equals(adjust.previewMath(new String[]{"100","0","-1"})), "Coincident points and reversed bounds");
+        require(g.setText(num, "3") && g.connectData(num, geometry, 3)
+                && g.setVariantParameters(geometry, NodeGraph.Kind.MATH_ANGLE, null, new String[]{"0","0","0","0"})
+                && geometry.dataSource(3) == num && "90".equals(geometry.previewMath(new String[]{"0","0","0","0"})),
+                "Preserve Y2 when changing geometry");
+        require(g.connectData(geometry, adjust, 2)
+                && g.setVariantParameters(adjust, NodeGraph.Kind.MATH_LERP, null, new String[]{"0","1","0"})
+                && adjust.dataSource(2) == geometry && !g.canChangeVariant(adjust, NodeGraph.Kind.MATH_DISTANCE),
+                "Preserve third input and restrict family changes");
+        var lerp = g.add(NodeGraph.Kind.MATH_LERP, 0, 0);
+        require("1".equals(lerp.previewMath(new String[]{"1e20", "1", "1"}))
+                && "0".equals(lerp.previewMath(new String[]{"-1e308", "1e308", "0.5"})),
+                "Interpolation preserves the endpoint and avoids overflow across zero");
+        var compare = g.add(NodeGraph.Kind.GREATER, 0, 0);
+        var and = g.add(NodeGraph.Kind.AND, 0, 0);
+        var print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connectData(adjust, compare) && g.connectData(compare, and, 1) && g.connectData(and, print)
+                && g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), print), "Lazy game math chain");
+        String code = g.preview().code;
+        require(code.contains("_cl_lerp(0, 1, _cl_calc[1]())") && code.contains("_cl_angle(0, 0, 0, 3)")
+                && !code.contains("_cl_distance") && !code.contains("_cl_clamp"), "Lazy operands and helper selection");
+    }
+
     private static void checkMathFunctions() {
         int entries = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.category == NodeGraph.Category.MATH && kind.catalogKind() == kind) entries++;
-        require(entries == 4, "Four math catalog entries");
+        require(entries == 6, "Six math catalog entries");
         NodeGraph.Kind[] functions = {NodeGraph.Kind.MATH_FLOOR, NodeGraph.Kind.MATH_CEIL,
                 NodeGraph.Kind.MATH_ABS, NodeGraph.Kind.MATH_SQRT, NodeGraph.Kind.MATH_SIN,
                 NodeGraph.Kind.MATH_COS, NodeGraph.Kind.MATH_MIN, NodeGraph.Kind.MATH_MAX,
@@ -501,7 +553,7 @@ public final class NodeGraphCheck {
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
-        require(families == 13, "Thirteen configurable families including return values");
+        require(families == 15, "Fifteen configurable families including game math");
     }
 
     private static void checkConnectedCreation() {
@@ -838,6 +890,7 @@ public final class NodeGraphCheck {
         checkGraphicPreviews();
         checkMathPreviews();
         checkMathFunctions();
+        checkGameMath();
         checkMathVariants();
         for (int step = 0; step <= 10; step++) {
             String expected = step == 0 ? "0" : step == 10 ? "1" : "0." + step;

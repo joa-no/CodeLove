@@ -87,6 +87,8 @@ final class NodeEditorPresentation {
             case ADD: return activity.getString(R.string.cl_node_math_operation);
             case MATH_FLOOR: return activity.getString(R.string.cl_node_math_functions_title);
             case MATH_MIN: return activity.getString(R.string.cl_node_math_extremes);
+            case MATH_DISTANCE: return activity.getString(R.string.cl_node_math_geometry);
+            case MATH_CLAMP: return activity.getString(R.string.cl_node_math_adjust);
             case EQUAL: return activity.getString(R.string.cl_node_comparison);
             default: return variantLabel(kind);
         }
@@ -126,6 +128,12 @@ final class NodeEditorPresentation {
             case MATH_SQRT: return activity.getString(R.string.cl_node_math_sqrt);
             case MATH_SIN: return activity.getString(R.string.cl_node_math_sin);
             case MATH_COS: return activity.getString(R.string.cl_node_math_cos);
+            case MATH_DISTANCE: return activity.getString(R.string.cl_node_math_distance);
+            case MATH_ANGLE: return activity.getString(R.string.cl_node_math_angle);
+            case MATH_CLAMP: return activity.getString(R.string.cl_node_math_clamp);
+            case MATH_LERP: return activity.getString(R.string.cl_node_math_lerp);
+            case MATH_RAD: return activity.getString(R.string.cl_node_math_rad);
+            case MATH_DEG: return activity.getString(R.string.cl_node_math_deg);
             case MATH_MIN: return activity.getString(R.string.cl_node_math_min);
             case MATH_MAX: return activity.getString(R.string.cl_node_math_max);
             case MATH_RANDOM: return activity.getString(R.string.cl_node_math_random);
@@ -246,6 +254,11 @@ final class NodeEditorPresentation {
             return activity.getString(R.string.cl_node_value_input) + " " + (port + 1);
         String name = node.kind.inputAt(port).name;
         switch (name) {
+            case "start": return activity.getString(R.string.cl_node_graphic_start);
+            case "end": return activity.getString(R.string.cl_node_graphic_end);
+            case "factor": return activity.getString(R.string.cl_node_math_factor);
+            case "degrees": return activity.getString(R.string.cl_node_math_degrees);
+            case "radians": return activity.getString(R.string.cl_node_math_radians_unit);
             case "lower": return activity.getString(R.string.cl_node_math_min);
             case "upper": return activity.getString(R.string.cl_node_math_max);
             case "value": return activity.getString(R.string.cl_node_value_input);
