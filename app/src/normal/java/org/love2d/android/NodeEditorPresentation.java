@@ -91,7 +91,7 @@ final class NodeEditorPresentation {
     }
 
     String nodeTitle(NodeGraph.Kind kind) {
-        if (kind.isVariableChange() || kind.isAudioControl()) return variantLabel(kind);
+        if (kind.isMathFunction() || kind.isVariableChange() || kind.isAudioControl()) return variantLabel(kind);
         if (kind.category == NodeGraph.Category.MATH || kind.category == NodeGraph.Category.COMPARISON)
             return variantLabel(kind) + " (" + kind.operator + ")";
         return familyTitle(kind);
@@ -114,6 +114,15 @@ final class NodeEditorPresentation {
             case DECREASE_VARIABLE: return activity.getString(R.string.cl_node_decrease_variable);
             case TOGGLE_VARIABLE: return activity.getString(R.string.cl_node_toggle_variable);
             case ADD: return activity.getString(R.string.cl_node_math_add);
+            case MATH_FLOOR: return activity.getString(R.string.cl_node_math_floor);
+            case MATH_CEIL: return activity.getString(R.string.cl_node_math_ceil);
+            case MATH_ABS: return activity.getString(R.string.cl_node_math_abs);
+            case MATH_SQRT: return activity.getString(R.string.cl_node_math_sqrt);
+            case MATH_SIN: return activity.getString(R.string.cl_node_math_sin);
+            case MATH_COS: return activity.getString(R.string.cl_node_math_cos);
+            case MATH_MIN: return activity.getString(R.string.cl_node_math_min);
+            case MATH_MAX: return activity.getString(R.string.cl_node_math_max);
+            case MATH_RANDOM: return activity.getString(R.string.cl_node_math_random);
             case SUBTRACT: return activity.getString(R.string.cl_node_math_subtract);
             case MULTIPLY: return activity.getString(R.string.cl_node_math_multiply);
             case DIVIDE: return activity.getString(R.string.cl_node_math_divide);
@@ -225,6 +234,8 @@ final class NodeEditorPresentation {
     String inputLabel(NodeGraph.Node node, int port) {
         String name = node.kind.inputAt(port).name;
         switch (name) {
+            case "lower": return activity.getString(R.string.cl_node_math_min);
+            case "upper": return activity.getString(R.string.cl_node_math_max);
             case "value": return activity.getString(R.string.cl_node_value_input);
             case "amount": return activity.getString(R.string.cl_node_change_amount);
             case "path": return activity.getString(R.string.cl_node_media_path);

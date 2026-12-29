@@ -55,6 +55,15 @@ final class NodeGraph {
         ADD("add", "+", "0"), SUBTRACT("subtract", "-", "0"),
         MULTIPLY("multiply", "*", "0"), DIVIDE("divide", "/", "1"),
         MODULO("modulo", "%", "1"), POWER("power", "^", "1"),
+        MATH_FLOOR("math.floor", numeric("value", "0")),
+        MATH_CEIL("math.ceil", numeric("value", "0")),
+        MATH_ABS("math.abs", numeric("value", "0")),
+        MATH_SQRT("math.sqrt", numeric("value", "0")),
+        MATH_SIN("math.sin", numeric("value", "0")),
+        MATH_COS("math.cos", numeric("value", "0")),
+        MATH_MIN("math.min", numeric("A", "0"), numeric("B", "0")),
+        MATH_MAX("math.max", numeric("A", "0"), numeric("B", "0")),
+        MATH_RANDOM("math.random", numeric("lower", "1"), numeric("upper", "6")),
         PRINT("print", null, Category.DEBUG, ValueType.TEXT, null, null,
                 new Input("value", ValueType.ANY, "")),
 
@@ -192,6 +201,9 @@ final class NodeGraph {
             this(title, null, category, ValueType.TEXT, write ? null : type, null,
                     write ? new Input[]{new Input("value", type, defaultValue(type))} : new Input[0]);
         }
+        Kind(String function, Input... arguments) {
+            this(function, null, Category.MATH, null, ValueType.NUMBER, function, arguments);
+        }
         Kind(String title, String operator, String rightDefault) {
             this(title, null, Category.MATH, null, ValueType.NUMBER, operator,
                     new Input("A", ValueType.NUMBER, "0"),
@@ -238,7 +250,7 @@ final class NodeGraph {
             if (isAudioControl()) return AUDIO_PLAY;
             if (isVariableChange()) return INCREASE_VARIABLE;
             if (isVariable()) return input ? SET_NUMBER : GET_NUMBER;
-            if (category == Category.MATH) return ADD;
+            if (category == Category.MATH && !isMathFunction()) return ADD;
             if (category == Category.COMPARISON) return EQUAL;
             return this;
         }
@@ -256,7 +268,7 @@ final class NodeGraph {
         }
 
         boolean isConfigurableVariant() {
-            return isVariable() || category == Category.MATH || category == Category.COMPARISON
+            return isVariable() || (category == Category.MATH && !isMathFunction()) || category == Category.COMPARISON
                     || isAudioControl() || isTypedTableOperation();
         }
 
@@ -280,9 +292,8 @@ final class NodeGraph {
         boolean isAudioControl() { return this == AUDIO_PLAY || this == AUDIO_PAUSE || this == AUDIO_STOP; }
         boolean isExternal() { return category == Category.EXTERNAL; }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
-        boolean hasMathPreview() { return operator != null && inputCount() == 2
-                && inputAt(0).type == ValueType.NUMBER && inputAt(1).type == ValueType.NUMBER
-                && dataOutputType == ValueType.NUMBER; }
+        boolean isMathFunction() { return category == Category.MATH && title.startsWith("math."); }
+        boolean hasMathPreview() { return category == Category.MATH && this != MATH_RANDOM; }
         boolean hasBooleanPreview() { return category == Category.COMPARISON || category == Category.LOGIC; }
         boolean hasShapePreview() {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
@@ -373,10 +384,17 @@ final class NodeGraph {
             }
             return (rgba >>> 8) | (rgba << 24);
         }
+        boolean validMathRange(String[] draft) {
+            if (kind != Kind.MATH_RANDOM || sources[0] != null || sources[1] != null) return true;
+            String low = validatedParameter(kind, 0, draft[0]);
+            String high = validatedParameter(kind, 1, draft[1]);
+            return low != null && high != null && Double.parseDouble(low) <= Double.parseDouble(high);
+        }
+
         /** Isolated arithmetic preview; never evaluate variables, other nodes or Lua. */
         String previewMath(String[] draft) {
-            if (!kind.hasMathPreview() || draft == null || draft.length != 2) return null;
-            double[] values = new double[2];
+            if (!kind.hasMathPreview() || draft == null || draft.length != kind.inputCount()) return null;
+            double[] values = new double[draft.length];
             for (int i = 0; i < values.length; i++) {
                 Node source = sources[i];
                 if (source != null && source.kind != Kind.NUMBER) return null;
@@ -384,8 +402,16 @@ final class NodeGraph {
                 if (literal == null) return null;
                 values[i] = Double.parseDouble(literal);
             }
-            double a = values[0], b = values[1], result;
+            double a = values[0], b = values.length == 2 ? values[1] : 0, result;
             switch (kind.operator) {
+                case "math.floor": result = Math.floor(a); break;
+                case "math.ceil": result = Math.ceil(a); break;
+                case "math.abs": result = Math.abs(a); break;
+                case "math.sqrt": result = Math.sqrt(a); break;
+                case "math.sin": result = Math.sin(a); break;
+                case "math.cos": result = Math.cos(a); break;
+                case "math.min": result = Math.min(a, b); break;
+                case "math.max": result = Math.max(a, b); break;
                 case "+": result = a + b; break;
                 case "-": result = a - b; break;
                 case "*": result = a * b; break;
@@ -1045,6 +1071,11 @@ final class NodeGraph {
         }
         if (port < 0 && (kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
         if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
+        if (port >= 0 && kind == Kind.MATH_RANDOM) {
+            double bound = Double.parseDouble(valid);
+            if (bound < Integer.MIN_VALUE || bound > Integer.MAX_VALUE || bound != Math.floor(bound)) return null;
+        }
+        if (port >= 0 && kind == Kind.MATH_SQRT && Double.parseDouble(valid) < 0) return null;
         if (port >= 0 && kind.isTable() && "index".equals(kind.inputAt(port).name)) {
             double index = Double.parseDouble(valid);
             if (index < 1 || index > Integer.MAX_VALUE || index != Math.floor(index)) return null;
@@ -1119,6 +1150,7 @@ final class NodeGraph {
                 if (!node.inputText(i).equals(inputs[i])) return false;
             } else if (validatedParameter(node.kind, i, inputs[i]) == null) return false;
         }
+        if (!node.validMathRange(inputs)) return false;
         if (separate) setText(node, nameOrValue);
         for (int i = 0; i < inputs.length; i++) {
             if (node.sources[i] == null) setInputText(node, i, inputs[i]);
@@ -1676,16 +1708,24 @@ final class NodeGraph {
                     tableCreated = true;
                 }
                 code.append(indent).append(name).append(" = ");
-                if (node.kind.isTableRead()) code.append(listRead(node, left));
-                else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
-                else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
-                else code.append("(").append(left).append(") ").append(node.kind.operator)
-                        .append(" (").append(right).append(")");
+                appendCalculation(node, left, right);
                 code.append('\n');
                 checkSourceLength(code);
                 emitted[index] = true;
             }
             return name;
+        }
+
+        private void appendCalculation(Node node, String left, String right) {
+            if (node.kind.isMathFunction()) {
+                code.append(node.kind.title).append('(').append(left);
+                if (right != null) code.append(", ").append(right);
+                code.append(')');
+            } else if (node.kind.isTableRead()) code.append(listRead(node, left));
+            else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
+            else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
+            else code.append("(").append(left).append(") ").append(node.kind.operator)
+                    .append(" (").append(right).append(")");
         }
 
         /** Declare each operator once; Lua invokes its dependencies only when needed. */
@@ -1703,11 +1743,7 @@ final class NodeGraph {
                 code.append(indent).append(function).append(" = function()\n")
                         .append(indent).append("    if not _cl_calc.ready").append(key).append(" then\n")
                         .append(indent).append("        _cl_calc.values").append(key).append(" = ");
-                if (node.kind.isTableRead()) code.append(listRead(node, left));
-                else if (node.kind == Kind.PHYSICS_TOUCHING) code.append(physicsRead(node, left));
-                else if (node.kind == Kind.NOT) code.append("not (").append(left).append(")");
-                else code.append("(").append(left).append(") ").append(node.kind.operator)
-                        .append(" (").append(right).append(")");
+                appendCalculation(node, left, right);
                 code.append('\n').append(indent).append("        _cl_calc.ready").append(key).append(" = true\n")
                         .append(indent).append("    end\n")
                         .append(indent).append("    return _cl_calc.values").append(key).append('\n')

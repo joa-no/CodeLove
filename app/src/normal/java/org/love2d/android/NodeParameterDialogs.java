@@ -698,7 +698,9 @@ final class NodeParameterDialogs {
                 if (sources[i] != null) continue;
                 editable = true;
                 if (NodeGraph.validatedParameter(draftKind[0], ports[i], draft[i]) == null) {
-                    int message = ports[i] < 0 && node.kind.isVariable() ? R.string.cl_node_invalid_variable_name
+                    int message = node.kind == NodeGraph.Kind.MATH_RANDOM ? R.string.cl_node_math_bounds
+                            : node.kind == NodeGraph.Kind.MATH_SQRT ? R.string.cl_node_math_nonnegative
+                            : ports[i] < 0 && node.kind.isVariable() ? R.string.cl_node_invalid_variable_name
                             : ports[i] < 0 && node.kind.isExternal() ? R.string.cl_node_invalid_external_reference
                             : (ports[i] < 0 ? draftKind[0].parameterType : draftKind[0].inputAt(ports[i]).type)
                                 == NodeGraph.ValueType.NUMBER ? R.string.cl_node_invalid_number
@@ -707,6 +709,8 @@ final class NodeParameterDialogs {
                     break;
                 }
             }
+            if (problem == null && !node.validMathRange(draft))
+                problem = activity.getString(R.string.cl_node_math_bounds);
             error.setText(problem);
             error.setVisibility(problem == null ? View.GONE : View.VISIBLE);
             heading.primary.setEnabled((editable || (reference != null && reference.isChanged()))
@@ -1544,7 +1548,8 @@ final class NodeParameterDialogs {
         if (port < -1 || port >= kind.inputCount() || (port < 0 && kind.parameterType == null)
                 || (port >= 0 && node.dataSource(port) != null) || kind.isColor()) return;
         final String original = port < 0 ? node.text() : node.inputText(port);
-        if (kind == NodeGraph.Kind.SET_TABLE || original.indexOf('\n') >= 0 || original.indexOf('\r') >= 0) {
+        if (kind == NodeGraph.Kind.SET_TABLE || kind == NodeGraph.Kind.MATH_RANDOM
+                || kind == NodeGraph.Kind.MATH_SQRT || original.indexOf('\n') >= 0 || original.indexOf('\r') >= 0) {
             editor.canvas().selected = node;
             show(current, node);
             return;

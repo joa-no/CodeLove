@@ -133,6 +133,54 @@ public final class NodeGraphCheck {
                 "Literal boolean text sample");
     }
 
+    private static void checkMathFunctions() {
+        NodeGraph.Kind[] functions = {NodeGraph.Kind.MATH_FLOOR, NodeGraph.Kind.MATH_CEIL,
+                NodeGraph.Kind.MATH_ABS, NodeGraph.Kind.MATH_SQRT, NodeGraph.Kind.MATH_SIN,
+                NodeGraph.Kind.MATH_COS, NodeGraph.Kind.MATH_MIN, NodeGraph.Kind.MATH_MAX,
+                NodeGraph.Kind.MATH_RANDOM};
+        String[][] inputs = {{"-1.2"}, {"-1.2"}, {"-3"}, {"9"}, {"0"}, {"0"},
+                {"-4", "7"}, {"-4", "7"}, {"2", "6"}};
+        String[] expected = {"-2", "-1", "3", "3", "0", "1", "-4", "7", null};
+        for (int i = 0; i < functions.length; i++) {
+            NodeGraph g = new NodeGraph();
+            NodeGraph.Kind kind = functions[i];
+            NodeGraph.Node fn = g.add(kind, 0, 0);
+            require(kind.catalogKind() == kind && !kind.isConfigurableVariant(), "Catalog " + kind);
+            require(g.setParameters(fn, null, inputs[i]), "Inputs " + kind);
+            require(java.util.Objects.equals(expected[i], fn.previewMath(inputs[i])), "Preview " + kind);
+            NodeGraph.Node sum = g.add(NodeGraph.Kind.ADD, 0, 0);
+            NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+            require(g.connectData(fn, sum, 0) && g.connectData(fn, sum, 1)
+                    && g.connectData(sum, print) && g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), print),
+                    "Numeric result " + kind);
+            String code = g.preview().code;
+            String call = kind.title + "(" + String.join(", ", inputs[i]) + ")";
+            require(code.contains(call) && code.indexOf(call) == code.lastIndexOf(call), "Shared call " + kind);
+            try {
+                String raw = NodeGraphStore.encode(g);
+                require(NodeGraphStore.decode(raw).preview().code.equals(code), "Round trip " + kind);
+            } catch (java.io.IOException e) { throw new AssertionError(e); }
+        }
+
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node random = g.add(NodeGraph.Kind.MATH_RANDOM, 0, 0);
+        g.markSaved();
+        require(!g.setParameters(random, null, new String[]{"3", "2"})
+                && !g.setParameters(random, null, new String[]{"1.5", "6"})
+                && !g.isDirty(), "Invalid interval must not modify the graph");
+        NodeGraph.Node sqrt = g.add(NodeGraph.Kind.MATH_SQRT, 0, 0);
+        require(!g.setInputText(sqrt, 0, "-1"), "Reject negative square root literal");
+        NodeGraph.Node and = g.add(NodeGraph.Kind.AND, 0, 0);
+        NodeGraph.Node compare = g.add(NodeGraph.Kind.GREATER, 0, 0);
+        NodeGraph.Node print = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connectData(random, sqrt) && g.connectData(sqrt, compare, 0)
+                && g.connectData(compare, and, 1) && g.connectData(and, print)
+                && g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), print), "Lazy math chain");
+        String lua = g.preview().code;
+        require(lua.contains("math.random(1, 6)") && lua.contains("math.sqrt(_cl_calc[1]())")
+                && lua.contains("(false) and (_cl_calc[4]())"), "Guard random calls behind short circuit");
+    }
+
     private static void checkMathPreviews() {
         NodeGraph graph = new NodeGraph();
         NodeGraph.Kind[] kinds = {NodeGraph.Kind.ADD, NodeGraph.Kind.SUBTRACT,
@@ -758,6 +806,7 @@ public final class NodeGraphCheck {
         checkConnectionSelection();
         checkGraphicPreviews();
         checkMathPreviews();
+        checkMathFunctions();
         for (int step = 0; step <= 10; step++) {
             String expected = step == 0 ? "0" : step == 10 ? "1" : "0." + step;
             require(expected.equals(NodeGraph.scrubUnit("0", step))

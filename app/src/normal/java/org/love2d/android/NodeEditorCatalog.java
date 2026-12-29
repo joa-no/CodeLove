@@ -235,7 +235,14 @@ final class NodeEditorCatalog {
             case VALUES: detail = R.string.cl_node_help_values; break;
             case VARIABLES: detail = kind.isVariableChange() ? R.string.cl_node_help_variable_change
                     : R.string.cl_node_help_variables; break;
-            case MATH: detail = R.string.cl_node_help_math; break;
+            case MATH:
+                switch (kind) {
+                    case MATH_SIN: case MATH_COS: detail = R.string.cl_node_math_radians; break;
+                    case MATH_RANDOM: detail = R.string.cl_node_math_bounds; break;
+                    case MATH_SQRT: detail = R.string.cl_node_math_nonnegative; break;
+                    default: detail = kind.isMathFunction() ? R.string.cl_node_math_function : R.string.cl_node_help_math;
+                }
+                break;
             case COMPARISON: detail = R.string.cl_node_help_comparison; break;
             case LOGIC: detail = R.string.cl_node_help_logic; break;
             case FLOW: detail = kind == NodeGraph.Kind.FOR ? R.string.cl_node_help_for : R.string.cl_node_help_condition; break;
