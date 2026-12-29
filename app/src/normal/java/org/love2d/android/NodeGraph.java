@@ -9,11 +9,11 @@ import java.util.List;
 
 /** In-memory execution graph. Does not read or modify project files. */
 final class NodeGraph {
-    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
+    enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, FUNCTIONS, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
 
     enum ValueType { TEXT, NUMBER, BOOLEAN, ANY, TABLE;
         boolean accepts(ValueType output) {
-            return output != null && (this == ANY || this == output);
+            return output != null && (this == ANY || output == ANY || this == output);
         }
     }
 
@@ -28,6 +28,13 @@ final class NodeGraph {
 
     private static Input numeric(String name, String fallback) {
         return new Input(name, ValueType.NUMBER, fallback);
+    }
+
+    static final int MAX_ARGUMENTS = 8;
+    private static Input[] arguments(int count) {
+        Input[] inputs = new Input[count];
+        for (int i = 0; i < count; i++) inputs[i] = new Input("argument", ValueType.ANY, "");
+        return inputs;
     }
 
     enum Kind {
@@ -74,9 +81,13 @@ final class NodeGraph {
         EXTERNAL_GET_BOOLEAN("external_get_boolean", ValueType.BOOLEAN, false, Category.EXTERNAL),
         EXTERNAL_SET_BOOLEAN("external_set_boolean", ValueType.BOOLEAN, true, Category.EXTERNAL),
         REQUIRE_MODULE("require", null, Category.EXTERNAL, ValueType.TEXT, null, null),
-        CALL_FUNCTION("call_function", null, Category.EXTERNAL, ValueType.TEXT, null, null),
-        CALL_FUNCTION_ARG("call_function_arg", null, Category.EXTERNAL, ValueType.TEXT, null, null,
-                new Input("argument", ValueType.ANY, "")),
+        DEFINE_FUNCTION("define_function", "", Category.FUNCTIONS, ValueType.TEXT, null, null),
+        PARAMETER("parameter", null, Category.FUNCTIONS, ValueType.TEXT, ValueType.ANY, null),
+        RETURN("return", null, Category.FUNCTIONS, null, null, null, new Input("value", ValueType.ANY, "")),
+        // The original zero/one-argument names are part of the on-disk format.
+        CALL_FUNCTION("call_function", 0), CALL_FUNCTION_ARG("call_function_arg", 1),
+        CALL_2("call_2", 2), CALL_3("call_3", 3), CALL_4("call_4", 4),
+        CALL_5("call_5", 5), CALL_6("call_6", 6), CALL_7("call_7", 7), CALL_8("call_8", 8),
 
         GRAPHICS_COLOR("love.graphics.setColor", null, Category.GRAPHICS, null, null, null,
                 numeric("R", "1"), numeric("G", "1"), numeric("B", "1"), numeric("A", "1")),
@@ -185,6 +196,16 @@ final class NodeGraph {
         final String operator;
         private final Input[] inputs;
 
+        Kind(String title, int arity) {
+            this.title = title;
+            callbackParameters = null;
+            category = Category.FUNCTIONS;
+            parameterType = ValueType.TEXT;
+            operator = null;
+            inputs = arguments(arity);
+            input = true;
+            dataOutputType = ValueType.ANY;
+        }
         Kind(String title, String callbackParameters) {
             this(title, callbackParameters, Category.EVENTS, null, null, null);
         }
@@ -237,6 +258,7 @@ final class NodeGraph {
 
         /** Presentation families only: existing serialized Kind names and Lua semantics remain stable. */
         Kind catalogKind() {
+            if (isCall()) return CALL_FUNCTION;
             switch (this) {
                 case TABLE_APPEND_NUMBER: case TABLE_APPEND_TEXT: case TABLE_APPEND_BOOLEAN:
                     return TABLE_APPEND_NUMBER;
@@ -268,7 +290,7 @@ final class NodeGraph {
         }
 
         boolean isConfigurableVariant() {
-            return isVariable() || (category == Category.MATH && !isMathFunction()) || category == Category.COMPARISON
+            return isCall() || isVariable() || (category == Category.MATH && !isMathFunction()) || category == Category.COMPARISON
                     || isAudioControl() || isTypedTableOperation();
         }
 
@@ -290,7 +312,8 @@ final class NodeGraph {
         boolean isMedia() { return category == Category.IMAGES || category == Category.AUDIO; }
         boolean isMediaLoad() { return this == IMAGE_LOAD || this == AUDIO_LOAD; }
         boolean isAudioControl() { return this == AUDIO_PLAY || this == AUDIO_PAUSE || this == AUDIO_STOP; }
-        boolean isExternal() { return category == Category.EXTERNAL; }
+        boolean isCall() { return category == Category.FUNCTIONS && input && dataOutputType != null; }
+        boolean isExternal() { return category == Category.EXTERNAL || isCall(); }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
         boolean isMathFunction() { return category == Category.MATH && title.startsWith("math."); }
         boolean hasMathPreview() { return category == Category.MATH && this != MATH_RANDOM; }
@@ -299,7 +322,7 @@ final class NodeGraph {
             return this == GRAPHICS_RECTANGLE || this == GRAPHICS_CIRCLE
                     || this == GRAPHICS_LINE || this == GRAPHICS_PRINT || this == PHYSICS_BODY;
         }
-        boolean hasNamedParameter() { return isVariable() || isExternal() || isMedia() || isTable()
+        boolean hasNamedParameter() { return this == DEFINE_FUNCTION || this == PARAMETER || isVariable() || isExternal() || isMedia() || isTable()
                 || isNamedPhysics() || isAnimation(); }
         ValueType variableType() {
             if (this == SET_TABLE) return ValueType.TABLE;
@@ -307,13 +330,14 @@ final class NodeGraph {
             if (isTypedTableOperation()) return isValue() ? dataOutputType : inputAt(inputCount() - 1).type;
             return input ? inputAt(0).type : dataOutputType;
         }
-        boolean isEvent() { return callbackParameters != null; }
-        boolean isValue() { return !isEvent() && dataOutputType != null; }
-        // UPDATE has an execution output at 0 and its one data output at 1.
-        int dataOutputPort() { return this == UPDATE ? 1 : isValue() ? 0 : -1; }
+        boolean isRoot() { return callbackParameters != null; }
+        boolean isEvent() { return isRoot() && this != DEFINE_FUNCTION; }
+        boolean isValue() { return !isRoot() && !input && dataOutputType != null; }
+        // UPDATE and calls have execution at 0 and a data output at 1.
+        int dataOutputPort() { return this == UPDATE || isCall() ? 1 : isValue() ? 0 : -1; }
         boolean isDataOutput(int port) { return port >= 0 && port == dataOutputPort(); }
         int outputCount() { return executionOutputCount() + (dataOutputType == null ? 0 : 1); }
-        boolean hasExecutionOutput() { return isEvent() || input; }
+        boolean hasExecutionOutput() { return isRoot() || (input && this != RETURN); }
         boolean isFlow() { return category == Category.FLOW; }
 
         int executionOutputCount() {
@@ -365,6 +389,11 @@ final class NodeGraph {
         Node dataSource() { return sources.length == 0 ? null : sources[0]; }
         Node dataSource(int port) { return sources[port]; }
         String text() { return text; }
+        String functionName() { return text.substring(0, text.indexOf('(')); }
+        List<String> parameterNames() {
+            String body = text.substring(text.indexOf('(') + 1, text.length() - 1);
+            return body.isEmpty() ? Collections.emptyList() : java.util.Arrays.asList(body.split(", "));
+        }
         String inputText(int port) { return kind == Kind.PRINT ? text : fallbacks[port]; }
 
         /** Pure editor preview: only fixed numeric inputs are evaluated, never Lua. */
@@ -497,7 +526,7 @@ final class NodeGraph {
             text = kind.isNamedPhysics() ? "body" : kind.isAnimation() ? "animation"
                     : kind.isTable() ? "items" : kind.isMedia() ? kind.category == Category.IMAGES ? "image" : "sound"
                     : kind.hasNamedParameter() ? kind == Kind.REQUIRE_MODULE ? "module"
-                    : kind == Kind.CALL_FUNCTION || kind == Kind.CALL_FUNCTION_ARG ? "print"
+                    : kind == Kind.DEFINE_FUNCTION ? "func1()" : kind.isCall() ? "print"
                     : "value" : defaultValue(kind.parameterType);
         }
     }
@@ -794,6 +823,11 @@ final class NodeGraph {
         if (kind == null || nodes.size() >= MAX_NODES || !validPosition(x) || !validPosition(y)) return null;
         if (kind.isEvent()) for (Node n : nodes) if (n.kind == kind) return null;
         Node node = new Node(kind, x, y);
+        if (kind == Kind.DEFINE_FUNCTION) {
+            int suffix = 1;
+            while (definition("func" + suffix) != null) suffix++;
+            node.text = "func" + suffix + "()";
+        }
         nodes.add(node);
         codeChanged();
         return node;
@@ -801,7 +835,7 @@ final class NodeGraph {
 
     /** Duplicate only parameters, not data links, execution edges or unique events. */
     Node duplicate(Node original, float x, float y) {
-        if (!nodes.contains(original) || original.kind.isEvent()) return null;
+        if (!nodes.contains(original) || original.kind.isRoot()) return null;
         Node copy = add(original.kind, x, y);
         if (copy == null) return null;
         copy.text = original.text;
@@ -984,6 +1018,29 @@ final class NodeGraph {
     private static final java.util.regex.Pattern REFERENCE_PATH = java.util.regex.Pattern.compile(
             "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*");
 
+    // Signatures contain identifiers only. Never insert user text as Lua source.
+    static String signature(String text) {
+        int open = text.indexOf('(');
+        if (open < 0) return VARIABLE_NAME.matcher(text).matches() ? text + "()" : null;
+        if (!text.endsWith(")")) return null;
+        String name = text.substring(0, open).trim();
+        if (!VARIABLE_NAME.matcher(name).matches()) return null;
+        String body = text.substring(open + 1, text.length() - 1).trim();
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        if (!body.isEmpty()) for (String raw : body.split(",", -1)) {
+            String parameter = raw.trim();
+            if (!VARIABLE_NAME.matcher(parameter).matches() || !names.add(parameter)
+                    || names.size() > MAX_ARGUMENTS) return null;
+        }
+        return name + "(" + String.join(", ", names) + ")";
+    }
+
+    Node definition(String name) {
+        for (Node node : nodes)
+            if (node.kind == Kind.DEFINE_FUNCTION && node.functionName().equals(name)) return node;
+        return null;
+    }
+
     private static boolean validReference(Kind kind, String value) {
         if (value.length() > MAX_REFERENCE_LENGTH) return false;
         int colon = value.indexOf(':');
@@ -1036,6 +1093,23 @@ final class NodeGraph {
                 .stripTrailingZeros().toPlainString();
     }
 
+    // Only an explicit edit should rename calls. Decoding restores each saved name independently.
+    boolean editFunction(Node node, String value) {
+        if (!nodes.contains(node) || node.kind != Kind.DEFINE_FUNCTION) return false;
+        String valid = validatedParameter(node.kind, -1, value);
+        if (valid == null) return false;
+        String previous = node.functionName();
+        String name = valid.substring(0, valid.indexOf('('));
+        if (!previous.equals(name) && definition(name) != null) return false;
+        if (!node.text.equals(valid)) {
+            node.text = valid;
+            for (Node call : nodes)
+                if (call.kind.isCall() && call.text.equals(previous)) call.text = name;
+            codeChanged();
+        }
+        return true;
+    }
+
     boolean setText(Node node, String value) {
         if (!nodes.contains(node)) return false;
         String valid = validatedParameter(node.kind, -1, value);
@@ -1070,6 +1144,8 @@ final class NodeGraph {
                     && VARIABLE_NAME.matcher(valid.substring(dot + 1)).matches() ? valid : null;
         }
         if (port < 0 && (kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation()) && !VARIABLE_NAME.matcher(valid).matches()) return null;
+        if (port < 0 && kind == Kind.DEFINE_FUNCTION) return signature(valid);
+        if (port < 0 && kind == Kind.PARAMETER && !VARIABLE_NAME.matcher(valid).matches()) return null;
         if (port < 0 && kind.isExternal() && !validReference(kind, valid)) return null;
         if (port >= 0 && kind == Kind.MATH_RANDOM) {
             double bound = Double.parseDouble(valid);
@@ -1163,7 +1239,7 @@ final class NodeGraph {
         if (!nodes.contains(node) || kind == null
                 || (!node.kind.isConfigurableVariant() && !(node.kind.isAnimationCreator() && kind.isAnimationCreator()))
                 || node.kind.catalogKind() != kind.catalogKind()
-                || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange()
+                || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange() && !node.kind.isCall()
                     && node.kind != Kind.SET_TABLE && kind != Kind.SET_TABLE)
                 || node.kind.executionOutputCount() != kind.executionOutputCount()) return false;
         for (int i = 0; i < node.sources.length; i++) {
@@ -1271,10 +1347,15 @@ final class NodeGraph {
         final String code;
         final int disconnectedActions;
         final boolean tooLarge, invalidDeltaScope;
+        final FunctionIssue functionIssue;
         Preview(String code, int disconnectedActions, boolean tooLarge) {
             this(code, disconnectedActions, tooLarge, false);
         }
         Preview(String code, int disconnectedActions, boolean tooLarge, boolean invalidDeltaScope) {
+            this(code, disconnectedActions, tooLarge, invalidDeltaScope, null);
+        }
+        Preview(String code, int disconnectedActions, boolean tooLarge, boolean invalidDeltaScope, FunctionIssue issue) {
+            this.functionIssue = issue;
             this.code = code;
             this.disconnectedActions = disconnectedActions;
             this.tooLarge = tooLarge;
@@ -1309,20 +1390,78 @@ final class NodeGraph {
     boolean hasInvalidDeltaScope() {
         java.util.Set<Node> visited = new java.util.HashSet<>();
         for (Node event : nodes)
-            if (event.kind.isEvent() && event.kind != Kind.UPDATE
+            if (event.kind.isRoot() && event.kind != Kind.UPDATE
                     && usesUpdateDelta(event, visited)) return true;
         return false;
     }
 
-    /** Generate deterministic Lua source from event-rooted execution chains only. */
+    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT }
+
+    private FunctionIssue functionIssue() {
+        boolean present = false;
+        for (Node node : nodes) {
+            if (node.kind.category != Category.FUNCTIONS) continue;
+            present = true;
+            if (node.kind == Kind.DEFINE_FUNCTION && definition(node.functionName()) != node)
+                return FunctionIssue.DUPLICATE;
+            if (node.kind.isCall()) {
+                Node target = definition(node.text);
+                if (target != null && target.parameterNames().size() != node.kind.inputCount())
+                    return FunctionIssue.ARITY;
+            }
+        }
+        if (present) for (Node root : nodes) if (root.kind.isRoot()) {
+            List<String> names = root.kind == Kind.DEFINE_FUNCTION ? root.parameterNames() : null;
+            FunctionIssue issue = checkFunctionChain(root.next, names, new java.util.HashSet<>());
+            if (issue != null) return issue;
+        }
+        return null;
+    }
+
+    // A branch or loop may not run. Its call results cannot escape the body.
+    private FunctionIssue checkFunctionChain(Node first, List<String> names, java.util.Set<Node> available) {
+        for (Node action = first; action != null; action = action.next) {
+            if (action.kind == Kind.RETURN && names == null) return FunctionIssue.RETURN;
+            FunctionIssue issue = checkArguments(action, names, available, new java.util.HashSet<>());
+            if (issue != null) return issue;
+            if (action.kind.isCall()) available.add(action);
+            for (int port = 1; port < action.kind.executionOutputCount(); port++) {
+                issue = checkFunctionChain(action.executionTarget(port), names, new java.util.HashSet<>(available));
+                if (issue != null) return issue;
+            }
+        }
+        return null;
+    }
+
+    private FunctionIssue checkArguments(Node node, List<String> names, java.util.Set<Node> available,
+                                         java.util.Set<Node> visited) {
+        for (Node source : node.sources) {
+            if (source == null || !visited.add(source)) continue;
+            if (source.kind.isCall()) {
+                if (!available.contains(source)) return FunctionIssue.RESULT;
+            } else if (source.kind == Kind.PARAMETER) {
+                if (names == null || !names.contains(source.text)) return FunctionIssue.PARAMETER;
+            } else {
+                FunctionIssue issue = checkArguments(source, names, available, visited);
+                if (issue != null) return issue;
+            }
+        }
+        return null;
+    }
+
+    /** Generate deterministic Lua from event and function execution chains. */
     Preview preview() {
         if (hasInvalidDeltaScope()) return new Preview("", 0, false, true);
+        FunctionIssue issue = functionIssue();
+        if (issue != null) return new Preview("", 0, false, false, issue);
         StringBuilder code = new StringBuilder();
         int disconnected = 0;
         boolean variables = false, media = false, tables = false, physics = false, animations = false;
-        boolean selectedFrames = false, fields = false;
+        boolean selectedFrames = false, fields = false, functions = false, results = false;
         for (Node node : nodes) {
             if (node.kind.input) disconnected++;
+            if (node.kind == Kind.DEFINE_FUNCTION) functions = true;
+            if (node.kind.isCall() && hasDataConsumers(node)) results = true;
             if (node.kind.isVariable()) variables = true;
             if (node.kind != Kind.SET_TABLE && node.usesProperties()) fields = true;
             if (node.kind.isMedia()) media = true;
@@ -1333,10 +1472,11 @@ final class NodeGraph {
         }
         try {
             for (Kind kind : Kind.values()) {
-                if (!kind.isEvent()) continue;
+                if (!kind.isRoot()) continue;
                 for (Node node : nodes) {
                     if (node.kind != kind) continue;
                     if (code.length() == 0) {
+                        if (functions) code.append("local _cl_functions = {}\n");
                         if (variables) code.append("local _cl_variables = {}\n");
                         if (fields) code.append("local function _cl_record(name, key, expected)\n")
                                 .append("    local t = assert(_cl_variables[\"table:\" .. name], \"Missing table: \" .. name)\n")
@@ -1349,8 +1489,20 @@ final class NodeGraph {
                         if (selectedFrames) emitAnimationSequenceHelper(code);
                     }
                     if (code.length() > 0) code.append('\n');
-                    code.append("function ").append(kind.title)
+                    if (kind == Kind.DEFINE_FUNCTION) {
+                        code.append("_cl_functions[").append(quoteLua(node.functionName())).append("] = function(...)\n");
+                        List<String> names = node.parameterNames();
+                        if (!names.isEmpty()) {
+                            code.append("    local _cl_args = {}\n    ");
+                            for (int i = 0; i < names.size(); i++) {
+                                if (i > 0) code.append(", ");
+                                code.append("_cl_args[").append(quoteLua(names.get(i))).append(']');
+                            }
+                            code.append(" = ...\n");
+                        }
+                    } else code.append("function ").append(kind.title)
                             .append('(').append(kind.callbackParameters).append(")\n");
+                    if (results) code.append("    local _cl_results = {}\n");
                     disconnected -= emitChain(code, node.next, "    ");
                     code.append("end\n");
                     checkSourceLength(code);
@@ -1371,7 +1523,10 @@ final class NodeGraph {
         DataExpressions expressions = new DataExpressions(code, indent);
         int emittedActions = 0;
         for (Node action = first; action != null; action = action.next) {
-            if (action.kind.isFlow()) {
+            if (action.kind == Kind.RETURN) {
+                String value = expressions.input(action, 0);
+                code.append(indent).append("return (").append(value).append(")\n");
+            } else if (action.kind.isFlow()) {
                 String value = expressions.input(action, 0);
                 if (action.kind == Kind.FOR)
                     code.append(indent).append("for _cl_i = 1, (").append(value).append(") do\n");
@@ -1414,10 +1569,14 @@ final class NodeGraph {
             } else if (action.kind.isExternal()) {
                 if (action.kind == Kind.REQUIRE_MODULE) {
                     code.append(indent).append("require(").append(quoteLua(action.text)).append(")\n");
-                } else if (action.kind == Kind.CALL_FUNCTION || action.kind == Kind.CALL_FUNCTION_ARG) {
-                    String argument = action.kind.inputCount() == 0 ? "" : expressions.input(action, 0);
-                    code.append(indent).append(externalAccess(action.text)).append('(')
-                            .append(argument).append(")\n");
+                } else if (action.kind.isCall()) {
+                    List<String> args = new ArrayList<>();
+                    for (int i = 0; i < action.kind.inputCount(); i++) args.add(expressions.input(action, i));
+                    code.append(indent);
+                    if (hasDataConsumers(action)) code.append(resultAccess(action)).append(" = ");
+                    String target = definition(action.text) == null ? externalAccess(action.text)
+                            : "_cl_functions[" + quoteLua(action.text) + "]";
+                    code.append(target).append('(').append(String.join(", ", args)).append(")\n");
                 } else {
                     String value = expressions.input(action, 0);
                     code.append(indent).append(externalAccess(action.text)).append(" = ")
@@ -1650,6 +1809,8 @@ final class NodeGraph {
         return "_cl_variables[" + quoteLua(key) + "]";
     }
 
+    private String resultAccess(Node call) { return "_cl_results[" + (nodes.indexOf(call) + 1) + "]"; }
+
     private static String externalAccess(String reference) {
         int colon = reference.indexOf(':');
         StringBuilder access = new StringBuilder(colon < 0 ? "_G"
@@ -1688,6 +1849,8 @@ final class NodeGraph {
                 ValueType type = node.kind.variableType();
                 return "(" + variableAccess(node) + " or " + literalLua(type, defaultValue(type)) + ")";
             }
+            if (node.kind.isCall()) return resultAccess(node);
+            if (node.kind == Kind.PARAMETER) return "_cl_args[" + quoteLua(node.text) + "]";
             if (node.kind.isExternal()) return externalAccess(node.text);
             if (node.kind.category == Category.GRAPHICS) return node.kind.title + "()";
             if (node.kind == Kind.TABLE_LENGTH) return "(#" + listAccess(node) + ")";

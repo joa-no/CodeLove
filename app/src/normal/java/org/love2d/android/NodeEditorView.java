@@ -207,7 +207,7 @@ final class NodeEditorView extends FrameLayout {
         parameters.setEnabled(active && ((grid.selectedAnnotation != null) || (grid.selected != null
                 && (grid.selected.kind.parameterType != null || grid.selected.kind.inputCount() > 0))));
         parameters.setAlpha(parameters.isEnabled() ? 1f : 0.45f);
-        duplicate.setEnabled(active && grid.selected != null && !grid.selected.kind.isEvent()
+        duplicate.setEnabled(active && grid.selected != null && !grid.selected.kind.isRoot()
                 && session.graph().nodes().size() < NodeGraph.MAX_NODES);
         help.setEnabled(active && grid.selected != null);
         organize.setEnabled(active);
@@ -348,6 +348,10 @@ final class NodeEditorView extends FrameLayout {
     private void showPreview() {
         if (!canOpenNodeDialog()) return;
         NodeGraph.Preview result = session.graph().preview();
+        if (result.functionIssue != null) {
+            CodeLoveNotice.show(activity, NodeEditorPresentation.functionError(result.functionIssue));
+            return;
+        }
         if (result.invalidDeltaScope) {
             CodeLoveNotice.show(activity, R.string.cl_node_delta_scope);
             return;
@@ -577,7 +581,7 @@ final class NodeEditorView extends FrameLayout {
     }
 
     private void duplicateSelected() {
-        if (session.graph() == null || grid.selected == null || grid.selected.kind.isEvent()) return;
+        if (session.graph() == null || grid.selected == null || grid.selected.kind.isRoot()) return;
         NodeGraph.Node original = grid.selected;
         float x = original.x + NodeEditorCanvas.W + 24f;
         float y = session.graph().freeNodeY(x, original.y + 24f, NodeEditorCanvas.W,

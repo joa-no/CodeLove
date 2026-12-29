@@ -27,6 +27,7 @@ final class NodeGraphStore {
     static boolean obsoleteForSource(String metadata, String current) throws IOException {
         if (metadata == null || current == null) return false;
         NodeGraph.Preview preview = decode(metadata).preview();
+        if (preview.functionIssue != null) throw new IOException("Invalid function: " + preview.functionIssue);
         if (preview.invalidDeltaScope) throw new IOException("Invalid love.update delta scope");
         if (preview.tooLarge) throw new IOException("Generated diagram source exceeds editor limit");
         return !preview.code.equals(current);
@@ -37,7 +38,7 @@ final class NodeGraphStore {
         int version = 1;
         for (NodeGraph.Node node : nodes) {
             if (node.kind.isFlow()) { version = 4; break; }
-            if (node.kind.inputCount() > 1 || node.kind.hasNamedParameter() || node.kind.operator != null)
+            if (node.kind == NodeGraph.Kind.RETURN || node.kind.inputCount() > 1 || node.kind.hasNamedParameter() || node.kind.operator != null)
                 version = 3;
             else if (version < 2 && (node.kind.isValue() || node.dataSource() != null)) version = 2;
         }
@@ -155,7 +156,7 @@ final class NodeGraphStore {
                 String[] parts = reader.line().split(" ", -1);
                 if (parts.length != (version == 1 ? 5 : version >= 4 ? 8 : 6)) throw new IOException("Invalid node header");
                 NodeGraph.Kind kind = NodeGraph.Kind.valueOf(parts[0]);
-                if ((version < 4 && kind.isFlow()) || (version == 1 && kind.isValue()) || (version < 3 && (kind.inputCount() > 1 || kind.hasNamedParameter() || kind.operator != null)))
+                if ((version < 4 && kind.isFlow()) || (version == 1 && kind.isValue()) || (version < 3 && (kind == NodeGraph.Kind.RETURN || kind.inputCount() > 1 || kind.hasNamedParameter() || kind.operator != null)))
                     throw new IOException("Node incompatible with diagram version");
                 NodeGraph.Node node = graph.add(kind, Float.parseFloat(parts[1]), Float.parseFloat(parts[2]));
                 if (node == null) throw new IOException("Invalid node");

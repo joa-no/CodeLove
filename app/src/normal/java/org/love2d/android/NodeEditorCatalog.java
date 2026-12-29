@@ -246,6 +246,7 @@ final class NodeEditorCatalog {
             case COMPARISON: detail = R.string.cl_node_help_comparison; break;
             case LOGIC: detail = R.string.cl_node_help_logic; break;
             case FLOW: detail = kind == NodeGraph.Kind.FOR ? R.string.cl_node_help_for : R.string.cl_node_help_condition; break;
+            case FUNCTIONS: detail = R.string.cl_node_function_help; break;
             case EXTERNAL: detail = R.string.cl_node_context_external; break;
             case GRAPHICS: detail = R.string.cl_node_help_graphics; break;
             case IMAGES: detail = R.string.cl_node_help_images; break;
@@ -266,7 +267,7 @@ final class NodeEditorCatalog {
                     .append(ui.valueTypeLabel(kind.inputAt(port).type));
         if (kind == NodeGraph.Kind.UPDATE)
             message.append("\n\n").append(activity.getString(R.string.cl_node_delta_help));
-        else if (kind.isValue()) message.append("\n").append(activity.getString(R.string.cl_node_context_output))
+        else if (kind.isValue() || kind.isCall()) message.append("\n").append(activity.getString(R.string.cl_node_context_output))
                 .append(": ").append(ui.valueTypeLabel(kind.dataOutputType));
         if (kind.isFlow()) {
             for (int port = 1; port < kind.executionOutputCount(); port++)

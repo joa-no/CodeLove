@@ -758,6 +758,10 @@ final class CodeEditor {
         final String metadata;
         final String current;
         final NodeGraph.Preview preview = graph.preview();
+        if (preview.functionIssue != null) {
+            CodeLoveNotice.show(activity, NodeEditorPresentation.functionError(preview.functionIssue));
+            return;
+        }
         if (preview.invalidDeltaScope) {
             CodeLoveNotice.show(activity, R.string.cl_node_delta_scope);
             return;

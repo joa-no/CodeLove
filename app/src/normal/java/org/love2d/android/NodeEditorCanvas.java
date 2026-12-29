@@ -31,14 +31,15 @@ final class NodeEditorCanvas extends View {
     }
 
     private float outputY(NodeGraph.Kind kind, int port) {
-        if (kind == NodeGraph.Kind.UPDATE && kind.isDataOutput(port)) return PORT_Y + DATA_STEP;
+        if (kind.isDataOutput(port) && (kind == NodeGraph.Kind.UPDATE || kind.isCall()))
+            return PORT_Y + DATA_STEP * (kind.inputCount() + 1);
         if (!kind.isFlow()) return PORT_Y;
         int row = port == 0 ? kind.executionOutputCount() - 1 : port - 1;
         return PORT_Y + DATA_STEP * (1 + kind.inputCount() + row);
     }
 
     float height(NodeGraph.Kind kind) {
-        if (kind == NodeGraph.Kind.UPDATE) return outputY(kind, kind.dataOutputPort()) + 18f;
+        if (kind == NodeGraph.Kind.UPDATE || kind.isCall()) return outputY(kind, kind.dataOutputPort()) + 18f;
         if (kind.isFlow()) return outputY(kind, 0) + 18f;
         int count = kind.inputCount();
         return count == 0 ? H : Math.max(H,
@@ -288,12 +289,13 @@ final class NodeEditorCanvas extends View {
             executionPort(c, x + W, y + rowY, n.executionTarget(output) != null,
                     n == pending && pendingOutput == output);
         }
-        if (n.kind == NodeGraph.Kind.UPDATE) {
+        if (n.kind == NodeGraph.Kind.UPDATE || n.kind.isCall()) {
             float rowY = outputY(n.kind, n.kind.dataOutputPort());
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(ui.dataColor());
             paint.setTextAlign(Paint.Align.RIGHT);
-            c.drawText("dt", x + W - 11, y + rowY, paint);
+            c.drawText(n.kind.isCall() ? activity.getString(R.string.cl_node_math_result) : "dt",
+                    x + W - 11, y + rowY, paint);
             paint.setTextAlign(Paint.Align.LEFT);
             port(c, x + W, y + rowY, editor.currentGraph().hasDataConsumers(n),
                     n == pending && pendingOutput == n.kind.dataOutputPort(), ui.dataColor());

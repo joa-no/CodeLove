@@ -15,6 +15,68 @@ public final class NodeGraphStoreCheck {
             throw new AssertionError("Invalid diagram accepted");
         } catch (IOException expected) {}
     }
+    private static void checkFunctions() throws Exception {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
+        NodeGraph.Node a = g.add(NodeGraph.Kind.PARAMETER, 0, 1);
+        NodeGraph.Node b = g.add(NodeGraph.Kind.PARAMETER, 0, 2);
+        NodeGraph.Node sum = g.add(NodeGraph.Kind.ADD, 1, 1);
+        NodeGraph.Node ret = g.add(NodeGraph.Kind.RETURN, 2, 1);
+        require(!g.setText(def, "sum(a, a)") && !g.setText(def, "sum(x);print()")
+                && !g.setText(def, "sum(a,b,c,d,e,f,g,h,i)"), "Reject invalid signatures");
+        require(g.setInputText(ret, 0, "fallback") && "fallback".equals(NodeGraphStore.decode(
+                NodeGraphStore.encode(g)).nodes().get(4).inputText(0)), "Detached return literal");
+        require(g.setText(def, "sum(a,b)") && g.setText(a, "a") && g.setText(b, "b")
+                && g.connect(def, ret) && g.connectData(a, sum, 0) && g.connectData(b, sum, 1)
+                && g.connectData(sum, ret), "Two-parameter function");
+        NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 3);
+        NodeGraph.Node call = g.add(NodeGraph.Kind.CALL_FUNCTION, 1, 3);
+        NodeGraph.Node number = g.add(NodeGraph.Kind.NUMBER, 1, 4);
+        NodeGraph.Node first = g.add(NodeGraph.Kind.PRINT, 2, 3);
+        NodeGraph.Node second = g.add(NodeGraph.Kind.PRINT, 3, 3);
+        require(g.setText(call, "sum") && g.preview().functionIssue == NodeGraph.FunctionIssue.ARITY,
+                "Wrong argument count");
+        require(g.setVariantParameters(call, NodeGraph.Kind.CALL_2, "sum", new String[]{"", ""})
+                && g.setText(number, "5") && g.connectData(number, call, 0) && g.connectData(number, call, 1)
+                && !g.canChangeVariant(call, NodeGraph.Kind.CALL_FUNCTION_ARG), "Preserve linked arguments");
+        require(g.connect(load, call) && g.connect(call, first) && g.connect(first, second)
+                && g.connectData(call, first) && g.connectData(call, second), "Share a result");
+        String lua = g.preview().code;
+        require(g.preview().isRunnable() && lua.contains("_cl_results[")
+                && lua.equals(NodeGraphStore.decode(NodeGraphStore.encode(g)).preview().code), "Function round trip");
+        NodeGraph.Node other = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 5, 0);
+        require(!g.editFunction(def, other.functionName() + "(a,b)") && g.editFunction(def, "total(a,b)")
+                && call.text().equals("total") && g.preview().isRunnable(), "Rename linked calls atomically");
+        require(g.setText(b, "missing") && g.preview().functionIssue == NodeGraph.FunctionIssue.PARAMETER,
+                "Unknown parameter");
+        require(g.setText(b, "b") && g.connect(second, g.add(NodeGraph.Kind.RETURN, 4, 3))
+                && g.preview().functionIssue == NodeGraph.FunctionIssue.RETURN, "Return outside function");
+
+        NodeGraph h = new NodeGraph();
+        NodeGraph.Node start = h.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node print = h.add(NodeGraph.Kind.PRINT, 1, 0);
+        NodeGraph.Node late = h.add(NodeGraph.Kind.CALL_8, 2, 0);
+        require(h.connect(start, print) && h.connect(print, late) && h.connectData(late, print)
+                && h.preview().functionIssue == NodeGraph.FunctionIssue.RESULT, "Use before call");
+    }
+
+    private static void checkBranchResults() throws Exception {
+        NodeGraph g = new NodeGraph();
+        NodeGraph.Node root = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        NodeGraph.Node branch = g.add(NodeGraph.Kind.IF, 1, 0);
+        NodeGraph.Node call = g.add(NodeGraph.Kind.CALL_8, 2, 1);
+        NodeGraph.Node log = g.add(NodeGraph.Kind.PRINT, 3, 1);
+        require(g.connect(root, branch) && g.connect(branch, call, 1) && g.connect(call, log)
+                && g.setText(call, "player:calculate") && g.setInputText(call, 7, "last")
+                && g.connectData(call, log) && g.preview().isRunnable(), "Use result in branch");
+        String lua = g.preview().code;
+        require(lua.contains("last") && lua.equals(NodeGraphStore.decode(NodeGraphStore.encode(g)).preview().code),
+                "Eight argument call survives reload");
+        NodeGraph.Node after = g.add(NodeGraph.Kind.PRINT, 4, 0);
+        require(g.connect(branch, after) && g.connectData(call, after)
+                && g.preview().functionIssue == NodeGraph.FunctionIssue.RESULT, "Branch may not have executed");
+    }
+
     private static void checkLazyCompatibility() throws Exception {
         NodeGraph graph = new NodeGraph();
         NodeGraph.Node root = graph.add(NodeGraph.Kind.LOAD, 0, 0);
@@ -242,6 +304,8 @@ public final class NodeGraphStoreCheck {
 
     public static void main(String[] args) throws Exception {
         checkUpdateDeltaRoundTrip();
+        checkFunctions();
+        checkBranchResults();
         checkLazyCompatibility();
         checkTableVariables();
         checkLazyFlowScopes();

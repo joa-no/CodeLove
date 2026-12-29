@@ -62,7 +62,7 @@ final class NodeEditorPresentation {
             return Workspace.isLightTheme() ? 0xFF356D54 : 0xFF87CDAA;
         if (category == NodeGraph.Category.FLOW)
             return Workspace.isLightTheme() ? 0xFF975130 : 0xFFE6AC8C;
-        if (category == NodeGraph.Category.EXTERNAL)
+        if (category == NodeGraph.Category.FUNCTIONS || category == NodeGraph.Category.EXTERNAL)
             return Workspace.isLightTheme() ? 0xFF3167A2 : 0xFF8CB8EF;
         if (category == NodeGraph.Category.GRAPHICS || category == NodeGraph.Category.IMAGES)
             return Workspace.isLightTheme() ? 0xFF9A446B : 0xFFEAA5C5;
@@ -98,7 +98,11 @@ final class NodeEditorPresentation {
     }
 
     String variantLabel(NodeGraph.Kind kind) {
+        if (kind.isCall()) return activity.getString(R.string.cl_node_call_function);
         switch (kind) {
+            case DEFINE_FUNCTION: return activity.getString(R.string.cl_node_define_function);
+            case PARAMETER: return activity.getString(R.string.cl_node_read_parameter);
+            case RETURN: return activity.getString(R.string.cl_node_return_value);
             case PRINT: return activity.getString(R.string.cl_node_console_print);
             case TEXT: return activity.getString(R.string.cl_node_value_text);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
@@ -149,8 +153,6 @@ final class NodeEditorPresentation {
             case EXTERNAL_GET_BOOLEAN: return activity.getString(R.string.cl_node_external_get_boolean);
             case EXTERNAL_SET_BOOLEAN: return activity.getString(R.string.cl_node_external_set_boolean);
             case REQUIRE_MODULE: return activity.getString(R.string.cl_node_require_module);
-            case CALL_FUNCTION: return activity.getString(R.string.cl_node_call_function);
-            case CALL_FUNCTION_ARG: return activity.getString(R.string.cl_node_call_function_arg);
             case GRAPHICS_COLOR: return activity.getString(R.string.cl_node_graphics_color);
             case GRAPHICS_BACKGROUND: return activity.getString(R.string.cl_node_graphics_background);
             case GRAPHICS_RECTANGLE: return activity.getString(R.string.cl_node_graphics_rectangle);
@@ -210,6 +212,7 @@ final class NodeEditorPresentation {
             case LOGIC: return R.string.cl_node_category_logic;
             case FLOW: return R.string.cl_node_category_flow;
             case DEBUG: return R.string.cl_node_category_debug;
+            case FUNCTIONS: return R.string.cl_node_category_functions;
             case EXTERNAL: return R.string.cl_node_category_external;
             case GRAPHICS: return R.string.cl_node_category_graphics;
             case IMAGES: return R.string.cl_node_category_images;
@@ -264,7 +267,7 @@ final class NodeEditorPresentation {
                         && node.dataSource(port) == null)
                     return activity.getString(R.string.cl_node_comparison_text_operand, name);
                 return name;
-            case "argument": return activity.getString(R.string.cl_node_external_argument);
+            case "argument": return activity.getString(R.string.cl_node_external_argument) + " " + (port + 1);
             case "condition": return activity.getString(R.string.cl_node_flow_condition);
             case "count": return activity.getString(R.string.cl_node_flow_count);
             case "width": return activity.getString(R.string.cl_node_graphics_width_input);
@@ -296,7 +299,20 @@ final class NodeEditorPresentation {
         }
     }
 
+    static int functionError(NodeGraph.FunctionIssue issue) {
+        switch (issue) {
+            case DUPLICATE: return R.string.cl_node_function_duplicate;
+            case ARITY: return R.string.cl_node_function_arity;
+            case PARAMETER: return R.string.cl_node_function_parameter_scope;
+            case RETURN: return R.string.cl_node_function_return_scope;
+            case RESULT: return R.string.cl_node_function_result_scope;
+            default: throw new IllegalArgumentException();
+        }
+    }
+
     int parameterNameLabel(NodeGraph.Kind kind) {
+        if (kind == NodeGraph.Kind.PARAMETER) return R.string.cl_node_parameter_name;
+        if (kind.isCall()) return R.string.cl_node_function_target;
         if (kind == NodeGraph.Kind.REQUIRE_MODULE) return R.string.cl_node_module_name;
         if (kind.isNamedPhysics()) return R.string.cl_node_physics_name;
         if (kind.isAnimation()) return R.string.cl_node_animation_name;

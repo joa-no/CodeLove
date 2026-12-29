@@ -121,6 +121,10 @@ final class WorkspacePlayback {
                 CodeLoveNotice.show(activity, R.string.cl_node_run_main);
                 return;
             }
+            if (preview.functionIssue != null) {
+                CodeLoveNotice.show(activity, NodeEditorPresentation.functionError(preview.functionIssue));
+                return;
+            }
             if (preview.invalidDeltaScope) {
                 CodeLoveNotice.show(activity, R.string.cl_node_delta_scope);
                 return;

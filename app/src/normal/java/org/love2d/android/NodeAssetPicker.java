@@ -47,7 +47,12 @@ final class NodeAssetPicker {
         java.util.TreeSet<String> names = new java.util.TreeSet<>();
         for (NodeGraph.Node candidate : current.nodes()) {
             if (candidate == excluded) continue;
-            if (kind.isPhysics()) {
+            if (kind.isCall() || kind == NodeGraph.Kind.PARAMETER) {
+                if (candidate.kind == NodeGraph.Kind.DEFINE_FUNCTION) {
+                    if (kind.isCall()) names.add(candidate.functionName());
+                    else names.addAll(candidate.parameterNames());
+                }
+            } else if (kind.isPhysics()) {
                 if (candidate.kind == NodeGraph.Kind.PHYSICS_BODY) names.add(candidate.text());
             } else if (kind.isAnimation()) {
                 if (candidate.kind.isAnimationCreator()) names.add(candidate.text());

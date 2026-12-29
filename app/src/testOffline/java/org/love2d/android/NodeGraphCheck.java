@@ -470,7 +470,7 @@ public final class NodeGraphCheck {
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
-        require(families == 9, "Exactly nine configurable catalog families");
+        require(families == 10, "Ten configurable families including function calls");
     }
 
     private static void checkConnectedCreation() {
