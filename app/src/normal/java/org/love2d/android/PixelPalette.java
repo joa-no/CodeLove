@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.PriorityQueue;
 
-/** Ordered, unique ARGB colors. Text files use the same alpha-first notation as the editor. */
+/** Ordered, unique ARGB colors. Saved palettes use the same alpha-first notation as the editor. */
 final class PixelPalette {
     static final int LIMIT = 256;
     static final int RECENT_LIMIT = 20;

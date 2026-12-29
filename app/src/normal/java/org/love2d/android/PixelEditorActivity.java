@@ -29,7 +29,6 @@ import java.io.IOException;
 /** A standalone screen in the editor process. Returning resumes normal workspace reconciliation. */
 public final class PixelEditorActivity extends Activity {
     private PixelPalettePanel palettes;
-    private PixelPaletteTransfer transfer;
     private static final int[] TOOL_ICONS = {WorkspaceIconView.PENCIL, WorkspaceIconView.ERASER,
             WorkspaceIconView.FILL, WorkspaceIconView.PICK};
     private static final int[] TOOL_LABELS = {R.string.px_pencil, R.string.px_eraser,
@@ -52,7 +51,6 @@ public final class PixelEditorActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Workspace.configureTheme(this);
-        transfer = new PixelPaletteTransfer(this, state);
         root = new FrameLayout(this);
         root.setBackgroundColor(COLOR_OUTER);
         root.setFitsSystemWindows(true);
@@ -75,9 +73,8 @@ public final class PixelEditorActivity extends Activity {
                     file = opened;
                     doc = file.document;
                     canvas = new PixelCanvas(this, doc);
-                    palettes = new PixelPalettePanel(this, canvas, transfer);
+                    palettes = new PixelPalettePanel(this, canvas);
                     layoutEditor();
-                    transfer.attach(palettes);
                     if (file.copy) CodeLoveNotice.show(this, getString(R.string.px_copy, file.output.getName()));
                 });
             } catch (IOException | RuntimeException error) {
@@ -271,16 +268,6 @@ public final class PixelEditorActivity extends Activity {
     }
 
     void rememberColor() { palettes.remember(); }
-
-    @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state);
-        transfer.saveState(state);
-    }
-
-    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
-        super.onActivityResult(request, result, data);
-        transfer.result(request, result, data);
-    }
 
     void update() {
         String name = file.output.getName();

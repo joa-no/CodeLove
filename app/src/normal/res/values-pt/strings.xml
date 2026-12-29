@@ -729,9 +729,4 @@
     <string name="px_full">Cada paleta comporta até 256 cores.</string>
     <string name="px_no_recent">Sem cores recentes</string>
     <string name="px_no_colors">Toque em + para adicionar</string>
-    <string name="px_import">Importar paleta</string>
-    <string name="px_export">Exportar paleta</string>
-    <string name="px_exported">Paleta exportada</string>
-    <string name="px_transfer_error">Não foi possível transferir a paleta.</string>
-    <string name="px_invalid_palette">Use um arquivo de texto com até 256 cores, uma por linha em #RRGGBB ou #AARRGGBB.</string>
 </resources>

@@ -203,7 +203,7 @@ Tap the palette name above the color field to switch between Default, Recent and
 
 Use **+** to append the current color. From Default or Recent, choose a destination or create a named palette. Long-press a custom swatch to edit or remove it. Rename and delete apply to the selected custom palette. Swipe horizontally for more colors. Extract uses a snapshot of the open sprite including unsaved edits. It keeps the 256 most frequent distinct visible ARGB values, ignoring fully transparent pixels.
 
-Import and export use the Android document picker. UTF-8 text contains one #RRGGBB or #AARRGGBB color per line. Import accepts optional hashes, skips duplicates, requires a new name and rejects invalid files, more than 256 unique colors or more than 16 KiB. Verify restart and project switching, duplicate names, canceling dialogs, transparent swatches, empty images, scrolling in both orientations and a text round trip on Android.
+Verify that saved palettes survive app restarts and project switches. Check duplicate names, canceled dialogs, transparent swatches, empty images and scrolling in both orientations.
 
 Run the palette checks separately with Java 17 using the same output directory as above:
 

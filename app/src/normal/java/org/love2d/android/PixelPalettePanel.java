@@ -28,17 +28,15 @@ final class PixelPalettePanel {
     private final PixelCanvas canvas;
     private final SharedPreferences prefs;
     private final List<Integer> recent;
-    private final PixelPaletteTransfer transfer;
     private String active;
     private List<Integer> colors;
     private TextView selector;
     private HorizontalScrollView strip;
     private boolean wide;
 
-    PixelPalettePanel(PixelEditorActivity host, PixelCanvas canvas, PixelPaletteTransfer transfer) {
+    PixelPalettePanel(PixelEditorActivity host, PixelCanvas canvas) {
         this.host = host;
         this.canvas = canvas;
-        this.transfer = transfer;
         prefs = host.getSharedPreferences("pixel_palettes", android.content.Context.MODE_PRIVATE);
         recent = PixelPalette.decode(prefs.getString(RECENT, ""));
         canvas.color = prefs.getInt("current", canvas.color);
@@ -185,9 +183,6 @@ final class PixelPalettePanel {
             menu.option(name(DEFAULT), DEFAULT.equals(active), () -> select(DEFAULT));
             menu.option(name(RECENT), RECENT.equals(active), () -> select(RECENT));
             menu.option(host.getString(R.string.px_extract), false, this::extract);
-            menu.option(host.getString(R.string.px_import), false, transfer::open);
-            if (!colors.isEmpty()) menu.option(host.getString(R.string.px_export), false,
-                    () -> transfer.save(name(active), PixelPalette.encode(colors)));
             if (active.startsWith(CUSTOM)) {
                 menu.option(host.getString(R.string.cl_rename), false, () -> prompt(active, colors));
                 menu.option(host.getString(R.string.cl_delete), false, () ->
@@ -247,7 +242,7 @@ final class PixelPalettePanel {
         menu.show(PixelPalette.format(color));
     }
 
-    void prompt(String old, List<Integer> initial) {
+    private void prompt(String old, List<Integer> initial) {
         LinearLayout content = host.box(true);
         EditText input = host.field(content, old == null ? "" : name(old),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 32);
