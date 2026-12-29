@@ -35,23 +35,8 @@ final class PixelColorControls {
     int color() { return draft; }
 
     PixelColorControls(PixelEditorActivity host, LinearLayout panel, EditText input, int initial) {
-        int tile = host.dp(5);
-        Bitmap checker = Bitmap.createBitmap(tile * 2, tile * 2, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(checker);
-        canvas.drawColor(0xffeeeeee);
-        Paint ink = new Paint();
-        ink.setColor(0xffaaaaaa);
-        canvas.drawRect(0, 0, tile, tile, ink);
-        canvas.drawRect(tile, tile, tile * 2, tile * 2, ink);
-
-        View sample = new View(host);
-        sample.setBackground(overChecker(host, checker, preview));
-        sample.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), host.dp(8));
-            }
-        });
-        sample.setClipToOutline(true);
+        Bitmap checker = checkerboard(host);
+        View sample = sampleView(host, checker, preview, 8);
         LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, host.dp(32));
         space.setMargins(0, host.dp(6), 0, host.dp(10));
         panel.addView(sample, 0, space);
@@ -125,6 +110,34 @@ final class PixelColorControls {
             }
         });
         update(initial);
+    }
+
+    private static Bitmap checkerboard(PixelEditorActivity host) {
+        int tile = host.dp(5);
+        Bitmap checker = Bitmap.createBitmap(tile * 2, tile * 2, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(checker);
+        canvas.drawColor(0xffeeeeee);
+        Paint ink = new Paint();
+        ink.setColor(0xffaaaaaa);
+        canvas.drawRect(0, 0, tile, tile, ink);
+        canvas.drawRect(tile, tile, tile * 2, tile * 2, ink);
+        return checker;
+    }
+
+    static View swatch(PixelEditorActivity host, int color) {
+        return sampleView(host, checkerboard(host), new ColorDrawable(color), 6);
+    }
+
+    private static View sampleView(PixelEditorActivity host, Bitmap checker, Drawable paint, int radius) {
+        View sample = new View(host);
+        sample.setBackground(overChecker(host, checker, paint));
+        sample.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), host.dp(radius));
+            }
+        });
+        sample.setClipToOutline(true);
+        return sample;
     }
 
     private static LayerDrawable overChecker(PixelEditorActivity host, Bitmap checker, Drawable top) {

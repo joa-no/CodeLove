@@ -158,12 +158,27 @@ final class PixelPalettePanel {
         private final LinearLayout options = host.box(true);
         private Dialog dialog;
 
-        void option(String title, Runnable action) {
-            TextView button = CodeLoveModal.button(host, title, false);
+        void option(int label, int icon, Runnable action) {
+            boolean destructive = label == R.string.cl_delete || label == R.string.px_remove_color;
+            LinearLayout button = host.box(false);
+            button.setFocusable(true);
+            button.setPadding(dp(14), dp(10), dp(14), dp(10));
+            button.setBackground(CodeLoveModal.background(host, COLOR_FIELD, 12, true));
+            WorkspaceIconView symbol = new WorkspaceIconView(host, icon,
+                    destructive ? COLOR_DANGER : COLOR_FOLDER);
+            symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            button.addView(symbol, dp(20), dp(20));
+            TextView title = CodeLoveModal.text(host, host.getString(label), 15,
+                    destructive ? COLOR_DANGER : COLOR_TEXT);
+            title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            LayoutParams text = new LayoutParams(0, -2, 1);
+            text.setMarginStart(dp(12));
+            button.addView(title, text);
             button.setOnClickListener(v -> { dialog.dismiss(); action.run(); });
             LayoutParams lp = new LayoutParams(-1, -2);
             lp.topMargin = dp(5);
-            button.setMinimumHeight(dp(44));
+            button.setMinimumHeight(dp(48));
             options.addView(button, lp);
         }
 
@@ -242,14 +257,19 @@ final class PixelPalettePanel {
             options.addView(card, lp);
         }
 
-        void show(String title) { show(title, false); }
+        void show(String title) { show(title, false, null); }
 
-        void show(String title, boolean picker) {
+        void show(String title, boolean picker, View sample) {
             LinearLayout body = host.box(true);
             body.setPadding(dp(10), dp(8), dp(10), dp(12));
             body.setBackground(CodeLoveModal.background(host, COLOR_PANEL, 16, true));
             CodeLoveDialogHeader header = new CodeLoveDialogHeader(host, title, R.string.cl_close,
                     picker ? WorkspaceIconView.PLUS : -1, R.string.px_new_palette, true);
+            if (sample != null) {
+                LayoutParams swatch = new LayoutParams(dp(24), dp(24));
+                swatch.setMarginEnd(dp(10));
+                header.addView(sample, 0, swatch);
+            }
             if (picker) {
                 header.primary.setBackground(null);
                 header.primary.setOnClickListener(v -> {
@@ -270,7 +290,7 @@ final class PixelPalettePanel {
         canvas.cancelStroke();
         Menu menu = new Menu();
         if (adding) {
-            menu.option(host.getString(R.string.px_new_palette), () ->
+            menu.option(R.string.px_new_palette, WorkspaceIconView.PLUS, () ->
                     prompt(null, Collections.singletonList(canvas.color)));
         } else {
             menu.card(DEFAULT, false);
@@ -286,20 +306,20 @@ final class PixelPalettePanel {
             menu.options.addView(section, -1, -2);
             for (String key : keys) menu.card(key, adding);
         }
-        menu.show(host.getString(adding ? R.string.px_add_color : R.string.px_palettes), !adding);
+        menu.show(host.getString(adding ? R.string.px_add_color : R.string.px_palettes), !adding, null);
     }
 
     private void createMenu() {
         Menu menu = new Menu();
-        menu.option(host.getString(R.string.px_new_palette), () -> prompt(null, Collections.emptyList()));
-        menu.option(host.getString(R.string.px_extract), this::extract);
+        menu.option(R.string.px_new_palette, WorkspaceIconView.PLUS, () -> prompt(null, Collections.emptyList()));
+        menu.option(R.string.px_extract, WorkspaceIconView.IMAGE, this::extract);
         menu.show(host.getString(R.string.px_palettes));
     }
 
     private void manage(String key, List<Integer> palette) {
         Menu menu = new Menu();
-        menu.option(host.getString(R.string.cl_rename), () -> prompt(key, palette));
-        menu.option(host.getString(R.string.cl_delete), () ->
+        menu.option(R.string.cl_rename, WorkspaceIconView.PENCIL, () -> prompt(key, palette));
+        menu.option(R.string.cl_delete, WorkspaceIconView.NODE_DELETE, () ->
                 CodeLoveModal.confirm(host, name(key), host.getString(R.string.px_delete_palette),
                         host.getString(R.string.cl_delete), () -> {
                             prefs.edit().remove(key).apply();
@@ -328,7 +348,7 @@ final class PixelPalettePanel {
     private void colorMenu(int index) {
         int color = colors.get(index);
         Menu menu = new Menu();
-        menu.option(host.getString(R.string.px_edit_color), () ->
+        menu.option(R.string.px_edit_color, WorkspaceIconView.PENCIL, () ->
                 host.colorDialog(color, edited -> {
                     if (edited != color && colors.contains(edited)) {
                         CodeLoveNotice.show(host, R.string.px_duplicate);
@@ -339,11 +359,11 @@ final class PixelPalettePanel {
                     use(edited);
                     return true;
                 }));
-        menu.option(host.getString(R.string.px_remove_color), () -> {
+        menu.option(R.string.px_remove_color, WorkspaceIconView.NODE_DELETE, () -> {
             colors.remove(index);
             persist(false);
         });
-        menu.show(PixelPalette.format(color));
+        menu.show(PixelPalette.format(color), false, PixelColorControls.swatch(host, color));
     }
 
     private void prompt(String old, List<Integer> initial) {
