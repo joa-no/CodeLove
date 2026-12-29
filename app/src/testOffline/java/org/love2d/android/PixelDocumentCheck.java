@@ -10,7 +10,32 @@ public final class PixelDocumentCheck {
         if (!ok) throw new AssertionError();
     }
 
+    private static void checkCanvasResize() {
+        int[] original = new int[32 * 32];
+        for (int i = 0; i < original.length; i++) original[i] = 0x80100000 + i;
+        PixelDocument sprite = new PixelDocument(32, 32, original.clone(), true);
+        sprite.resize(64, 32);
+        check(sprite.width() == 64 && sprite.height() == 32 && sprite.dirty());
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 64; x++)
+                check(sprite.pixels()[64 * y + x] == (x < 32 ? original[32 * y + x] : 0));
+        sprite.resize(64, 32);
+        sprite.undo();
+        check(!sprite.dirty() && !sprite.canUndo() && Arrays.equals(sprite.pixels(), original));
+        sprite.redo();
+        check(sprite.width() == 64 && sprite.pixels()[63] == 0);
+        sprite.resize(2, 3);
+        check(Arrays.equals(sprite.pixels(), new int[] {
+                original[0], original[1], original[32], original[33], original[64], original[65]}));
+        sprite.resize(1, 4);
+        check(Arrays.equals(sprite.pixels(), new int[] {original[0], original[32], original[64], 0}));
+        sprite.undo();
+        sprite.undo();
+        check(sprite.width() == 64 && sprite.pixels()[31 * 64 + 31] == original[1023]);
+    }
+
     public static void main(String[] args) {
+        checkCanvasResize();
         PixelDocument d = new PixelDocument(5, 5, new int[25], false);
         check(d.dirty() && !d.canUndo());
         d.markSaved();

@@ -124,9 +124,11 @@ final class PixelDocument {
     void resize(int w, int h) {
         if (!validSize(w, h) || (w == width() && h == height())) return;
         int[] result = new int[w * h];
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                result[y * w + x] = pixels()[(y * height() / h) * width() + x * width() / w];
+        // Keep the top-left origin. New pixels remain transparent.
+        int columns = Math.min(width(), w);
+        int rows = Math.min(height(), h);
+        for (int y = 0; y < rows; y++)
+            System.arraycopy(pixels(), y * width(), result, y * w, columns);
         before = current;
         current = new Frame(w, h, result);
         finish(false);
