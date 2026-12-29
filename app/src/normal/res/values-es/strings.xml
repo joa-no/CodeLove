@@ -557,7 +557,7 @@
     <string name="cl_node_context_help">Ayuda del nodo</string>
     <string name="cl_node_help_events">Inicia acciones cuando ocurre este evento de LÖVE, por ejemplo touchpressed al tocar la pantalla.</string>
     <string name="cl_node_help_values">Proporciona un número, texto o booleano fijo a otro nodo.</string>
-    <string name="cl_node_help_variables">Lee o define una variable por su nombre. Elige Tabla en Crear variable para agrupar propiedades como player.x. Crea la tabla en love.load antes de usar sus propiedades. Volver a definirla reinicia todos los valores. Selecciona el tipo correspondiente para leer o cambiar una propiedad.</string>
+    <string name="cl_node_help_variables">Lee o define una variable por su nombre. Elige Tabla en Crear variable para agrupar propiedades como player.x. Crea la tabla en love.load antes de usar sus propiedades. Volver a definirla reinicia todos los valores. En Leer variable o Crear variable, abre Variables existentes, toca la tabla y elige una propiedad. El editor selecciona el tipo automáticamente.</string>
     <string name="cl_node_help_math">Calcula un número con A y B. Por ejemplo, puntos + 1 aumenta la puntuación.</string>
     <string name="cl_node_help_comparison">Compara dos valores y devuelve verdadero o falso. Por ejemplo, puntos &gt;= 10 comprueba la victoria.</string>
     <string name="cl_node_help_logic">Combina o invierte booleanos. Y exige ambos, O al menos uno, NO invierte un valor.</string>

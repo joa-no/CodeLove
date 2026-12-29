@@ -557,7 +557,7 @@
     <string name="cl_node_context_help">Ajuda do nó</string>
     <string name="cl_node_help_events">Inicia ações quando este evento do LÖVE acontece. Por exemplo, touchpressed ao tocar na tela.</string>
     <string name="cl_node_help_values">Fornece um número, texto ou booleano fixo a outro nó.</string>
-    <string name="cl_node_help_variables">Leia ou defina uma variável pelo nome. Em Criar variável, escolha Tabela para agrupar propriedades como player.x. Crie a tabela em love.load antes de usar as propriedades. Definir a tabela novamente reinicia todos os valores. Selecione o tipo correspondente para ler ou alterar uma propriedade.</string>
+    <string name="cl_node_help_variables">Leia ou defina uma variável pelo nome. Em Criar variável, escolha Tabela para agrupar propriedades como player.x. Crie a tabela em love.load antes de usar as propriedades. Definir a tabela novamente reinicia todos os valores. Em Ler variável ou Criar variável, abra Variáveis existentes, toque na tabela e escolha uma propriedade. O editor seleciona o tipo automaticamente.</string>
     <string name="cl_node_help_math">Calcula um número com A e B. Por exemplo, pontos + 1 aumenta a pontuação.</string>
     <string name="cl_node_help_comparison">Compara dois valores e retorna verdadeiro ou falso. Por exemplo, pontos &gt;= 10 verifica a vitória.</string>
     <string name="cl_node_help_logic">Combina ou inverte booleanos. E exige ambos, OU ao menos um, NÃO inverte um valor.</string>

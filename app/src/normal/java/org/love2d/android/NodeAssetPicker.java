@@ -61,12 +61,6 @@ final class NodeAssetPicker {
             } else if (kind.isMedia()) {
                 if (candidate.kind.isMediaLoad() && candidate.kind.category == kind.category)
                     names.add(candidate.text());
-            } else if (kind.isVariable() && kind != NodeGraph.Kind.SET_TABLE
-                    && candidate.kind == NodeGraph.Kind.SET_TABLE) {
-                for (NodeGraph.Property field : candidate.properties()) {
-                    if (field.type() == kind.variableType())
-                        names.add(candidate.text() + "." + field.name());
-                }
             } else if (kind.isVariable() && candidate.kind.isVariable() && candidate.kind.input
                     && candidate.text().indexOf('.') < 0
                     && candidate.kind.variableType() == kind.variableType()) names.add(candidate.text());
@@ -154,11 +148,58 @@ final class NodeAssetPicker {
     }
 
     void showNamePicker(Dialog parent, EditText field, java.util.Collection<String> names, int title) {
-        if (names.isEmpty()) return;
+        showNamePicker(parent, field, names, title, java.util.Collections.emptyMap(), null, null);
+    }
+
+    void showNamePicker(Dialog parent, EditText field, java.util.Collection<String> names, int title,
+            java.util.Map<String, java.util.Set<NodeGraph.FieldChoice>> groups, NodeGraph.Kind selected,
+            java.util.function.Consumer<NodeGraph.Kind> chooseKind) {
+        if (names.isEmpty() && groups.isEmpty()) return;
         NodeGraph current = editor.currentGraph();
         LinearLayout list = pickerContent();
         Dialog picker = openPicker(parent, title, list);
         if (picker == null) return;
+        for (var group : groups.entrySet()) {
+            String table = group.getKey();
+            boolean open = field.getText().toString().startsWith(table + ".")
+                    || (groups.size() == 1 && names.isEmpty());
+            LinearLayout header = new LinearLayout(activity);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(ui.dp(10), 0, ui.dp(10), 0);
+            header.setMinimumHeight(ui.dp(44));
+            header.setFocusable(true);
+            header.addView(ui.catalogText(table, 14, Workspace.COLOR_FOLDER), new LinearLayout.LayoutParams(0, -2, 1f));
+            header.addView(ui.catalogText(ui.valueTypeLabel(NodeGraph.ValueType.TABLE), 12, Workspace.COLOR_MUTED));
+            WorkspaceIconView arrow = new WorkspaceIconView(activity,
+                    open ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT, Workspace.COLOR_FOLDER);
+            header.addView(arrow, new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
+            list.addView(header);
+            LinearLayout rows = pickerContent();
+            rows.setPadding(ui.dp(12), 0, 0, 0);
+            list.addView(rows);
+            Runnable populate = () -> {
+                if (rows.getChildCount() != 0) return;
+                for (NodeGraph.FieldChoice choice : group.getValue()) {
+                    String path = table + "." + choice.name();
+                    String label = choice.name() + "  ·  " + ui.valueTypeLabel(choice.kind().variableType());
+                    pickerItem(rows, label, -1, choice.kind() == selected && path.contentEquals(field.getText()), () -> {
+                        if (pickerCurrent(parent, picker, current) && field.isAttachedToWindow()) {
+                            chooseKind.accept(choice.kind());
+                            field.setText(path);
+                        }
+                        picker.dismiss();
+                    });
+                }
+            };
+            rows.setVisibility(open ? View.VISIBLE : View.GONE);
+            if (open) populate.run();
+            header.setOnClickListener(v -> {
+                boolean expand = rows.getVisibility() != View.VISIBLE;
+                if (expand) populate.run();
+                rows.setVisibility(expand ? View.VISIBLE : View.GONE);
+                arrow.setKind(expand ? WorkspaceIconView.CHEVRON_DOWN : WorkspaceIconView.CHEVRON_RIGHT);
+            });
+        }
         for (String name : names) pickerItem(list, name, -1, name.contentEquals(field.getText()), () -> {
             if (pickerCurrent(parent, picker, current) && field.isAttachedToWindow()) field.setText(name);
             picker.dismiss();

@@ -292,6 +292,27 @@ public final class NodeGraphStoreCheck {
         reject(raw.replace("onGround BOOLEAN ", "onGround TABLE "));
         reject(raw.replace("player\n3\n", "player\n65\n"));
         var copy = graph.duplicate(table, 200, 0);
+        var reader = graph.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        graph.markSaved();
+        var choices = graph.propertyChoices(reader, reader.kind);
+        require(choices.size() == 1 && choices.get("player").equals(java.util.Set.of(
+                new NodeGraph.FieldChoice("x", NodeGraph.Kind.GET_NUMBER),
+                new NodeGraph.FieldChoice("name", NodeGraph.Kind.GET_TEXT),
+                new NodeGraph.FieldChoice("onGround", NodeGraph.Kind.GET_BOOLEAN)))
+                && !graph.isDirty(), "Group fields by table without duplicates or edits");
+        require(graph.propertyChoices(write, write.kind).get("player").contains(
+                new NodeGraph.FieldChoice("onGround", NodeGraph.Kind.SET_BOOLEAN))
+                && graph.propertyChoices(table, table.kind).isEmpty(), "Choose scalar writes, preserve table creation");
+        require(graph.propertyChoices(increment, NodeGraph.Kind.DECREASE_VARIABLE).get("player").equals(
+                java.util.Set.of(new NodeGraph.FieldChoice("x", NodeGraph.Kind.DECREASE_VARIABLE)))
+                && graph.propertyChoices(toggle, toggle.kind).get("player").equals(
+                java.util.Set.of(new NodeGraph.FieldChoice("onGround", NodeGraph.Kind.TOGGLE_VARIABLE))),
+                "Do not change the requested operation");
+        require(graph.setVariantParameters(reader, NodeGraph.Kind.GET_TEXT, "player.name", new String[0])
+                && graph.connectData(reader, graph.add(NodeGraph.Kind.SET_TEXT, 0, 0))
+                && graph.propertyChoices(reader, reader.kind).get("player").equals(
+                java.util.Set.of(new NodeGraph.FieldChoice("name", NodeGraph.Kind.GET_TEXT))),
+                "Connected consumer restricts the field type");
         require(copy.properties().equals(fields) && graph.setVariantParameters(copy, NodeGraph.Kind.SET_BOOLEAN,
                 "alive", new String[]{"true"}) && copy.properties().isEmpty()
                 && table.properties().equals(fields), "Independent duplicate and scalar conversion");
@@ -299,7 +320,10 @@ public final class NodeGraphStoreCheck {
         var target = graph.add(NodeGraph.Kind.SET_NUMBER, 0, 0);
         require(graph.connectData(scalar, target, 0)
                 && !graph.canChangeVariant(target, NodeGraph.Kind.SET_TABLE)
-                && target.dataSource(0) == scalar, "Connected scalar cannot lose its input");
+                && target.dataSource(0) == scalar
+                && graph.propertyChoices(target, target.kind).get("player").equals(
+                java.util.Set.of(new NodeGraph.FieldChoice("x", NodeGraph.Kind.SET_NUMBER))),
+                "Connected scalar cannot lose its input");
     }
 
     public static void main(String[] args) throws Exception {

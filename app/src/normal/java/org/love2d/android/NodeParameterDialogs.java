@@ -161,6 +161,8 @@ final class NodeParameterDialogs {
         // Keep the same name field when the type changes.
         final EditText variableField;
         final FrameLayout variableList;
+        int chooserTitle = call ? R.string.cl_node_category_functions : transport || originalKind.isTable()
+                ? R.string.cl_node_existing_resources : R.string.cl_node_existing_variables;
         if (named) {
             TextView label = ui.catalogText(activity.getString(ui.parameterNameLabel(originalKind)), 12, Workspace.COLOR_MUTED);
             panel.addView(label, 3);
@@ -171,11 +173,7 @@ final class NodeParameterDialogs {
             LinearLayout nameRow = new LinearLayout(activity);
             nameRow.setGravity(Gravity.CENTER_VERTICAL);
             nameRow.addView(variableField, new LinearLayout.LayoutParams(0, -2, 1f));
-            int chooserTitle = call ? R.string.cl_node_category_functions : transport || originalKind.isTable()
-                    ? R.string.cl_node_existing_resources : R.string.cl_node_existing_variables;
             variableList = picker.pickerButton(WorkspaceIconView.CHEVRON_DOWN, chooserTitle);
-            variableList.setOnClickListener(v -> picker.showNamePicker(dialog, variableField,
-                    picker.existingNames(current, node, chosen[0]), chooserTitle));
             LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44));
             listParams.leftMargin = ui.dp(4);
             nameRow.addView(variableList, listParams);
@@ -198,7 +196,8 @@ final class NodeParameterDialogs {
             NodeGraph.Kind kind = chosen[0];
             if (variableField != null) {
                 java.util.TreeSet<String> names = picker.existingNames(current, node, kind);
-                variableList.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
+                variableList.setVisibility(names.isEmpty() && current.propertyChoices(node, kind).isEmpty()
+                        ? View.GONE : View.VISIBLE);
             }
             if (kind == NodeGraph.Kind.SET_TABLE) {
                 showProperties(dialog, fieldsBox, properties, validate);
@@ -266,6 +265,9 @@ final class NodeParameterDialogs {
             renderChoices[0].run();
             renderFields.run();
         };
+        if (variableList != null) variableList.setOnClickListener(v ->
+                picker.showNamePicker(dialog, variableField, picker.existingNames(current, node, chosen[0]),
+                        chooserTitle, current.propertyChoices(node, chosen[0]), chosen[0], changeVariant));
         renderChoices[0] = () -> {
             choices.removeAllViews();
             equalityTypes.removeAllViews();

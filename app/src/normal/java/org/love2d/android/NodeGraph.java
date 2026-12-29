@@ -1259,6 +1259,34 @@ final class NodeGraph {
         return true;
     }
 
+    record FieldChoice(String name, Kind kind) {}
+
+    // A table may be initialized on several paths. Offer each field/type pair once.
+    java.util.Map<String, java.util.Set<FieldChoice>> propertyChoices(Node node, Kind selected) {
+        if (!selected.isVariable() || selected == Kind.SET_TABLE || !nodes.contains(node))
+            return Collections.emptyMap();
+        java.util.Map<ValueType, Kind> compatible = new java.util.EnumMap<>(ValueType.class);
+        if (selected.isVariableChange()) {
+            // Choosing a field must never change decrease to increase or toggle.
+            if (canChangeVariant(node, selected)) compatible.put(selected.variableType(), selected);
+        } else {
+            for (Kind kind : Kind.values()) {
+                if (kind != Kind.SET_TABLE && kind.catalogKind() == selected.catalogKind()
+                        && canChangeVariant(node, kind)) compatible.put(kind.variableType(), kind);
+            }
+        }
+        java.util.Map<String, java.util.Set<FieldChoice>> groups = new java.util.TreeMap<>();
+        for (Node table : nodes) {
+            if (table == node || table.kind != Kind.SET_TABLE) continue;
+            for (Property field : table.properties) {
+                Kind target = compatible.get(field.type());
+                if (target != null) groups.computeIfAbsent(table.text, key -> new java.util.LinkedHashSet<>())
+                        .add(new FieldChoice(field.name(), target));
+            }
+        }
+        return groups;
+    }
+
     /** Detached preview retains links, coordinates and compatible fallbacks. */
     Node variantDraft(Node node, Kind kind) {
         if (!canChangeVariant(node, kind)) return null;
