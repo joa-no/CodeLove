@@ -14,6 +14,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.LinearLayout.LayoutParams;
@@ -83,20 +84,30 @@ final class PixelPalettePanel {
         LinearLayout row = host.box(false);
         selector = host.text("", 14, true);
         selector.setTextColor(COLOR_FOLDER);
-        row.addView(selector, new LayoutParams(0, -1, 1));
-        row.addView(new WorkspaceIconView(host, WorkspaceIconView.CHEVRON_DOWN, COLOR_FOLDER), dp(16), dp(16));
-        row.setOnClickListener(v -> menu(false));
-        TextView add = host.text("+", 22, false);
-        add.setTextColor(COLOR_FOLDER);
-        add.setGravity(Gravity.CENTER);
+        LinearLayout picker = host.box(false);
+        picker.addView(selector, new LayoutParams(0, -1, 1));
+        LayoutParams arrow = new LayoutParams(dp(24), dp(24));
+        arrow.setMarginStart(dp(12));
+        arrow.setMarginEnd(dp(12));
+        picker.addView(new WorkspaceIconView(host, WorkspaceIconView.CHEVRON_DOWN, COLOR_FOLDER), arrow);
+        picker.setFocusable(true);
+        picker.setOnClickListener(v -> menu(false));
+        row.addView(picker, new LayoutParams(0, -1, 1));
+
+        FrameLayout add = new FrameLayout(host);
+        add.addView(new WorkspaceIconView(host, WorkspaceIconView.PLUS, COLOR_FOLDER),
+                new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        add.setFocusable(true);
         add.setContentDescription(host.getString(R.string.px_add_color));
         add.setTooltipText(add.getContentDescription());
         add.setOnClickListener(v -> {
             if (active.startsWith(CUSTOM)) addColor(active);
             else menu(true);
         });
-        row.addView(add, dp(40), -1);
-        panel.addView(row, -1, dp(36));
+        LayoutParams addParams = new LayoutParams(dp(48), -1);
+        addParams.setMarginStart(dp(4));
+        row.addView(add, addParams);
+        panel.addView(row, -1, dp(44));
     }
 
     void addStrip(LinearLayout panel, boolean landscape) {

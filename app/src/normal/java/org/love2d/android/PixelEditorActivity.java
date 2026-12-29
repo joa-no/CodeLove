@@ -263,7 +263,7 @@ public final class PixelEditorActivity extends Activity {
         View line = new View(this);
         line.setBackgroundColor(COLOR_BORDER);
         LayoutParams params = new LayoutParams(-1, dp(1));
-        params.setMargins(0, dp(5), 0, dp(5));
+        params.setMargins(0, dp(3), 0, dp(3));
         panel.addView(line, params);
     }
 
