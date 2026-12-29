@@ -18,6 +18,7 @@ final class NodeGraphStore {
     // Version 6 uses the annotation-capable layout with lazy operator evaluation.
     private static final String LAZY_HEADER = "CLNODE6\n";
     private static final String PROPERTY_HEADER = "CLNODE7\n";
+    private static final String RESULT_HEADER = "CLNODE8\n";
     private static final int MAX_BYTES = 512 * 1024;
 
     private NodeGraphStore() {}
@@ -45,7 +46,8 @@ final class NodeGraphStore {
         if (!graph.annotations().isEmpty()) version = 5;
         if (graph.usesLazyExpressions()) version = 6;
         for (NodeGraph.Node node : nodes) if (node.usesProperties()) version = 7;
-        StringBuilder out = new StringBuilder(version == 7 ? PROPERTY_HEADER : version == 6 ? LAZY_HEADER : version == 5 ? ANNOTATION_HEADER : version == 4 ? FLOW_HEADER
+        if (nodes.stream().anyMatch(NodeGraph.Node::usesMultipleResults)) version = 8;
+        StringBuilder out = new StringBuilder(version == 8 ? RESULT_HEADER : version == 7 ? PROPERTY_HEADER : version == 6 ? LAZY_HEADER : version == 5 ? ANNOTATION_HEADER : version == 4 ? FLOW_HEADER
                 : version == 3 ? PORT_HEADER : version == 2 ? DATA_HEADER : HEADER);
         out.append(nodes.size()).append('\n');
         for (NodeGraph.Node node : nodes) {
@@ -60,6 +62,7 @@ final class NodeGraphStore {
                 }
                 out.append(node.kind.inputCount()).append(' ');
                 writeValue(out, node.kind.inputCount() == 0 || node.kind.hasNamedParameter() ? node.text() : "");
+                if (version >= 8 && node.kind.isCall()) out.append(node.resultCount()).append('\n');
                 if (node.kind == NodeGraph.Kind.SET_TABLE) {
                     out.append(node.properties().size()).append('\n');
                     for (NodeGraph.Property field : node.properties()) {
@@ -69,6 +72,7 @@ final class NodeGraphStore {
                 }
                 for (int i = 0; i < node.kind.inputCount(); i++) {
                     out.append(index(nodes, node.dataSource(i))).append(' ');
+                    if (version >= 8) out.append(node.sourceResult(i)).append(' ');
                     writeValue(out, node.inputText(i));
                 }
             } else writeValue(out, node.text());
@@ -143,7 +147,7 @@ final class NodeGraphStore {
             throw new IOException("Unknown or oversized diagram");
         int version = text.startsWith(HEADER) ? 1 : text.startsWith(DATA_HEADER) ? 2
                 : text.startsWith(PORT_HEADER) ? 3 : text.startsWith(FLOW_HEADER) ? 4 : text.startsWith(ANNOTATION_HEADER) ? 5 : text.startsWith(LAZY_HEADER) ? 6
-                : text.startsWith(PROPERTY_HEADER) ? 7 : 0;
+                : text.startsWith(PROPERTY_HEADER) ? 7 : text.startsWith(RESULT_HEADER) ? 8 : 0;
         if (version == 0) throw new IOException("Unknown diagram version");
         NodeGraph graph = new NodeGraph();
         Reader reader = new Reader(text, HEADER.length());
@@ -152,6 +156,7 @@ final class NodeGraphStore {
             if (count < 0 || count > NodeGraph.MAX_NODES) throw new IOException("Invalid node count");
             int[][] edges = new int[count][3];
             int[][] sources = new int[count][];
+            int[][] results = new int[count][];
             for (int i = 0; i < count; i++) {
                 String[] parts = reader.line().split(" ", -1);
                 if (parts.length != (version == 1 ? 5 : version >= 4 ? 8 : 6)) throw new IOException("Invalid node header");
@@ -169,7 +174,10 @@ final class NodeGraphStore {
                         if (port >= kind.executionOutputCount() && edges[i][port] != -1)
                             throw new IOException("Unexpected execution output");
                 }
+                if (version < 8 && kind.isReturn() && kind.inputCount() > 1)
+                    throw new IOException("Unexpected multi-value return");
                 sources[i] = new int[kind.inputCount()];
+                results[i] = new int[kind.inputCount()];
                 java.util.Arrays.fill(sources[i], -1);
                 String value = reader.value(Integer.parseInt(parts[version == 1 ? 4 : version >= 4 ? 7 : 5]));
                 if (version >= 3) {
@@ -179,6 +187,8 @@ final class NodeGraphStore {
                         if (!value.isEmpty()) throw new IOException("Unexpected literal");
                     } else if (kind.parameterType != null ? !graph.setText(node, value) : !value.isEmpty())
                         throw new IOException("Invalid literal parameter");
+                    if (version >= 8 && kind.isCall() && !graph.setResultCount(node, Integer.parseInt(reader.line())))
+                        throw new IOException("Invalid result count");
                     if (version < 7 && node.usesProperties()) throw new IOException("Unexpected table property");
                     if (kind == NodeGraph.Kind.SET_TABLE) {
                         int size = Integer.parseInt(reader.line());
@@ -195,9 +205,14 @@ final class NodeGraphStore {
                     }
                     for (int port = 0; port < kind.inputCount(); port++) {
                         String[] record = reader.line().split(" ", -1);
-                        if (record.length != 2) throw new IOException("Invalid port record");
+                        if (record.length != (version >= 8 ? 3 : 2)) throw new IOException("Invalid port record");
                         sources[i][port] = edge(record[0], count);
-                        if (!graph.setInputText(node, port, reader.value(Integer.parseInt(record[1]))))
+                        if (version >= 8) {
+                            results[i][port] = Integer.parseInt(record[1]);
+                            if (sources[i][port] < 0 && results[i][port] != 0)
+                                throw new IOException("Result without a source");
+                        }
+                        if (!graph.setInputText(node, port, reader.value(Integer.parseInt(record[record.length - 1]))))
                             throw new IOException("Invalid port fallback");
                     }
                 } else {
@@ -235,13 +250,15 @@ final class NodeGraphStore {
                     if (edges[i][port] >= 0 && !graph.connect(nodes.get(i), nodes.get(edges[i][port]), port))
                         throw new IOException("Invalid connection");
                 for (int port = 0; port < sources[i].length; port++)
-                    if (sources[i][port] >= 0 && !graph.connectData(nodes.get(sources[i][port]), nodes.get(i), port))
+                    if (sources[i][port] >= 0 && !graph.connectData(nodes.get(sources[i][port]), nodes.get(i), port, results[i][port]))
                         throw new IOException("Invalid data connection");
             }
             if (version < 6) graph.retainLegacyEvaluation();
             else if (version == 6 && !graph.usesLazyExpressions()) throw new IOException("Invalid lazy-evaluation diagram");
             if (version == 7 && nodes.stream().noneMatch(NodeGraph.Node::usesProperties))
                 throw new IOException("Missing table properties");
+            if (version == 8 && nodes.stream().noneMatch(NodeGraph.Node::usesMultipleResults))
+                throw new IOException("Missing multiple results");
             graph.markSaved();
             return graph;
         } catch (IllegalArgumentException | IndexOutOfBoundsException error) {

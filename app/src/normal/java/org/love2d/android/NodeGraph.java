@@ -31,6 +31,7 @@ final class NodeGraph {
     }
 
     static final int MAX_ARGUMENTS = 8;
+    static final int MAX_RESULTS = 8;
     private static Input[] arguments(int count) {
         Input[] inputs = new Input[count];
         for (int i = 0; i < count; i++) inputs[i] = new Input("argument", ValueType.ANY, "");
@@ -84,6 +85,7 @@ final class NodeGraph {
         DEFINE_FUNCTION("define_function", "", Category.FUNCTIONS, ValueType.TEXT, null, null),
         PARAMETER("parameter", null, Category.FUNCTIONS, ValueType.TEXT, ValueType.ANY, null),
         RETURN("return", null, Category.FUNCTIONS, null, null, null, new Input("value", ValueType.ANY, "")),
+        RETURN_2(2), RETURN_3(3), RETURN_4(4), RETURN_5(5), RETURN_6(6), RETURN_7(7), RETURN_8(8),
         // The original zero/one-argument names are part of the on-disk format.
         CALL_FUNCTION("call_function", 0), CALL_FUNCTION_ARG("call_function_arg", 1),
         CALL_2("call_2", 2), CALL_3("call_3", 3), CALL_4("call_4", 4),
@@ -196,6 +198,9 @@ final class NodeGraph {
         final String operator;
         private final Input[] inputs;
 
+        Kind(int results) {
+            this("return_" + results, null, Category.FUNCTIONS, null, null, null, arguments(results));
+        }
         Kind(String title, int arity) {
             this.title = title;
             callbackParameters = null;
@@ -259,6 +264,7 @@ final class NodeGraph {
         /** Presentation families only: existing serialized Kind names and Lua semantics remain stable. */
         Kind catalogKind() {
             if (isCall()) return CALL_FUNCTION;
+            if (isReturn()) return RETURN;
             switch (this) {
                 case TABLE_APPEND_NUMBER: case TABLE_APPEND_TEXT: case TABLE_APPEND_BOOLEAN:
                     return TABLE_APPEND_NUMBER;
@@ -294,7 +300,7 @@ final class NodeGraph {
         }
 
         boolean isConfigurableVariant() {
-            return isCall() || isVariable() || (category == Category.MATH && this != MATH_RANDOM)
+            return isCall() || isReturn() || isVariable() || (category == Category.MATH && this != MATH_RANDOM)
                     || category == Category.COMPARISON
                     || isAudioControl() || isTypedTableOperation();
         }
@@ -317,6 +323,7 @@ final class NodeGraph {
         boolean isMedia() { return category == Category.IMAGES || category == Category.AUDIO; }
         boolean isMediaLoad() { return this == IMAGE_LOAD || this == AUDIO_LOAD; }
         boolean isAudioControl() { return this == AUDIO_PLAY || this == AUDIO_PAUSE || this == AUDIO_STOP; }
+        boolean isReturn() { return category == Category.FUNCTIONS && input && dataOutputType == null; }
         boolean isCall() { return category == Category.FUNCTIONS && input && dataOutputType != null; }
         boolean isExternal() { return category == Category.EXTERNAL || isCall(); }
         boolean isColor() { return this == GRAPHICS_COLOR || this == GRAPHICS_BACKGROUND; }
@@ -342,7 +349,7 @@ final class NodeGraph {
         int dataOutputPort() { return this == UPDATE || isCall() ? 1 : isValue() ? 0 : -1; }
         boolean isDataOutput(int port) { return port >= 0 && port == dataOutputPort(); }
         int outputCount() { return executionOutputCount() + (dataOutputType == null ? 0 : 1); }
-        boolean hasExecutionOutput() { return isRoot() || (input && this != RETURN); }
+        boolean hasExecutionOutput() { return isRoot() || (input && !isReturn()); }
         boolean isFlow() { return category == Category.FLOW; }
 
         int executionOutputCount() {
@@ -384,6 +391,17 @@ final class NodeGraph {
         }
 
         private Node[] sources;
+        // Zero-based result index on each incoming data edge, independent of the input port.
+        private int[] sourceResults;
+        private int resultCount = 1;
+        int resultCount() { return resultCount; }
+        boolean usesMultipleResults() { return resultCount > 1 || (kind.isReturn() && kind.inputCount() > 1); }
+        int sourceResult(int port) { return sourceResults[port]; }
+        int sourceOutput(int port) { return sources[port].kind.dataOutputPort() + sourceResults[port]; }
+        int outputCount() { return kind.outputCount() + resultCount - 1; }
+        boolean isDataOutput(int port) {
+            return kind.isDataOutput(port) || (kind.isCall() && port > 0 && port <= resultCount);
+        }
         private List<Property> properties = Collections.emptyList();
         List<Property> properties() { return properties; }
         boolean usesProperties() {
@@ -526,6 +544,7 @@ final class NodeGraph {
         Node(Kind kind, float x, float y) {
             this.kind = kind; this.x = x; this.y = y;
             sources = new Node[kind.inputCount()];
+            sourceResults = new int[sources.length];
             fallbacks = new String[kind.inputCount()];
             for (int i = 0; i < fallbacks.length; i++) fallbacks[i] = kind.inputAt(i).fallback;
             text = kind.isNamedPhysics() ? "body" : kind.isAnimation() ? "animation"
@@ -845,6 +864,7 @@ final class NodeGraph {
         if (copy == null) return null;
         copy.text = original.text;
         copy.properties = original.properties;
+        copy.resultCount = original.resultCount;
         System.arraycopy(original.fallbacks, 0, copy.fallbacks, 0, original.fallbacks.length);
         return copy;
     }
@@ -854,7 +874,7 @@ final class NodeGraph {
     int newConnectionInput(Node source, int output, Kind kind) {
         if (source == null || !nodes.contains(source) || kind == null || nodes.size() >= MAX_NODES)
             return -2;
-        if (source.kind.isDataOutput(output)) {
+        if (source.isDataOutput(output)) {
             for (int i = 0; i < kind.inputCount(); i++)
                 if (kind.inputAt(i).type.accepts(source.kind.dataOutputType)) return i;
         } else if (output >= 0 && output < source.kind.executionOutputCount()
@@ -866,12 +886,15 @@ final class NodeGraph {
     Node addConnected(Node source, int output, Kind kind, int input, float x, float y) {
         if (newConnectionInput(source, output, kind) == -2
                 || !validPosition(x) || !validPosition(y)) return null;
-        if (source.kind.isDataOutput(output)) {
+        if (source.isDataOutput(output)) {
             if (input < 0 || input >= kind.inputCount()
                     || !kind.inputAt(input).type.accepts(source.kind.dataOutputType)) return null;
         } else if (input != -1) return null;
         Node node = new Node(kind, x, y);
-        if (source.kind.isDataOutput(output)) node.sources[input] = source;
+        if (source.isDataOutput(output)) {
+            node.sources[input] = source;
+            node.sourceResults[input] = output - source.kind.dataOutputPort();
+        }
         else source.setExecutionTarget(output, node);
         nodes.add(node);
         codeChanged();
@@ -914,12 +937,18 @@ final class NodeGraph {
     boolean connectData(Node from, Node to) { return connectData(from, to, 0); }
 
     boolean connectData(Node from, Node to, int port) {
-        if (from == null || to == null || from == to || !nodes.contains(from)
+        return connectData(from, to, port, 0);
+    }
+
+    boolean connectData(Node from, Node to, int port, int result) {
+        if (from == null || result < 0 || result >= from.resultCount
+                || to == null || from == to || !nodes.contains(from)
                 || !nodes.contains(to) || port < 0 || port >= to.kind.inputCount()
                 || !to.kind.inputAt(port).type.accepts(from.kind.dataOutputType)) return false;
-        if (to.sources[port] == from) return true;
+        if (to.sources[port] == from) return to.sourceResults[port] == result;
         if (to.sources[port] != null || dependsOn(from, to, new java.util.HashSet<>())) return false;
         to.sources[port] = from;
+        to.sourceResults[port] = result;
         codeChanged();
         return true;
     }
@@ -990,6 +1019,28 @@ final class NodeGraph {
         return false;
     }
 
+    boolean usesResult(Node call, int result) {
+        for (Node n : nodes) for (int i = 0; i < n.sources.length; i++)
+            if (n.sources[i] == call && n.sourceResults[i] == result) return true;
+        return false;
+    }
+
+    boolean canSetResultCount(Node node, int count) {
+        if (!nodes.contains(node) || count < 1 || count > MAX_RESULTS || (!node.kind.isCall() && count != 1))
+            return false;
+        for (int i = count; i < node.resultCount; i++) if (usesResult(node, i)) return false;
+        return true;
+    }
+
+    boolean setResultCount(Node node, int count) {
+        if (!canSetResultCount(node, count)) return false;
+        if (node.resultCount != count) {
+            node.resultCount = count;
+            codeChanged();
+        }
+        return true;
+    }
+
     boolean hasDataInputs(Node node) {
         for (Node source : node.sources) if (source != null) return true;
         return false;
@@ -999,6 +1050,7 @@ final class NodeGraph {
     void disconnectDataInput(Node node, int port) {
         if (nodes.contains(node) && port >= 0 && port < node.sources.length && node.sources[port] != null) {
             node.sources[port] = null;
+            node.sourceResults[port] = 0;
             codeChanged();
         }
     }
@@ -1244,7 +1296,7 @@ final class NodeGraph {
         if (!nodes.contains(node) || kind == null
                 || (!node.kind.isConfigurableVariant() && !(node.kind.isAnimationCreator() && kind.isAnimationCreator()))
                 || node.kind.catalogKind() != kind.catalogKind()
-                || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange() && !node.kind.isCall()
+                || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange() && !node.kind.isCall() && !node.kind.isReturn()
                     && node.kind != Kind.SET_TABLE && kind != Kind.SET_TABLE)
                 || node.kind.executionOutputCount() != kind.executionOutputCount()) return false;
         for (int i = 0; i < node.sources.length; i++) {
@@ -1295,6 +1347,7 @@ final class NodeGraph {
         if (kind == Kind.SET_TABLE) draft.properties = node.properties;
         for (int i = 0; i < Math.min(node.sources.length, draft.sources.length); i++) {
             draft.sources[i] = node.sources[i];
+            draft.sourceResults[i] = node.sourceResults[i];
             String previous = node.inputText(i);
             // A negative fallback from another function cannot be saved on a square root.
             if ((kind != Kind.MATH_SQRT && node.kind.inputAt(i).type == kind.inputAt(i).type)
@@ -1333,6 +1386,7 @@ final class NodeGraph {
             node.properties = properties.isEmpty() ? Collections.emptyList()
                     : Collections.unmodifiableList(new ArrayList<>(properties));
             node.sources = draft.sources;
+            node.sourceResults = draft.sourceResults;
             node.fallbacks = valid;
             codeChanged();
         }
@@ -1455,7 +1509,7 @@ final class NodeGraph {
     // A branch or loop may not run. Its call results cannot escape the body.
     private FunctionIssue checkFunctionChain(Node first, List<String> names, java.util.Set<Node> available) {
         for (Node action = first; action != null; action = action.next) {
-            if (action.kind == Kind.RETURN && names == null) return FunctionIssue.RETURN;
+            if (action.kind.isReturn() && names == null) return FunctionIssue.RETURN;
             FunctionIssue issue = checkArguments(action, names, available, new java.util.HashSet<>());
             if (issue != null) return issue;
             if (action.kind.isCall()) available.add(action);
@@ -1557,9 +1611,11 @@ final class NodeGraph {
         DataExpressions expressions = new DataExpressions(code, indent);
         int emittedActions = 0;
         for (Node action = first; action != null; action = action.next) {
-            if (action.kind == Kind.RETURN) {
-                String value = expressions.input(action, 0);
-                code.append(indent).append("return (").append(value).append(")\n");
+            if (action.kind.isReturn()) {
+                List<String> values = new ArrayList<>();
+                for (int i = 0; i < action.kind.inputCount(); i++)
+                    values.add("(" + expressions.input(action, i) + ")");
+                code.append(indent).append("return ").append(String.join(", ", values)).append('\n');
             } else if (action.kind.isFlow()) {
                 String value = expressions.input(action, 0);
                 if (action.kind == Kind.FOR)
@@ -1607,7 +1663,13 @@ final class NodeGraph {
                     List<String> args = new ArrayList<>();
                     for (int i = 0; i < action.kind.inputCount(); i++) args.add(expressions.input(action, i));
                     code.append(indent);
-                    if (hasDataConsumers(action)) code.append(resultAccess(action)).append(" = ");
+                    if (hasDataConsumers(action)) {
+                        for (int i = 0; i < action.resultCount; i++) {
+                            if (i > 0) code.append(", ");
+                            code.append(resultAccess(action, i));
+                        }
+                        code.append(" = ");
+                    }
                     String target = definition(action.text) == null ? externalAccess(action.text)
                             : "_cl_functions[" + quoteLua(action.text) + "]";
                     code.append(target).append('(').append(String.join(", ", args)).append(")\n");
@@ -1843,7 +1905,10 @@ final class NodeGraph {
         return "_cl_variables[" + quoteLua(key) + "]";
     }
 
-    private String resultAccess(Node call) { return "_cl_results[" + (nodes.indexOf(call) + 1) + "]"; }
+    private String resultAccess(Node call, int result) {
+        // Disjoint ranges preserve the original Lua keys for first results.
+        return "_cl_results[" + (nodes.indexOf(call) + 1 + MAX_NODES * result) + "]";
+    }
 
     private static String externalAccess(String reference) {
         int colon = reference.indexOf(':');
@@ -1866,6 +1931,7 @@ final class NodeGraph {
 
         String input(Node node, int port) {
             Node source = node.sources[port];
+            if (source != null && source.kind.isCall()) return resultAccess(source, node.sourceResults[port]);
             if (source != null) return output(source);
             return literalLua(node.kind.inputAt(port).type, node.inputText(port));
         }
@@ -1883,7 +1949,6 @@ final class NodeGraph {
                 ValueType type = node.kind.variableType();
                 return "(" + variableAccess(node) + " or " + literalLua(type, defaultValue(type)) + ")";
             }
-            if (node.kind.isCall()) return resultAccess(node);
             if (node.kind == Kind.PARAMETER) return "_cl_args[" + quoteLua(node.text) + "]";
             if (node.kind.isExternal()) return externalAccess(node.text);
             if (node.kind.category == Category.GRAPHICS) return node.kind.title + "()";

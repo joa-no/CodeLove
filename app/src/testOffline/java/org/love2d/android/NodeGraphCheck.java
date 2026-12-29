@@ -501,7 +501,7 @@ public final class NodeGraphCheck {
         int families = 0;
         for (NodeGraph.Kind kind : NodeGraph.Kind.values())
             if (kind.isConfigurableVariant() && kind.catalogKind() == kind) families++;
-        require(families == 12, "Twelve configurable families including grouped math functions");
+        require(families == 13, "Thirteen configurable families including return values");
     }
 
     private static void checkConnectedCreation() {

@@ -15,6 +15,53 @@ public final class NodeGraphStoreCheck {
             throw new AssertionError("Invalid diagram accepted");
         } catch (IOException expected) {}
     }
+    private static void checkMultipleResults() throws Exception {
+        NodeGraph g = new NodeGraph();
+        var def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
+        var ret = g.add(NodeGraph.Kind.RETURN, 1, 0);
+        var x = g.add(NodeGraph.Kind.NUMBER, 0, 1);
+        var y = g.add(NodeGraph.Kind.NUMBER, 1, 1);
+        require(g.setText(def, "position()") && g.connect(def, ret)
+                && g.setVariantParameters(ret, NodeGraph.Kind.RETURN_2, null, new String[]{"", ""})
+                && g.setText(x, "12") && g.setText(y, "34")
+                && g.connectData(x, ret) && g.connectData(y, ret, 1)
+                && !g.canChangeVariant(ret, NodeGraph.Kind.RETURN), "Return two ordered values");
+        var call = g.add(NodeGraph.Kind.CALL_FUNCTION, 0, 2);
+        var first = g.add(NodeGraph.Kind.PRINT, 1, 2);
+        var second = g.add(NodeGraph.Kind.PRINT, 2, 2);
+        require(g.connect(g.add(NodeGraph.Kind.LOAD, 0, 3), call) && g.connect(call, first)
+                && g.connect(first, second) && g.setText(call, "position")
+                && !g.setResultCount(first, 2) && !g.setResultCount(call, 0) && !g.setResultCount(call, 9)
+                && g.setResultCount(call, 2) && call.outputCount() == 3 && call.isDataOutput(2)
+                && !call.isDataOutput(3) && g.connectData(call, first)
+                && g.connectData(call, second, 0, 1), "Independent output connections");
+        g.markSaved();
+        require(!g.setResultCount(call, 1) && !g.isDirty() && second.sourceOutput(0) == 2
+                && !g.connectData(call, second, 0, 0), "Protect a connected result");
+        String raw = NodeGraphStore.encode(g);
+        NodeGraph restored = NodeGraphStore.decode(raw);
+        String lua = restored.preview().code;
+        require(raw.startsWith("CLNODE8\n") && raw.equals(NodeGraphStore.encode(restored))
+                && lua.equals(g.preview().code) && restored.preview().isRunnable()
+                && lua.contains("return (12), (34)") && lua.contains("print(_cl_results[205])"),
+                "Save and reload result indices");
+        reject(raw.replace("CLNODE8", "CLNODE7"));
+        reject(raw.replace("\n4 1 ", "\n4 2 "));
+        reject(raw.replace("\n4 1 ", "\n4 -1 "));
+        require(g.duplicate(call, 10, 10).resultCount() == 2, "Copy output count");
+        var consumer = g.addConnected(call, 2, NodeGraph.Kind.ADD, 0, 3, 3);
+        require(consumer != null && consumer.sourceResult(0) == 1
+                && g.setVariantParameters(consumer, NodeGraph.Kind.SUBTRACT, null, new String[]{"0", "0"})
+                && consumer.sourceResult(0) == 1, "Keep result when switching operations");
+        g.disconnectDataInput(second);
+        g.disconnectDataInput(consumer);
+        require(g.setResultCount(call, 1) && g.usesResult(call, 0) && !g.usesResult(call, 1)
+                && second.sourceResult(0) == 0, "Disconnect only the second result");
+        require(g.setResultCount(call, 8) && g.connectData(call, second, 0, 7)
+                && NodeGraphStore.decode(NodeGraphStore.encode(g)).nodes().get(6).sourceResult(0) == 7,
+                "Eighth output survives reload");
+    }
+
     private static void checkFunctions() throws Exception {
         NodeGraph g = new NodeGraph();
         NodeGraph.Node def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
@@ -329,6 +376,7 @@ public final class NodeGraphStoreCheck {
     public static void main(String[] args) throws Exception {
         checkUpdateDeltaRoundTrip();
         checkFunctions();
+        checkMultipleResults();
         checkBranchResults();
         checkLazyCompatibility();
         checkTableVariables();

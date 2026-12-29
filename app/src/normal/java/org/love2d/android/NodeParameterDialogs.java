@@ -98,7 +98,11 @@ final class NodeParameterDialogs {
         final boolean change = originalKind.isVariableChange();
         final boolean call = originalKind.isCall();
         final boolean mathFunction = originalKind.isMathFunction();
-        final String[] callValues = call ? new String[NodeGraph.MAX_ARGUMENTS] : null;
+        final boolean returning = originalKind.isReturn();
+        final int originalResults = node.resultCount();
+        final int[] results = {originalResults};
+        final String[] callValues = call ? new String[NodeGraph.MAX_ARGUMENTS]
+                : returning ? new String[NodeGraph.MAX_RESULTS] : null;
         final boolean transport = originalKind.isAudioControl();
         final int count = originalKind.inputCount();
         final String[] originalInputs = new String[count];
@@ -150,14 +154,14 @@ final class NodeParameterDialogs {
             error.setVisibility(valid ? View.GONE : View.VISIBLE);
             error.setText(kind == NodeGraph.Kind.MATH_SQRT ? R.string.cl_node_math_nonnegative
                     : mismatch ? R.string.cl_node_function_arity : invalidFields ? R.string.cl_node_invalid_properties : R.string.cl_node_invalid_parameter);
-            if (!named) {
+            if (!named && !returning) {
                 String preview = kind.hasMathPreview() ? draftNode[0].previewMath(values[0])
                         : draftNode[0].previewBoolean(values[0]);
                 result.setText(activity.getString(R.string.cl_node_math_result) + ": "
                         + (preview == null ? activity.getString(R.string.cl_node_math_unavailable) : preview));
             }
         };
-        if (named) result.setVisibility(View.GONE);
+        if (named || returning) result.setVisibility(View.GONE);
         // Keep the same name field when the type changes.
         final EditText variableField;
         final FrameLayout variableList;
@@ -225,7 +229,8 @@ final class NodeParameterDialogs {
                 if (draftNode[0].dataSource(i) != null) {
                     NodeGraph.Node source = draftNode[0].dataSource(i);
                     cell.addView(connectedParameter(ui.nodeTitle(source.kind)
-                            + (source.kind.hasNamedParameter() ? " · " + source.text() : ""), 13, false));
+                            + (source.kind.hasNamedParameter() ? " · " + source.text() : "")
+                            + (source.resultCount() > 1 ? " · " + ui.resultLabel(source, draftNode[0].sourceResult(i)) : ""), 13, false));
                     TextView fallback = ui.catalogText(activity.getString(R.string.cl_node_value_fallback)
                             + ": " + values[0][i], 11, Workspace.COLOR_MUTED);
                     cell.addView(fallback);
@@ -247,13 +252,13 @@ final class NodeParameterDialogs {
             if (mathFunction) {
                 for (int i = 0; i < values[0].length; i++)
                     if (next.dataSource(i) != null) values[0][i] = next.inputText(i);
-            } else if (call) System.arraycopy(values[0], 0, callValues, 0, values[0].length);
+            } else if (call || returning) System.arraycopy(values[0], 0, callValues, 0, values[0].length);
             else remembered.put(chosen[0], values[0].clone());
             String[] nextValues = mathFunction ? values[0] : remembered.get(kind);
             if (nextValues == null) {
                 nextValues = new String[kind.inputCount()];
                 for (int i = 0; i < nextValues.length; i++) {
-                    String value = call ? callValues[i] : i < values[0].length ? values[0][i] : null;
+                    String value = call || returning ? callValues[i] : i < values[0].length ? values[0][i] : null;
                     nextValues[i] = next.dataSource(i) == null
                             && NodeGraph.validatedParameter(kind, i, value) != null
                             ? value : next.inputText(i);
@@ -272,7 +277,8 @@ final class NodeParameterDialogs {
             choices.removeAllViews();
             equalityTypes.removeAllViews();
             variantTitle.setVisibility(chosen[0] == NodeGraph.Kind.SET_TABLE ? View.GONE : View.VISIBLE);
-            variantTitle.setText(call ? activity.getString(R.string.cl_node_function_arguments) : transport ? ui.variantLabel(chosen[0]) : change
+            variantTitle.setText(returning ? activity.getString(R.string.cl_node_function_results)
+                    : call ? activity.getString(R.string.cl_node_function_arguments) : transport ? ui.variantLabel(chosen[0]) : change
                     ? ui.variantLabel(chosen[0]) + " · " + ui.valueTypeLabel(chosen[0].variableType())
                     : named ? ui.valueTypeLabel(chosen[0].variableType()) : ui.variantLabel(chosen[0]));
             boolean blocked = false;
@@ -293,16 +299,16 @@ final class NodeParameterDialogs {
                     if (!current.canChangeVariant(node, option)) option = base;
                 }
                 final NodeGraph.Kind kind = option;
-                int columns = mathFunction ? 2 : originalKind.catalogKind() == NodeGraph.Kind.SET_NUMBER ? 4 : 3;
+                int columns = returning ? 4 : mathFunction ? 2 : originalKind.catalogKind() == NodeGraph.Kind.SET_NUMBER ? 4 : 3;
                 if (index++ % columns == 0) {
                     row = new LinearLayout(activity);
                     choices.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
-                boolean active = named ? kind == chosen[0] : kind.operator.equals(chosen[0].operator);
-                String label = call ? Integer.toString(kind.inputCount()) : mathFunction || change || transport ? ui.variantLabel(kind)
+                boolean active = named || returning ? kind == chosen[0] : kind.operator.equals(chosen[0].operator);
+                String label = call || returning ? Integer.toString(kind.inputCount()) : mathFunction || change || transport ? ui.variantLabel(kind)
                         : named ? ui.valueTypeLabel(kind.variableType()) : kind.operator;
                 TextView choice = addVariantChoice(row, label,
-                        call ? label : named && !change && !transport ? ui.valueTypeLabel(kind.variableType()) : ui.variantLabel(kind), active,
+                        call || returning ? label : named && !change && !transport ? ui.valueTypeLabel(kind.variableType()) : ui.variantLabel(kind), active,
                         current.canChangeVariant(node, kind), () -> changeVariant.accept(kind));
                 if (mathFunction) {
                     choice.setSingleLine(false);
@@ -310,6 +316,25 @@ final class NodeParameterDialogs {
                     choice.setTextSize(13);
                     choice.setMinHeight(ui.dp(42));
                     choice.getLayoutParams().height = LinearLayout.LayoutParams.WRAP_CONTENT;
+                }
+            }
+            if (call) {
+                choices.addView(ui.catalogText(activity.getString(R.string.cl_node_function_results), 13, Workspace.COLOR_MUTED));
+                LinearLayout resultRow = null;
+                for (int i = 1; i <= NodeGraph.MAX_RESULTS; i++) {
+                    if ((i - 1) % 4 == 0) {
+                        resultRow = new LinearLayout(activity);
+                        choices.addView(resultRow, new LinearLayout.LayoutParams(-1, -2));
+                    }
+                    final int size = i;
+                    boolean available = current.canSetResultCount(node, size);
+                    if (!available) compatibility.setVisibility(View.VISIBLE);
+                    addVariantChoice(resultRow, Integer.toString(size),
+                            activity.getString(R.string.cl_node_function_results) + " " + size,
+                            results[0] == size, available, () -> {
+                                results[0] = size;
+                                renderChoices[0].run();
+                            });
                 }
             }
             if (chosen[0].isEquality()) {
@@ -329,7 +354,8 @@ final class NodeParameterDialogs {
         heading.primary.setOnClickListener(v -> {
             boolean unchanged = editor.currentGraph() == current && current.nodes().contains(node)
                     && node.kind == originalKind && node.text().equals(originalName)
-                    && node.properties().equals(originalProperties);
+                    && node.properties().equals(originalProperties) && node.resultCount() == originalResults
+                    && current.canSetResultCount(node, results[0]);
             for (int i = 0; unchanged && i < count; i++)
                 unchanged = node.dataSource(i) == originalSources[i] && node.inputText(i).equals(originalInputs[i]);
             if (!unchanged || !current.setVariantParameters(node, chosen[0], named ? name[0] : null, values[0],
@@ -337,6 +363,7 @@ final class NodeParameterDialogs {
                 CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
                 return;
             }
+            if (call) current.setResultCount(node, results[0]);
             dialog.dismiss();
             editor.refreshContent();
         });
@@ -875,7 +902,8 @@ final class NodeParameterDialogs {
             if (sources[i] != null) {
                 NodeGraph.Node source = sources[i];
                 String name = ui.nodeTitle(source.kind)
-                        + (source.kind.parameterType == null ? "" : " · " + source.text());
+                        + (source.kind.parameterType == null ? "" : " · " + source.text())
+                        + (source.resultCount() > 1 ? " · " + ui.resultLabel(source, node.sourceResult(port)) : "");
                 LinearLayout connected = connectedParameter(name, 13, false);
                 cell.addView(connected, new LinearLayout.LayoutParams(-1, -2));
                 TextView fallback = ui.catalogText(activity.getString(R.string.cl_node_value_fallback)
@@ -1366,7 +1394,8 @@ final class NodeParameterDialogs {
             row.addView(slider, new LinearLayout.LayoutParams(0, ui.dp(48), 1f));
             if (source != null) {
                 boolean literal = source.kind == NodeGraph.Kind.NUMBER;
-                String name = literal ? source.text()
+                String name = source.resultCount() > 1 ? ui.resultLabel(source, node.sourceResult(i))
+                        : literal ? source.text()
                         : source.kind.hasNamedParameter() ? source.text() : ui.nodeTitle(source.kind);
                 LinearLayout connected = connectedParameter(name, 12, true);
                 row.addView(connected, new LinearLayout.LayoutParams(ui.dp(132), -2));
@@ -1608,7 +1637,7 @@ final class NodeParameterDialogs {
         if (port < -1 || port >= kind.inputCount() || (port < 0 && kind.parameterType == null)
                 || (port >= 0 && node.dataSource(port) != null) || kind.isColor()) return;
         final String original = port < 0 ? node.text() : node.inputText(port);
-        if (kind == NodeGraph.Kind.DEFINE_FUNCTION || kind == NodeGraph.Kind.PARAMETER || kind.isCall()
+        if (kind == NodeGraph.Kind.DEFINE_FUNCTION || kind == NodeGraph.Kind.PARAMETER || kind.isCall() || kind.isReturn()
                 || kind == NodeGraph.Kind.SET_TABLE || kind == NodeGraph.Kind.MATH_RANDOM
                 || kind == NodeGraph.Kind.MATH_SQRT || original.indexOf('\n') >= 0 || original.indexOf('\r') >= 0) {
             editor.canvas().selected = node;

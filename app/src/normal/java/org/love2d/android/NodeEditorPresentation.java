@@ -101,10 +101,10 @@ final class NodeEditorPresentation {
 
     String variantLabel(NodeGraph.Kind kind) {
         if (kind.isCall()) return activity.getString(R.string.cl_node_call_function);
+        if (kind.isReturn()) return activity.getString(R.string.cl_node_return_value);
         switch (kind) {
             case DEFINE_FUNCTION: return activity.getString(R.string.cl_node_define_function);
             case PARAMETER: return activity.getString(R.string.cl_node_read_parameter);
-            case RETURN: return activity.getString(R.string.cl_node_return_value);
             case PRINT: return activity.getString(R.string.cl_node_console_print);
             case TEXT: return activity.getString(R.string.cl_node_value_text);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
@@ -236,7 +236,14 @@ final class NodeEditorPresentation {
         return panel;
     }
 
+    String resultLabel(NodeGraph.Node node, int index) {
+        String result = activity.getString(R.string.cl_node_math_result);
+        return node.resultCount() > 1 ? result + " " + (index + 1) : result;
+    }
+
     String inputLabel(NodeGraph.Node node, int port) {
+        if (node.kind.isReturn() && node.kind.inputCount() > 1)
+            return activity.getString(R.string.cl_node_value_input) + " " + (port + 1);
         String name = node.kind.inputAt(port).name;
         switch (name) {
             case "lower": return activity.getString(R.string.cl_node_math_min);

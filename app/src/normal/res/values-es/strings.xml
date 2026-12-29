@@ -486,7 +486,8 @@
     <string name="cl_node_function_parameter_scope">Lee el parámetro dentro de la función que lo declara.</string>
     <string name="cl_node_function_return_scope">Conecta Devolver valor al flujo de ejecución de una función.</string>
     <string name="cl_node_function_result_scope">Usa Resultado después de la llamada en el mismo flujo de ejecución.</string>
-    <string name="cl_node_function_help">Crea una función con los parámetros x, y. Conecta Crear función a Devolver valor. Usa Leer parámetro para cada entrada de una suma y conecta la suma a Devolver valor. Llama a la función con dos números y usa Resultado después de la llamada. Los argumentos escritos son texto. También puedes llamar a funciones Lua como jugador:curar.</string>
+    <string name="cl_node_function_results">Cantidad de resultados</string>
+    <string name="cl_node_function_help">Crea una función con los parámetros x, y. Conecta Crear función a Devolver valor. Usa Leer parámetro para cada entrada de una suma y conecta la suma a Devolver valor. Llama a la función con dos números y usa Resultado después de la llamada. Los argumentos escritos son texto. También puedes llamar a funciones Lua como jugador:curar. Para devolver dos valores, selecciona 2 en Devolver valor y en Llamar función. Conecta x e y en ese orden. Resultado 1 da x y Resultado 2 da y. Los valores ausentes son nil.</string>
     <string name="cl_node_external_argument">Argumento</string>
     <string name="cl_node_module_name">Nombre del módulo (ej.: jugador)</string>
     <string name="cl_node_external_reference">Referencia (ej.: jugador:vida o puntos)</string>

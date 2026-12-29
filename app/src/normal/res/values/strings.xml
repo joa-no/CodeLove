@@ -486,7 +486,8 @@
     <string name="cl_node_function_parameter_scope">Read a parameter only inside the function that declares it.</string>
     <string name="cl_node_function_return_scope">Connect Return value to a function execution path.</string>
     <string name="cl_node_function_result_scope">Use Result after the call on the same execution path.</string>
-    <string name="cl_node_function_help">Create a function with parameters x, y. Connect Create function to Return value. Use Read parameter for each input to a sum and connect the sum to Return value. Call it with two numbers and use Result after the call. Unconnected arguments are text. You can also call Lua functions like player:heal.</string>
+    <string name="cl_node_function_results">Number of results</string>
+    <string name="cl_node_function_help">Create a function with parameters x, y. Connect Create function to Return value. Use Read parameter for each input to a sum and connect the sum to Return value. Call it with two numbers and use Result after the call. Unconnected arguments are text. You can also call Lua functions like player:heal. For two values, select 2 in Return value and Call function. Connect x and y in order. Result 1 gives x and Result 2 gives y. Missing results are nil.</string>
     <string name="cl_node_external_argument">Argument</string>
     <string name="cl_node_module_name">Module name (e.g. player)</string>
     <string name="cl_node_external_reference">Reference (e.g. player:health or score)</string>

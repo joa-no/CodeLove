@@ -486,7 +486,8 @@
     <string name="cl_node_function_parameter_scope">Leia o parâmetro dentro da função que o declara.</string>
     <string name="cl_node_function_return_scope">Conecte Retornar valor ao fluxo de execução de uma função.</string>
     <string name="cl_node_function_result_scope">Use Resultado depois da chamada, no mesmo fluxo de execução.</string>
-    <string name="cl_node_function_help">Crie uma função com os parâmetros x, y. Ligue Criar função a Retornar valor. Use Ler parâmetro para cada entrada de uma soma e ligue a soma a Retornar valor. Chame a função com dois números e use Resultado após a chamada. Argumentos digitados são texto. Também é possível chamar funções Lua como jogador:curar.</string>
+    <string name="cl_node_function_results">Quantidade de resultados</string>
+    <string name="cl_node_function_help">Crie uma função com os parâmetros x, y. Ligue Criar função a Retornar valor. Use Ler parâmetro para cada entrada de uma soma e ligue a soma a Retornar valor. Chame a função com dois números e use Resultado após a chamada. Argumentos digitados são texto. Também é possível chamar funções Lua como jogador:curar. Para retornar dois valores, selecione 2 em Retornar valor e em Chamar função. Conecte x e y nessa ordem. Resultado 1 fornece x e Resultado 2 fornece y. Valores ausentes são nil.</string>
     <string name="cl_node_external_argument">Argumento</string>
     <string name="cl_node_module_name">Nome do módulo (ex.: jogador)</string>
     <string name="cl_node_external_reference">Referência (ex.: jogador:vida ou pontos)</string>

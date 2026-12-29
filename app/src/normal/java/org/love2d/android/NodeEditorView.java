@@ -300,6 +300,8 @@ final class NodeEditorView extends FrameLayout {
             NodeGraph.Node other = incoming ? edge.from : edge.to;
             String port = edge.port < 0 ? ui.executionLabel(edge.from.kind, -1 - edge.port)
                     : ui.inputLabel(edge.to, edge.port);
+            if (edge.port >= 0 && edge.from.resultCount() > 1)
+                port = ui.resultLabel(edge.from, edge.to.sourceResult(edge.port)) + " → " + port;
             String label = activity.getString(incoming ? R.string.cl_node_disconnect_incoming
                     : R.string.cl_node_disconnect_outgoing, port, ui.connectionNodeLabel(current, other));
             LinearLayout row = new LinearLayout(activity);
