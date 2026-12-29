@@ -7,6 +7,9 @@ import static org.love2d.android.Workspace.*;
 
 import android.app.Dialog;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -52,10 +55,14 @@ final class PixelPalettePanel {
         return key.substring(CUSTOM.length());
     }
 
+    private List<Integer> paletteColors(String key) {
+        return DEFAULT.equals(key) ? PixelPalette.DEFAULT : RECENT.equals(key) ? recent
+                : PixelPalette.decode(prefs.getString(key, ""));
+    }
+
     private void select(String key) {
         active = key;
-        colors = DEFAULT.equals(key) ? PixelPalette.DEFAULT : RECENT.equals(key) ? recent
-                : PixelPalette.decode(prefs.getString(key, ""));
+        colors = paletteColors(key);
         prefs.edit().putString("selected", key).apply();
         if (selector != null) render(false);
     }
@@ -151,8 +158,8 @@ final class PixelPalettePanel {
         private final LinearLayout options = host.box(true);
         private Dialog dialog;
 
-        void option(String title, boolean marked, Runnable action) {
-            TextView button = CodeLoveModal.button(host, title, marked);
+        void option(String title, Runnable action) {
+            TextView button = CodeLoveModal.button(host, title, false);
             button.setOnClickListener(v -> { dialog.dismiss(); action.run(); });
             LayoutParams lp = new LayoutParams(-1, -2);
             lp.topMargin = dp(5);
@@ -160,11 +167,96 @@ final class PixelPalettePanel {
             options.addView(button, lp);
         }
 
-        void show(String title) {
+        void card(String key, boolean adding) {
+            boolean custom = key.startsWith(CUSTOM);
+            boolean selected = key.equals(active);
+            List<Integer> preview = paletteColors(key);
+            LinearLayout card = host.box(true);
+            card.setPadding(dp(9), 0, dp(9), dp(10));
+            GradientDrawable border = CodeLoveModal.background(host, COLOR_OUTER, 10, true);
+            if (selected) border.setStroke(host.dp(1.25f), COLOR_FOLDER);
+            card.setBackground(border);
+            card.setSelected(selected);
+            card.setFocusable(true);
+            card.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (adding) addColor(key); else select(key);
+            });
+
+            LinearLayout row = host.box(false);
+            TextView label = host.text(name(key), 15, true);
+            if (selected) label.setTextColor(COLOR_FOLDER);
+            row.addView(label, new LayoutParams(0, -2, 1));
+            if (selected) {
+                row.addView(new WorkspaceIconView(host, WorkspaceIconView.CHECK, COLOR_FOLDER), dp(20), dp(20));
+            } else if (RECENT.equals(key)) {
+                row.addView(new View(host) {
+                    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    @Override protected void onDraw(Canvas canvas) {
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(host.dp(1.5f));
+                        paint.setStrokeCap(Paint.Cap.ROUND);
+                        paint.setColor(COLOR_MUTED);
+                        float center = getWidth() / 2f;
+                        canvas.drawCircle(center, center, center * .8f, paint);
+                        canvas.drawLine(center, center, center, center * .5f, paint);
+                        canvas.drawLine(center, center, center * 1.4f, center * 1.2f, paint);
+                    }
+                }, dp(20), dp(20));
+            }
+            if (custom && !adding) {
+                TextView more = host.text("⋮", 22, true);
+                more.setTextColor(COLOR_MUTED);
+                more.setGravity(Gravity.CENTER);
+                more.setContentDescription(host.getString(R.string.px_palette_actions, name(key)));
+                more.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    manage(key, preview);
+                });
+                LayoutParams action = new LayoutParams(dp(44), dp(44));
+                action.rightMargin = -dp(9);
+                row.addView(more, action);
+            }
+            row.setMinimumHeight(dp(44));
+            card.addView(row, -1, -2);
+            if (preview.isEmpty()) {
+                TextView empty = host.text(host.getString(custom
+                        ? R.string.px_no_colors : R.string.px_no_recent), 12, false);
+                empty.setTextColor(COLOR_MUTED);
+                card.addView(empty, -1, dp(28));
+            } else {
+                LinearLayout samples = host.box(false);
+                for (int i = 0; i < 10; i++) {
+                    View chip = new View(host);
+                    if (i < preview.size()) {
+                        chip.setBackground(CodeLoveModal.background(host, preview.get(i), 5, false));
+                    }
+                    LayoutParams slot = new LayoutParams(0, -1, 1);
+                    if (i > 0) slot.leftMargin = dp(3);
+                    samples.addView(chip, slot);
+                }
+                card.addView(samples, -1, dp(28));
+            }
+            LayoutParams lp = new LayoutParams(-1, -2);
+            lp.topMargin = dp(9);
+            options.addView(card, lp);
+        }
+
+        void show(String title) { show(title, false); }
+
+        void show(String title, boolean picker) {
             LinearLayout body = host.box(true);
-            body.setPadding(dp(12), dp(8), dp(12), dp(12));
+            body.setPadding(dp(10), dp(8), dp(10), dp(12));
             body.setBackground(CodeLoveModal.background(host, COLOR_PANEL, 16, true));
-            CodeLoveDialogHeader header = new CodeLoveDialogHeader(host, title, R.string.cl_close, -1, 0, false);
+            CodeLoveDialogHeader header = new CodeLoveDialogHeader(host, title, R.string.cl_close,
+                    picker ? WorkspaceIconView.PLUS : -1, R.string.px_new_palette, true);
+            if (picker) {
+                header.primary.setBackground(null);
+                header.primary.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    createMenu();
+                });
+            }
             body.addView(header);
             ScrollView scroll = new ScrollView(host);
             scroll.addView(options);
@@ -177,31 +269,43 @@ final class PixelPalettePanel {
     private void menu(boolean adding) {
         canvas.cancelStroke();
         Menu menu = new Menu();
-        menu.option(host.getString(R.string.px_new_palette), false, () ->
-                prompt(null, adding ? Collections.singletonList(canvas.color) : Collections.emptyList()));
-        if (!adding) {
-            menu.option(name(DEFAULT), DEFAULT.equals(active), () -> select(DEFAULT));
-            menu.option(name(RECENT), RECENT.equals(active), () -> select(RECENT));
-            menu.option(host.getString(R.string.px_extract), false, this::extract);
-            if (active.startsWith(CUSTOM)) {
-                menu.option(host.getString(R.string.cl_rename), false, () -> prompt(active, colors));
-                menu.option(host.getString(R.string.cl_delete), false, () ->
-                        CodeLoveModal.confirm(host, name(active), host.getString(R.string.px_delete_palette),
-                                host.getString(R.string.cl_delete), () -> {
-                                    prefs.edit().remove(active).apply();
-                                    select(DEFAULT);
-                                }, () -> {}));
-            }
+        if (adding) {
+            menu.option(host.getString(R.string.px_new_palette), () ->
+                    prompt(null, Collections.singletonList(canvas.color)));
+        } else {
+            menu.card(DEFAULT, false);
+            menu.card(RECENT, false);
         }
         List<String> keys = new ArrayList<>(prefs.getAll().keySet());
+        keys.removeIf(key -> !key.startsWith(CUSTOM));
         keys.sort(String.CASE_INSENSITIVE_ORDER);
-        for (String key : keys) {
-            if (!key.startsWith(CUSTOM)) continue;
-            menu.option(name(key), key.equals(active), () -> {
-                if (adding) addColor(key); else select(key);
-            });
+        if (!keys.isEmpty()) {
+            TextView section = host.text(host.getString(R.string.px_my_palettes), 13, true);
+            section.setTextColor(COLOR_MUTED);
+            section.setPadding(dp(3), dp(12), 0, 0);
+            menu.options.addView(section, -1, -2);
+            for (String key : keys) menu.card(key, adding);
         }
-        menu.show(host.getString(adding ? R.string.px_add_color : R.string.px_palettes));
+        menu.show(host.getString(adding ? R.string.px_add_color : R.string.px_palettes), !adding);
+    }
+
+    private void createMenu() {
+        Menu menu = new Menu();
+        menu.option(host.getString(R.string.px_new_palette), () -> prompt(null, Collections.emptyList()));
+        menu.option(host.getString(R.string.px_extract), this::extract);
+        menu.show(host.getString(R.string.px_palettes));
+    }
+
+    private void manage(String key, List<Integer> palette) {
+        Menu menu = new Menu();
+        menu.option(host.getString(R.string.cl_rename), () -> prompt(key, palette));
+        menu.option(host.getString(R.string.cl_delete), () ->
+                CodeLoveModal.confirm(host, name(key), host.getString(R.string.px_delete_palette),
+                        host.getString(R.string.cl_delete), () -> {
+                            prefs.edit().remove(key).apply();
+                            if (active.equals(key)) select(DEFAULT);
+                        }, () -> {}));
+        menu.show(name(key));
     }
 
     private void addColor(String key) {
@@ -224,7 +328,7 @@ final class PixelPalettePanel {
     private void colorMenu(int index) {
         int color = colors.get(index);
         Menu menu = new Menu();
-        menu.option(host.getString(R.string.px_edit_color), false, () ->
+        menu.option(host.getString(R.string.px_edit_color), () ->
                 host.colorDialog(color, edited -> {
                     if (edited != color && colors.contains(edited)) {
                         CodeLoveNotice.show(host, R.string.px_duplicate);
@@ -235,7 +339,7 @@ final class PixelPalettePanel {
                     use(edited);
                     return true;
                 }));
-        menu.option(host.getString(R.string.px_remove_color), false, () -> {
+        menu.option(host.getString(R.string.px_remove_color), () -> {
             colors.remove(index);
             persist(false);
         });
@@ -262,7 +366,7 @@ final class PixelPalettePanel {
             SharedPreferences.Editor edit = prefs.edit();
             if (old != null) edit.remove(old);
             edit.putString(key, PixelPalette.encode(initial)).apply();
-            select(key);
+            if (old == null || active.equals(old)) select(key);
             return true;
         });
     }

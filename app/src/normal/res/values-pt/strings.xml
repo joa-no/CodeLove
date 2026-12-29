@@ -712,6 +712,8 @@
     <string name="px_changed">A imagem mudou ou o nome já está em uso. Nenhum arquivo foi sobrescrito.</string>
     <string name="px_copy">As alterações serão salvas em uma cópia PNG chamada %1$s.</string>
     <string name="px_discard">Descartar alterações não salvas na imagem?</string>
+    <string name="px_my_palettes">Minhas paletas</string>
+    <string name="px_palette_actions">Opções de %1$s</string>
     <string name="px_palettes">Paletas</string>
     <string name="px_default">Padrão</string>
     <string name="px_recent">Recentes</string>
