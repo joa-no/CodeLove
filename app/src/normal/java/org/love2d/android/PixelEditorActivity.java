@@ -113,7 +113,7 @@ public final class PixelEditorActivity extends Activity {
         button.setContentDescription(getString(label));
         button.setTooltipText(getString(label));
         button.setBackground(CodeLoveModal.background(this, COLOR_FIELD, 10, false));
-        button.addView(new WorkspaceIconView(this, kind, kind == WorkspaceIconView.SAVE ? COLOR_FOLDER : COLOR_TEXT),
+        button.addView(new WorkspaceIconView(this, kind, COLOR_TEXT),
                 new FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER));
         button.setOnClickListener(v -> { if (!busy) { canvas.cancelStroke(); action.run(); } });
         LayoutParams params = new LayoutParams(dp(44), dp(44));
@@ -127,8 +127,11 @@ public final class PixelEditorActivity extends Activity {
         view.setSelected(active);
         view.setBackground(CodeLoveModal.background(this,
                 active ? Workspace.actionBackground(COLOR_FOLDER) : COLOR_FIELD, 10, active));
-        ((WorkspaceIconView) ((FrameLayout) view).getChildAt(0))
-                .setAppearanceColor(active ? Workspace.actionText(COLOR_FOLDER) : COLOR_TEXT);
+        tintIcon(view, active ? Workspace.actionText(COLOR_FOLDER) : COLOR_TEXT);
+    }
+
+    private static void tintIcon(View button, int color) {
+        ((WorkspaceIconView) ((FrameLayout) button).getChildAt(0)).setAppearanceColor(color);
     }
 
     private void layoutEditor() {
@@ -290,7 +293,8 @@ public final class PixelEditorActivity extends Activity {
         undo.setAlpha(doc.canUndo() ? 1 : .4f);
         redo.setAlpha(doc.canRedo() ? 1 : .4f);
         save.setEnabled(doc.dirty() && !busy);
-        save.setAlpha(save.isEnabled() ? 1 : .5f);
+        tintIcon(save, save.isEnabled() ? COLOR_FOLDER : COLOR_TEXT);
+        save.setAlpha(save.isEnabled() ? 1 : .4f);
         for (int i = 0; i < tools.length; i++) selected(tools[i], i == canvas.tool.ordinal());
         selected(grid, canvas.grid);
         swatch.setBackground(CodeLoveModal.background(this, canvas.color, 8, true));
