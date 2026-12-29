@@ -339,6 +339,9 @@ final class NodeGraph {
             return this == MATH_DISTANCE || this == MATH_ANGLE || this == MATH_CLAMP || this == MATH_LERP;
         }
         boolean isMathFunction() { return category == Category.MATH && (title.startsWith("math.") || isGameMath()); }
+        boolean hasMathDiagram() {
+            return isGameMath() || this == MATH_SIN || this == MATH_COS || this == MATH_RAD || this == MATH_DEG;
+        }
         boolean hasMathPreview() { return category == Category.MATH && this != MATH_RANDOM; }
         boolean hasBooleanPreview() { return category == Category.COMPARISON || category == Category.LOGIC; }
         boolean hasShapePreview() {
@@ -367,6 +370,32 @@ final class NodeGraph {
             return this == IF_ELSE ? 3 : isFlow() ? 2 : hasExecutionOutput() ? 1 : 0;
         }
     }
+    /** The drawing and the numeric label use the same validated, unrounded inputs. */
+    record MathSample(Kind kind, double[] inputs, double result) {
+        static String format(double value, java.util.Locale locale) {
+            double magnitude = Math.abs(value);
+            boolean scientific = magnitude >= 1e9 || (magnitude > 0 && magnitude < 0.005);
+            java.text.DecimalFormat format = new java.text.DecimalFormat(scientific ? "0.##E0" : "0.##",
+                    java.text.DecimalFormatSymbols.getInstance(locale));
+            format.setRoundingMode(java.math.RoundingMode.HALF_UP);
+            return format.format(value == 0 ? 0 : value);
+        }
+
+        String label(java.util.Locale locale) {
+            String number = format(result, locale);
+            if (kind == Kind.MATH_ANGLE || kind == Kind.MATH_DEG) return number + "°";
+            return kind == Kind.MATH_RAD ? number + " rad" : number;
+        }
+
+        // Normalize before subtracting so extreme coordinates cannot overflow the viewport.
+        static double fraction(double value, double low, double high) {
+            if (low == high) return 0.5;
+            double span = high - low;
+            if (Double.isFinite(span)) return (value - low) / span;
+            return (value / 2 - low / 2) / (high / 2 - low / 2);
+        }
+    }
+
     static final int MAX_PROPERTIES = 64;
     record Property(String name, ValueType type, String value) {}
 
@@ -455,7 +484,7 @@ final class NodeGraph {
         }
 
         /** Isolated arithmetic preview; never evaluate variables, other nodes or Lua. */
-        String previewMath(String[] draft) {
+        MathSample mathSample(String[] draft) {
             if (!kind.hasMathPreview() || draft == null || draft.length != kind.inputCount()) return null;
             double[] values = new double[draft.length];
             for (int i = 0; i < values.length; i++) {
@@ -504,6 +533,13 @@ final class NodeGraph {
                 default: return null;
             }
             if (Double.isNaN(result) || Double.isInfinite(result)) return null;
+            return new MathSample(kind, values, result);
+        }
+
+        String previewMath(String[] draft) {
+            MathSample sample = mathSample(draft);
+            if (sample == null) return null;
+            double result = sample.result();
             if (result == 0) return "0";
             java.math.BigDecimal display = java.math.BigDecimal.valueOf(result).stripTrailingZeros();
             double magnitude = Math.abs(result);

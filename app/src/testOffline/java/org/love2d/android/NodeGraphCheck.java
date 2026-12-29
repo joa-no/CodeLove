@@ -158,6 +158,41 @@ public final class NodeGraphCheck {
         } catch (java.io.IOException e) { throw new AssertionError(e); }
     }
 
+    private static void checkMathDiagrams() {
+        NodeGraph graph = new NodeGraph();
+        java.util.Locale pt = java.util.Locale.forLanguageTag("pt-BR");
+        int count = 0;
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+            if (!kind.hasMathDiagram()) continue;
+            count++;
+            var node = graph.add(kind, 0, 0);
+            String[] draft = new String[kind.inputCount()];
+            java.util.Arrays.fill(draft, "0");
+            require(node.mathSample(draft) != null, "Zero preview for " + kind);
+            draft[0] = "-";
+            require(node.mathSample(draft) == null, "No stale plot while editing " + kind);
+        }
+        require(count == 8, "Eight visual math operations");
+        var degrees = graph.add(NodeGraph.Kind.MATH_DEG, 0, 0);
+        var literal = graph.add(NodeGraph.Kind.NUMBER, 0, 0);
+        var variable = graph.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        require(graph.setText(literal, "57") && graph.connectData(literal, degrees), "Connected angle");
+        graph.markSaved();
+        var sample = degrees.mathSample(new String[]{"0"});
+        require(sample != null && sample.result() == Math.toDegrees(57)
+                && sample.label(pt).equals("3265,86°") && sample.label(java.util.Locale.US).equals("3265.86°")
+                && !graph.isDirty(), "Localized result without modifying the graph");
+        graph.disconnectDataInput(degrees);
+        require(graph.connectData(variable, degrees) && degrees.mathSample(new String[]{"57"}) == null,
+                "Dynamic inputs never display their fallback");
+        var radians = graph.add(NodeGraph.Kind.MATH_RAD, 0, 0);
+        require("3,14 rad".equals(radians.mathSample(new String[]{"180"}).label(pt)), "Radian unit");
+        require("1E-8".equals(NodeGraph.MathSample.format(1e-8, pt))
+                && "0".equals(NodeGraph.MathSample.format(-0.0, pt)), "Tiny and negative zero display");
+        require(NodeGraph.MathSample.fraction(0, -1e308, 1e308) == 0.5
+                && NodeGraph.MathSample.fraction(5, 5, 5) == 0.5, "Extreme and collapsed ranges");
+    }
+
     private static void checkGameMath() {
         NodeGraph.Kind[] operations = {NodeGraph.Kind.MATH_DISTANCE, NodeGraph.Kind.MATH_ANGLE,
                 NodeGraph.Kind.MATH_CLAMP, NodeGraph.Kind.MATH_LERP, NodeGraph.Kind.MATH_RAD, NodeGraph.Kind.MATH_DEG};
@@ -891,6 +926,7 @@ public final class NodeGraphCheck {
         checkMathPreviews();
         checkMathFunctions();
         checkGameMath();
+        checkMathDiagrams();
         checkMathVariants();
         for (int step = 0; step <= 10; step++) {
             String expected = step == 0 ? "0" : step == 10 ? "1" : "0." + step;

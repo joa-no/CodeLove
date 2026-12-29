@@ -98,6 +98,8 @@ final class NodeParameterDialogs {
         final boolean change = originalKind.isVariableChange();
         final boolean call = originalKind.isCall();
         final boolean mathFunction = originalKind.isMathFunction();
+        NodeMathPreview diagram = originalKind.isGameMath() || originalKind.catalogKind() == NodeGraph.Kind.MATH_FLOOR
+                ? new NodeMathPreview(activity, ui) : null;
         final boolean returning = originalKind.isReturn();
         final int originalResults = node.resultCount();
         final int[] results = {originalResults};
@@ -155,10 +157,17 @@ final class NodeParameterDialogs {
             error.setText(kind == NodeGraph.Kind.MATH_SQRT ? R.string.cl_node_math_nonnegative
                     : mismatch ? R.string.cl_node_function_arity : invalidFields ? R.string.cl_node_invalid_properties : R.string.cl_node_invalid_parameter);
             if (!named && !returning) {
-                String preview = kind.hasMathPreview() ? draftNode[0].previewMath(values[0])
-                        : draftNode[0].previewBoolean(values[0]);
-                result.setText(activity.getString(R.string.cl_node_math_result) + ": "
-                        + (preview == null ? activity.getString(R.string.cl_node_math_unavailable) : preview));
+                NodeGraph.MathSample sample = draftNode[0].mathSample(values[0]);
+                boolean draw = diagram != null && kind.hasMathDiagram();
+                if (diagram != null) diagram.setVisibility(draw ? View.VISIBLE : View.GONE);
+                result.setVisibility(draw ? View.GONE : View.VISIBLE);
+                if (draw) {
+                    diagram.update(draftNode[0], sample);
+                } else {
+                    String preview = kind.hasMathPreview() ? mathLabel(sample) : draftNode[0].previewBoolean(values[0]);
+                    result.setText(activity.getString(R.string.cl_node_math_result) + ": "
+                            + (preview == null ? activity.getString(R.string.cl_node_math_unavailable) : preview));
+                }
             }
         };
         if (named || returning) result.setVisibility(View.GONE);
@@ -279,7 +288,7 @@ final class NodeParameterDialogs {
         renderChoices[0] = () -> {
             choices.removeAllViews();
             equalityTypes.removeAllViews();
-            variantTitle.setVisibility(chosen[0] == NodeGraph.Kind.SET_TABLE ? View.GONE : View.VISIBLE);
+            variantTitle.setVisibility(chosen[0] == NodeGraph.Kind.SET_TABLE || diagram != null ? View.GONE : View.VISIBLE);
             variantTitle.setText(returning ? activity.getString(R.string.cl_node_function_results)
                     : call ? activity.getString(R.string.cl_node_function_arguments) : transport ? ui.variantLabel(chosen[0]) : change
                     ? ui.variantLabel(chosen[0]) + " · " + ui.valueTypeLabel(chosen[0].variableType())
@@ -372,7 +381,11 @@ final class NodeParameterDialogs {
         });
         renderChoices[0].run();
         renderFields.run();
-        openAdaptiveParameters(dialog, panel, heading, new View[0], new EditText[0], null);
+        openAdaptiveParameters(dialog, panel, heading, new View[0], new EditText[0], diagram);
+    }
+
+    private String mathLabel(NodeGraph.MathSample sample) {
+        return sample == null ? null : sample.label(activity.getResources().getConfiguration().getLocales().get(0));
     }
 
     private static void watchField(EditText field, java.util.function.Consumer<String> changed) {
@@ -809,7 +822,7 @@ final class NodeParameterDialogs {
             if (assetPreview != null) updateAssetPreview(assetPreview, current, draftKind[0], draft, sources,
                     separate ? 1 : 0);
             if (resultValue != null) {
-                String result = node.kind.hasBooleanPreview() ? node.previewBoolean(draft) : node.previewMath(draft);
+                String result = node.kind.hasBooleanPreview() ? node.previewBoolean(draft) : mathLabel(node.mathSample(draft));
                 resultValue.setText(result == null
                         ? activity.getString(R.string.cl_node_math_unavailable) : result);
                 resultValue.setTextColor(result == null ? Workspace.COLOR_MUTED : Workspace.COLOR_FOLDER);
