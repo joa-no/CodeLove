@@ -701,6 +701,9 @@
     <string name="px_saved">Image saved</string>
     <string name="px_color">Color</string>
     <string name="px_image">Image</string>
+    <string name="px_opacity">Opacity</string>
+    <string name="px_smaller">Decrease size</string>
+    <string name="px_larger">Increase size</string>
     <string name="px_size">Pencil size</string>
     <string name="px_eraser_size">Eraser size</string>
     <string name="px_apply">Apply</string>

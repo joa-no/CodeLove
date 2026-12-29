@@ -15,7 +15,7 @@ import android.view.View;
 final class PixelCanvas extends View {
     enum Tool { PENCIL, ERASER, FILL, PICK }
     Tool tool = Tool.PENCIL;
-    int color = android.graphics.Color.BLACK, size = 1;
+    int color = android.graphics.Color.BLACK, size = 1, opacity = 100;
     boolean grid = true;
     private final PixelEditorActivity host;
     private final PixelDocument doc;
@@ -109,7 +109,9 @@ final class PixelCanvas extends View {
         int x = (int) Math.floor((px - left) / scale), y = (int) Math.floor((py - top) / scale);
         if (!doc.inside(x, y)) { lastX = -1; return; }
         if (lastX < 0) { lastX = x; lastY = y; }
-        doc.line(lastX, lastY, x, y, size, tool == Tool.ERASER ? 0 : color);
+        int ink = tool == Tool.ERASER ? 0 : PixelDocument.pencilColor(color, opacity);
+        if (tool == Tool.PENCIL && (ink >>> 24) == 0) return;
+        doc.line(lastX, lastY, x, y, size, ink);
         lastX = x;
         lastY = y;
     }

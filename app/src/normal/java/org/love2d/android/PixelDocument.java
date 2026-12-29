@@ -80,6 +80,12 @@ final class PixelDocument {
         current = redo.removeLast();
     }
 
+    // Scale only alpha. The palette color and its RGB channels stay unchanged.
+    static int pencilColor(int color, int opacity) {
+        int alpha = ((color >>> 24) * opacity + 50) / 100;
+        return (alpha << 24) | (color & 0x00ffffff);
+    }
+
     void line(int x, int y, int endX, int endY, int size, int color) {
         if (!inside(x, y) || !inside(endX, endY) || size < 1) return;
         int dx = Math.abs(endX - x), dy = -Math.abs(endY - y);

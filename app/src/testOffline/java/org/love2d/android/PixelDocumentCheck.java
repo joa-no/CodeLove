@@ -10,6 +10,23 @@ public final class PixelDocumentCheck {
         if (!ok) throw new AssertionError();
     }
 
+    private static void checkPencilOpacity() {
+        check(PixelDocument.pencilColor(0xff112233, 0) == 0x00112233);
+        check(PixelDocument.pencilColor(0xff112233, 50) == 0x80112233);
+        check(PixelDocument.pencilColor(0x80112233, 50) == 0x40112233);
+        check(PixelDocument.pencilColor(0x80112233, 100) == 0x80112233);
+        PixelDocument d = new PixelDocument(2, 1, new int[2], true);
+        d.begin();
+        int ink = PixelDocument.pencilColor(0xff112233, 50);
+        d.line(0, 0, 1, 0, 1, ink);
+        d.line(1, 0, 0, 0, 1, ink);
+        check(d.finish(false) && d.pixels()[0] == ink && d.pixels()[1] == ink);
+        d.undo();
+        check(!d.dirty() && d.pixels()[1] == 0);
+        d.redo();
+        check(d.pixels()[1] == ink);
+    }
+
     private static void checkCanvasResize() {
         int[] original = new int[32 * 32];
         for (int i = 0; i < original.length; i++) original[i] = 0x80100000 + i;
@@ -35,6 +52,7 @@ public final class PixelDocumentCheck {
     }
 
     public static void main(String[] args) {
+        checkPencilOpacity();
         checkCanvasResize();
         PixelDocument d = new PixelDocument(5, 5, new int[25], false);
         check(d.dirty() && !d.canUndo());

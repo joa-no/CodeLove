@@ -9,6 +9,7 @@ import static org.love2d.android.Workspace.*;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -22,6 +23,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.LinearLayout.LayoutParams;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.io.IOException;
@@ -40,6 +42,8 @@ public final class PixelEditorActivity extends Activity {
     private FrameLayout root;
     private View undo, redo, grid, save, swatch;
     private TextView title, hex, brush, sizeLabel, dimensions;
+    private WorkspaceIconView sizeIcon;
+    private LinearLayout opacityRow;
     TextView zoom;
     private boolean busy, landscape, collapsed;
     private int width, height;
@@ -233,38 +237,85 @@ public final class PixelEditorActivity extends Activity {
         panel.addView(colorRow, -1, dp(44));
         palettes.addStrip(panel, landscape);
         divider(panel);
+        boolean compact = landscape || width < dp(320) || getResources().getConfiguration().fontScale > 1.15f;
+        LinearLayout sizing = box(compact);
+        LinearLayout caption = box(false);
+        sizeIcon = new WorkspaceIconView(this, WorkspaceIconView.PENCIL, COLOR_FOLDER);
+        caption.addView(sizeIcon, dp(20), dp(20));
         sizeLabel = text("", 14, true);
-        panel.addView(sizeLabel, -1, dp(25));
+        sizeLabel.setPadding(dp(8), 0, 0, 0);
+        caption.addView(sizeLabel, new LayoutParams(0, -2, 1));
+        sizing.addView(caption, compact ? new LayoutParams(-1, dp(30)) : new LayoutParams(0, dp(42), 1));
         LinearLayout step = box(false);
-        step.setBackground(CodeLoveModal.background(this, COLOR_FIELD, 9, true));
-        brush = text("", 14, false);
+        brush = text("", 14, true);
         brush.setGravity(Gravity.CENTER);
+        brush.setBackground(CodeLoveModal.background(this, COLOR_FIELD, 8, true));
         for (int delta : new int[]{-1, 1}) {
-            TextView button = text(delta < 0 ? "−" : "+", 20, false);
+            TextView button = text(delta < 0 ? "−" : "+", 21, false);
+            button.setTextColor(COLOR_FOLDER);
             button.setGravity(Gravity.CENTER);
-            button.setOnClickListener(v -> { canvas.size = Math.max(1, Math.min(32, canvas.size + delta)); update(); });
-            step.addView(button, dp(42), -1);
-            if (delta < 0) step.addView(brush, new LayoutParams(0, -1, 1));
+            button.setContentDescription(getString(delta < 0 ? R.string.px_smaller : R.string.px_larger));
+            button.setOnClickListener(v -> {
+                canvas.size = Math.max(1, Math.min(32, canvas.size + delta));
+                update();
+            });
+            step.addView(button, dp(40), -1);
+            if (delta < 0) step.addView(brush, new LayoutParams(0, dp(32), 1));
         }
-        panel.addView(step, -1, dp(42));
+        sizing.addView(step, compact ? -1 : dp(144), dp(42));
+        panel.addView(sizing, -1, -2);
+        opacityRow = opacityControl(compact);
+        panel.addView(opacityRow, -1, -2);
         divider(panel);
         LinearLayout image = box(false);
-        image.addView(text(getString(R.string.px_image), 14, true), new LayoutParams(0, -2, 1));
-        dimensions = text("", 12, false);
+        image.addView(new WorkspaceIconView(this, WorkspaceIconView.IMAGE, COLOR_FOLDER), dp(20), dp(20));
+        TextView imageName = text(getString(R.string.px_image), 14, true);
+        imageName.setPadding(dp(8), 0, 0, 0);
+        image.addView(imageName, new LayoutParams(0, -2, 1));
+        dimensions = text("", 13, false);
         dimensions.setTextColor(COLOR_MUTED);
+        dimensions.setPadding(0, 0, dp(6), 0);
         image.addView(dimensions);
-        image.addView(new WorkspaceIconView(this, WorkspaceIconView.CHEVRON_RIGHT, COLOR_TEXT), dp(16), dp(16));
+        image.addView(new WorkspaceIconView(this, WorkspaceIconView.CHEVRON_RIGHT, COLOR_FOLDER), dp(18), dp(18));
         image.setOnClickListener(v -> resizeDialog());
         panel.addView(image, -1, dp(42));
         return panel;
     }
 
+    private LinearLayout opacityControl(boolean compact) {
+        LinearLayout row = box(compact);
+        TextView label = text(getString(R.string.px_opacity), 14, true);
+        row.addView(label, compact ? -1 : -2, dp(30));
+        LinearLayout controls = box(false);
+        TextView value = text(canvas.opacity + "%", 13, true);
+        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        value.setTextColor(COLOR_FOLDER);
+        value.setMinWidth((int) Math.ceil(value.getPaint().measureText("100%")));
+        SeekBar slider = new SeekBar(this);
+        slider.setContentDescription(label.getText());
+        slider.setMax(100);
+        slider.setProgress(canvas.opacity);
+        slider.setProgressTintList(ColorStateList.valueOf(COLOR_FOLDER));
+        slider.setThumbTintList(ColorStateList.valueOf(COLOR_FOLDER));
+        slider.setProgressBackgroundTintList(ColorStateList.valueOf(COLOR_BORDER));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                canvas.opacity = progress;
+                value.setText(progress + "%");
+            }
+        });
+        controls.addView(slider, new LayoutParams(0, -1, 1));
+        controls.addView(value, -2, -1);
+        row.addView(controls, compact ? new LayoutParams(-1, dp(40)) : new LayoutParams(0, dp(40), 1));
+        return row;
+    }
+
     private void divider(LinearLayout panel) {
         View line = new View(this);
         line.setBackgroundColor(COLOR_BORDER);
-        LayoutParams params = new LayoutParams(-1, dp(1));
-        params.setMargins(0, dp(3), 0, dp(3));
-        panel.addView(line, params);
+        panel.addView(line, -1, dp(1));
     }
 
     void rememberColor() { palettes.remember(); }
@@ -287,7 +338,10 @@ public final class PixelEditorActivity extends Activity {
         swatch.setBackground(CodeLoveModal.background(this, canvas.color, 8, true));
         hex.setText(format(canvas.color));
         brush.setText(canvas.size + " px");
-        sizeLabel.setText(canvas.tool == PixelCanvas.Tool.ERASER ? R.string.px_eraser_size : R.string.px_size);
+        boolean eraser = canvas.tool == PixelCanvas.Tool.ERASER;
+        sizeIcon.setKind(eraser ? WorkspaceIconView.ERASER : WorkspaceIconView.PENCIL);
+        sizeLabel.setText(eraser ? R.string.px_eraser_size : R.string.px_size);
+        opacityRow.setVisibility(canvas.tool == PixelCanvas.Tool.PENCIL ? View.VISIBLE : View.GONE);
         dimensions.setText(doc.width() + " × " + doc.height() + " px");
     }
 
