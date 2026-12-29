@@ -437,7 +437,7 @@
     <string name="cl_node_math_deg">To degrees</string>
     <string name="cl_node_math_degrees">Degrees</string>
     <string name="cl_node_math_radians_unit">Radians</string>
-    <string name="cl_node_math_factor">Progress (0–1)</string>
+    <string name="cl_node_math_factor">Progress</string>
     <string name="cl_node_math_distance_help">Distance between (X1, Y1) and (X2, Y2). From (0, 0) to (3, 4) the distance is 5.</string>
     <string name="cl_node_math_angle_help">Direction from point 1 to point 2 in degrees. Right is 0°, down is 90° and up is −90°. Identical points give 0°.</string>
     <string name="cl_node_math_clamp_help">Keep a value between two limits. With limits 0 and 100, a health value of 120 becomes 100.</string>

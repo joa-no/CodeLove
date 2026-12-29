@@ -35,13 +35,6 @@ final class NodeMathPreview extends LinearLayout {
 
     void update(NodeGraph.Node node, NodeGraph.MathSample sample) {
         plot.sample = sample;
-        if (sample != null && (node.kind == NodeGraph.Kind.MATH_LERP || node.kind == NodeGraph.Kind.MATH_CLAMP)) {
-            double a = sample.inputs()[0], b = sample.inputs()[1];
-            boolean swap = node.kind == NodeGraph.Kind.MATH_CLAMP && a > b;
-            plot.startLabel = NodeGraph.MathSample.format(swap ? b : a, locale);
-            plot.endLabel = NodeGraph.MathSample.format(swap ? a : b, locale);
-            plot.inputLabel = NodeGraph.MathSample.format(sample.inputs()[2], locale);
-        }
         plot.invalidate();
         result.setTextColor(sample == null ? Workspace.COLOR_MUTED : Workspace.COLOR_FOLDER);
         if (sample != null) {
@@ -60,12 +53,10 @@ final class NodeMathPreview extends LinearLayout {
         private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
         private NodeGraph.MathSample sample;
-        private String startLabel, endLabel, inputLabel;
 
         Plot(Activity activity) {
             super(activity);
             density = getResources().getDisplayMetrics().density;
-            pen.setTextAlign(Paint.Align.CENTER);
             pen.setStrokeCap(Paint.Cap.ROUND);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
@@ -105,69 +96,61 @@ final class NodeMathPreview extends LinearLayout {
             c.drawCircle(x, y, 4, pen);
         }
 
-        private void text(Canvas c, String label, float x, float y, int color) {
-            pen.setColor(color);
-            pen.setStyle(Paint.Style.FILL);
-            pen.setTextSize(11);
-            c.drawText(label, x, y + 4, pen);
-        }
-
-        private float labelX(String label, float x, float width) {
-            pen.setTextSize(11);
-            float margin = Math.min(width / 2, pen.measureText(label) / 2 + 4);
-            return Math.max(margin, Math.min(width - margin, x));
+        // Keep a fixed scale through most of the plot, easing into the available margin.
+        private static double fit(double value, double limit) {
+            if (!Double.isFinite(value)) return Math.copySign(limit, value);
+            double linear = limit * 0.65;
+            if (Math.abs(value) <= linear) return value;
+            double margin = limit - linear;
+            double excess = Math.abs(value) - linear;
+            return Math.copySign(linear + margin * (excess / (margin + excess)), value);
         }
 
         private void distance(Canvas c, float w, float h) {
             double[] a = sample.inputs();
-            double length = sample.result();
+            double dx = a[2] - a[0], dy = a[3] - a[1];
+            float cx = w / 2, cy = h / 2;
+            double length = Math.hypot(dx, dy);
             if (length == 0) {
-                dot(c, w / 2, h / 2, Workspace.COLOR_FOLDER);
-                text(c, "1 = 2", w / 2, h / 2 - 17, Workspace.COLOR_TEXT);
+                dot(c, cx, cy, Workspace.COLOR_FOLDER);
                 return;
             }
-            double dx = (a[2] - a[0]) / length, dy = (a[3] - a[1]) / length;
-            double scale = Math.min((w - 48) / Math.abs(dx), (h - 48) / Math.abs(dy));
-            float x = (float) ((w - dx * scale) / 2), y = (float) ((h - dy * scale) / 2);
-            line(c, x, y, w - x, y, Workspace.COLOR_BORDER, 1);
-            line(c, w - x, y, w - x, h - y, Workspace.COLOR_BORDER, 1);
-            line(c, x, y, w - x, h - y, Workspace.COLOR_FOLDER, 2);
-            dot(c, x, y, Workspace.COLOR_TEXT);
-            dot(c, w - x, h - y, Workspace.COLOR_FOLDER);
-            text(c, "1", x, y + (dy < 0 ? 14 : -14), Workspace.COLOR_TEXT);
-            text(c, "2", w - x, h - y + (dy < 0 ? -14 : 14), Workspace.COLOR_FOLDER);
+            double ux = dx / length, uy = dy / length;
+            double limit = Math.min((cx - 12) / Math.abs(ux), (cy - 12) / Math.abs(uy));
+            double radius = fit(length, limit);
+            float x = (float) (ux * radius), y = (float) (uy * radius);
+            line(c, cx - x, cy - y, cx + x, cy + y, Workspace.COLOR_FOLDER, 2);
+            if (radius < 6) {
+                // Keep both colors visible when the endpoints nearly overlap.
+                pen.setColor(Workspace.COLOR_TEXT);
+                c.drawCircle(cx - x, cy - y, 4, pen);
+                pen.setColor(Workspace.COLOR_FOLDER);
+                c.drawCircle(cx + x, cy + y, 4, pen);
+                return;
+            }
+            dot(c, cx - x, cy - y, Workspace.COLOR_TEXT);
+            dot(c, cx + x, cy + y, Workspace.COLOR_FOLDER);
         }
 
         private void range(Canvas c, float w, float h) {
             double[] a = sample.inputs();
-            boolean clamp = sample.kind() == NodeGraph.Kind.MATH_CLAMP;
-            double start = clamp ? Math.min(a[0], a[1]) : a[0];
-            double end = clamp ? Math.max(a[0], a[1]) : a[1];
-            double marker = clamp ? a[2] : sample.result();
-            double low = Math.min(marker, Math.min(start, end));
-            double high = Math.max(marker, Math.max(start, end));
-            float y = h / 2, span = w - 40;
-            float left = 20 + span * (float) NodeGraph.MathSample.fraction(start, low, high);
-            float right = 20 + span * (float) NodeGraph.MathSample.fraction(end, low, high);
-            float input = 20 + span * (float) NodeGraph.MathSample.fraction(marker, low, high);
-            float output = 20 + span * (float) NodeGraph.MathSample.fraction(sample.result(), low, high);
-            line(c, 20, y, w - 20, y, Workspace.COLOR_BORDER, 3);
-            line(c, left, y, right, y, Workspace.COLOR_MUTED, 3);
-            line(c, left, y, output, y, Workspace.COLOR_FOLDER, 3);
-            line(c, left, y - 7, left, y + 7, Workspace.COLOR_TEXT, 1.5f);
-            line(c, right, y - 7, right, y + 7, Workspace.COLOR_TEXT, 1.5f);
-            float ax = labelX(startLabel, left, w), bx = labelX(endLabel, right, w);
-            float space = (pen.measureText(startLabel) + pen.measureText(endLabel)) / 2 + 6;
-            text(c, startLabel, ax, y + 20, Workspace.COLOR_TEXT);
-            if (start != end) text(c, endLabel, bx, y + (Math.abs(ax - bx) < space ? 36 : 20), Workspace.COLOR_TEXT);
-            if (clamp && marker != sample.result()) {
-                line(c, input, y - 20, input, y, Workspace.COLOR_MUTED, 1);
-                line(c, input, y - 20, output, y - 20, Workspace.COLOR_MUTED, 1);
-                line(c, output, y - 20, output, y, Workspace.COLOR_FOLDER, 1);
-                dot(c, input, y - 20, Workspace.COLOR_TEXT);
-                text(c, inputLabel, labelX(inputLabel, input, w), y - 36, Workspace.COLOR_TEXT);
+            float cx = w / 2, y = h / 2, radius = cx - 12;
+            if (a[0] == a[1]) {
+                dot(c, cx, y, Workspace.COLOR_FOLDER);
+                return;
             }
-            dot(c, output, y, Workspace.COLOR_FOLDER);
+            double low = Math.min(a[0], a[1]), high = Math.max(a[0], a[1]);
+            double progress = sample.kind() == NodeGraph.Kind.MATH_LERP
+                    ? (a[0] < a[1] ? a[2] : 1 - a[2])
+                    : NodeGraph.MathSample.fraction(sample.result(), low, high);
+            float span = radius * 0.65f;
+            float x = cx + (float) (radius * fit(1.3 * progress - 0.65, 1));
+            float start = sample.kind() == NodeGraph.Kind.MATH_LERP && a[0] > a[1] ? cx + span : cx - span;
+            line(c, cx - span, y, cx + span, y, Workspace.COLOR_MUTED, 2);
+            line(c, start, y, x, y, Workspace.COLOR_FOLDER, 2);
+            line(c, cx - span, y - 6, cx - span, y + 6, Workspace.COLOR_TEXT, 1.5f);
+            line(c, cx + span, y - 6, cx + span, y + 6, Workspace.COLOR_TEXT, 1.5f);
+            dot(c, x, y, Workspace.COLOR_FOLDER);
         }
 
         private void rotation(Canvas c, float w, float h) {
@@ -181,21 +164,17 @@ final class NodeMathPreview extends LinearLayout {
             float cx = w / 2, cy = h / 2, r = Math.min(cx, cy) - 15;
             float dx = (float) Math.cos(angle), dy = (float) Math.sin(angle);
             float x = cx + r * dx, y = cy + r * dy;
-            line(c, cx - r - 7, cy, cx + r + 7, cy, Workspace.COLOR_MUTED, 1);
-            line(c, cx, cy - r - 7, cx, cy + r + 7, Workspace.COLOR_MUTED, 1);
+            if (sine) line(c, cx, cy - r, cx, cy + r, Workspace.COLOR_MUTED, 1);
+            if (cosine) line(c, cx - r, cy, cx + r, cy, Workspace.COLOR_MUTED, 1);
             pen.setStyle(Paint.Style.STROKE);
+            pen.setStrokeWidth(1);
             pen.setColor(Workspace.COLOR_BORDER);
             c.drawCircle(cx, cy, r, pen);
             if (aim && sample.inputs()[0] == sample.inputs()[2] && sample.inputs()[1] == sample.inputs()[3]) {
                 dot(c, cx, cy, Workspace.COLOR_FOLDER);
                 return;
             }
-            float arc = r * 0.42f;
-            pen.setColor(Workspace.COLOR_FOLDER);
-            pen.setStrokeWidth(2);
-            float sweep = aim ? (float) sample.result() : (float) Math.toDegrees(angle % (2 * Math.PI));
-            c.drawArc(cx - arc, cy - arc, cx + arc, cy + arc, 0, sweep, false, pen);
-            line(c, cx, cy, x, y, sine || cosine ? Workspace.COLOR_TEXT : Workspace.COLOR_FOLDER, 2);
+            line(c, cx, cy, x, y, sine || cosine ? Workspace.COLOR_MUTED : Workspace.COLOR_FOLDER, 2);
             if (sine || cosine) {
                 float px = sine ? cx : x, py = sine ? y : cy;
                 line(c, x, y, px, py, Workspace.COLOR_MUTED, 1);

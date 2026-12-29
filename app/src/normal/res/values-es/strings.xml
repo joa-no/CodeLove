@@ -437,7 +437,7 @@
     <string name="cl_node_math_deg">A grados</string>
     <string name="cl_node_math_degrees">Grados</string>
     <string name="cl_node_math_radians_unit">Radianes</string>
-    <string name="cl_node_math_factor">Progreso (0–1)</string>
+    <string name="cl_node_math_factor">Progreso</string>
     <string name="cl_node_math_distance_help">Distancia entre (X1, Y1) y (X2, Y2). De (0, 0) a (3, 4), la distancia es 5.</string>
     <string name="cl_node_math_angle_help">Dirección del punto 1 al punto 2 en grados. Derecha vale 0°, abajo 90° y arriba −90°. Puntos iguales dan 0°.</string>
     <string name="cl_node_math_clamp_help">Mantiene un valor entre dos límites. Con límites de 0 y 100, una vida de 120 queda en 100.</string>
