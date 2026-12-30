@@ -677,6 +677,107 @@ public final class NodeGraphStoreCheck {
                 && NodeGraphStore.encode(old).startsWith("CLNODE10\n"), "Programming edit upgrades numeric guards");
     }
 
+    private static void checkTableReferenceProtection() throws Exception {
+        var g = new NodeGraph();
+        var load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        var update = g.add(NodeGraph.Kind.UPDATE, 0, 0);
+        var table = g.add(NodeGraph.Kind.SET_TABLE, 0, 0);
+        var reader = g.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        var writer = g.add(NodeGraph.Kind.SET_NUMBER, 0, 0);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        var fields = java.util.List.of(new NodeGraph.Property("hp", NodeGraph.ValueType.NUMBER, "100"),
+                new NodeGraph.Property("name", NodeGraph.ValueType.TEXT, "player"));
+        require(g.setVariantParameters(table, table.kind, "player", new String[0], fields)
+                && g.setText(reader, "player.hp") && g.setText(writer, "player.hp")
+                && g.connect(load, table) && g.connect(update, writer) && g.connect(writer, log)
+                && g.connectData(reader, log), "Table reference fixture");
+        g.markSaved();
+        require(!g.remove(table) && g.nodes().contains(table) && load.next == table && !g.isDirty(),
+                "Cannot remove a referenced table or alter execution links");
+        require(!g.setVariantParameters(reader, NodeGraph.Kind.GET_TEXT, "player.hp", new String[0])
+                && !g.setVariantParameters(writer, NodeGraph.Kind.SET_BOOLEAN, "player.hp", new String[]{"true"})
+                && !g.setText(reader, "player.name")
+                && !g.setParameters(reader, "player.name", new String[0])
+                && reader.kind == NodeGraph.Kind.GET_NUMBER && writer.kind == NodeGraph.Kind.SET_NUMBER
+                && !g.isDirty(), "Known type conflicts reject the entire edit");
+        require(g.setVariantParameters(reader, NodeGraph.Kind.GET_TEXT, "player.name", new String[0])
+                && g.setVariantParameters(writer, NodeGraph.Kind.SET_TEXT, "player.name", new String[]{"new"}),
+                "Changing type and field together remains possible");
+        require(g.restoreText(reader, "player.hp")
+                && g.preview().functionIssue == NodeGraph.FunctionIssue.PROPERTY_TYPE, "Detect older invalid reference");
+        String raw = NodeGraphStore.encode(g);
+        var old = NodeGraphStore.decode(raw);
+        require(!NodeGraphStore.obsoleteForSource(raw, g.sourceForBinding())
+                && old.preview().functionIssue == NodeGraph.FunctionIssue.PROPERTY_TYPE && !old.isDirty(),
+                "Legacy mismatched reference remains editable");
+        require(g.setText(reader, "future.hp") && g.setText(writer, "future.name")
+                && g.remove(table), "Unknown manual paths allowed; remove unreferenced declaration");
+    }
+
+    private static void checkArithmeticGuards() throws Exception {
+        var g = new NodeGraph();
+        var load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        var divide = g.add(NodeGraph.Kind.DIVIDE, 0, 0);
+        var modulo = g.add(NodeGraph.Kind.MODULO, 0, 0);
+        var power = g.add(NodeGraph.Kind.POWER, 0, 0);
+        var literal = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        g.markSaved();
+        require(!g.setInputText(divide, 1, "0")
+                && !g.setParameters(divide, null, new String[]{"1", "-0"})
+                && !g.setVariantParameters(divide, NodeGraph.Kind.MODULO, null, new String[]{"1", "0"})
+                && !g.setInputText(modulo, 1, "0")
+                && !g.setParameters(power, null, new String[]{"-2", "0.5"})
+                && !g.setVariantParameters(power, NodeGraph.Kind.POWER, null, new String[]{"1e308", "2"})
+                && !g.isDirty(), "Reject nonfinite fixed arithmetic without editing");
+        require(g.setParameters(power, null, new String[]{"4", "0.5"})
+                && !g.setInputText(power, 0, "-4")
+                && g.setParameters(power, null, new String[]{"-4", "2"})
+                && power.inputText(0).equals("-4") && power.inputText(1).equals("2"),
+                "Atomic two-operand edits can correct both values together");
+        require(g.setText(literal, "0") && !g.connectData(literal, divide, 1)
+                && !g.connectData(literal, modulo, 1)
+                && g.setText(literal, "0.5") && !g.connectData(literal, power, 1)
+                && g.setText(literal, "2") && g.connectData(literal, divide, 1)
+                && g.setText(literal, "0") && g.preview().functionIssue == NodeGraph.FunctionIssue.DIVISION_DOMAIN,
+                "Validate connected Number when linking and after editing it");
+        require(g.connect(load, log) && g.connectData(divide, log), "Legacy invalid source fixture");
+        String invalid = NodeGraphStore.encode(g);
+        require(!NodeGraphStore.obsoleteForSource(invalid, g.sourceForBinding())
+                && NodeGraphStore.decode(invalid).preview().functionIssue == NodeGraph.FunctionIssue.DIVISION_DOMAIN,
+                "Preserve invalid saved diagram for correction");
+        g.disconnectDataInput(divide, 1);
+        require(g.restoreInputText(power, 1, "0.5") && g.preview().functionIssue == NodeGraph.FunctionIssue.POWER_DOMAIN,
+                "Previously saved invalid power can be decoded and diagnosed");
+        String invalidPower = NodeGraphStore.encode(g);
+        require(!NodeGraphStore.obsoleteForSource(invalidPower, g.sourceForBinding())
+                && NodeGraphStore.decode(invalidPower).preview().functionIssue == NodeGraph.FunctionIssue.POWER_DOMAIN
+                && g.setInputText(power, 1, "2"), "Repair old invalid power");
+
+        var dynamic = g.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        require(g.connectData(dynamic, divide, 1) && g.connectData(dynamic, modulo, 1)
+                && g.connectData(dynamic, power, 1), "Dynamic operands remain connectable");
+        var logModulo = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        var logPower = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(log, logModulo) && g.connect(logModulo, logPower)
+                && g.connectData(modulo, logModulo) && g.connectData(power, logPower), "Guard all three operators");
+        String guarded = g.preview().code;
+        String guardedRaw = NodeGraphStore.encode(g);
+        require(guardedRaw.startsWith("CLNODE11\n") && guarded.contains("_cl_divide(")
+                && guarded.contains("_cl_modulo(") && guarded.contains("_cl_power(")
+                && guarded.contains("Division by zero") && guarded.contains("value > -math.huge and value < math.huge")
+                && NodeGraphStore.decode(guardedRaw).preview().code.equals(guarded),
+                "Runtime guards survive reopening");
+        g.retainLegacyArithmetic();
+        String legacy = NodeGraphStore.encode(g), legacyLua = g.preview().code;
+        var old = NodeGraphStore.decode(legacy);
+        require(!legacyLua.contains("_cl_divide") && !NodeGraphStore.obsoleteForSource(legacy, legacyLua)
+                && old.move(old.nodes().get(0), 2, 3) && old.preview().code.equals(legacyLua),
+                "Legacy source survives layout-only edits");
+        require(old.setText(old.nodes().get(4), "3") && old.preview().code.contains("_cl_divide")
+                && NodeGraphStore.encode(old).startsWith("CLNODE11\n"), "Programming edit upgrades guards");
+    }
+
     private static void checkForwardedId() throws Exception {
         var g = new NodeGraph();
         var def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
@@ -723,6 +824,8 @@ public final class NodeGraphStoreCheck {
         checkPropertyRename();
         checkTableConversionAndCopy();
         checkNumericDomains();
+        checkTableReferenceProtection();
+        checkArithmeticGuards();
         checkForwardedId();
         checkTouchIdType();
         checkParameterScope();
@@ -938,7 +1041,7 @@ public final class NodeGraphStoreCheck {
         require(graphics.preview().isRunnable()
                 && graphicsCode.contains("love.graphics.setBackgroundColor(0, 0, 0, 1)")
                 && graphicsCode.contains("love.graphics.setColor(1, 0.5, 1, 1)")
-                && graphicsCode.contains("_cl_values[9] = (love.graphics.getWidth()) / (2)")
+                && graphicsCode.contains("_cl_values[9] = _cl_divide(love.graphics.getWidth(), 2)")
                 && graphicsCode.contains("love.graphics.rectangle(\"fill\", _cl_values[9], 100, 80, 80)")
                 && graphicsCode.contains("love.graphics.circle(\"fill\", 100, 100, 40)")
                 && graphicsCode.contains("love.graphics.line(0, 0, 100, 100)")
@@ -946,7 +1049,7 @@ public final class NodeGraphStoreCheck {
                 "Graphics Lua generation");
         String graphicsRaw = NodeGraphStore.encode(graphics);
         NodeGraph restoredGraphics = NodeGraphStore.decode(graphicsRaw);
-        require(graphicsRaw.startsWith("CLNODE3\n")
+        require(graphicsRaw.startsWith("CLNODE11\n")
                 && graphicsCode.equals(restoredGraphics.preview().code)
                 && graphicsRaw.equals(NodeGraphStore.encode(restoredGraphics))
                 && !restoredGraphics.isDirty(), "Graphics graph round trip");

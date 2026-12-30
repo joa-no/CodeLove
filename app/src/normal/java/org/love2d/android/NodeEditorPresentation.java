@@ -352,6 +352,9 @@ final class NodeEditorPresentation {
             case RANDOM_BOUNDS: return R.string.cl_node_math_bounds;
             case SQRT_DOMAIN: return R.string.cl_node_math_nonnegative;
             case LIST_INDEX: return R.string.cl_node_list_index_invalid;
+            case PROPERTY_TYPE: return R.string.cl_node_property_type_conflict;
+            case DIVISION_DOMAIN: return R.string.cl_node_division_domain;
+            case POWER_DOMAIN: return R.string.cl_node_power_domain;
             case TOUCH_ID: return R.string.cl_node_touch_id_invalid;
             default: throw new IllegalArgumentException();
         }

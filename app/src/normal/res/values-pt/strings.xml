@@ -455,6 +455,10 @@
     <string name="cl_node_math_random">Número aleatório</string>
     <string name="cl_node_math_radians">Informe o ângulo em radianos. A saída é um número.</string>
     <string name="cl_node_property_conflict">Verifique se há tabelas com o mesmo nome ou propriedades em uso antes de remover ou alterar o tipo.</string>
+    <string name="cl_node_table_in_use">Remova ou redirecione as referências a esta tabela antes de excluí-la.</string>
+    <string name="cl_node_property_type_conflict">O tipo selecionado não corresponde ao tipo declarado da propriedade.</string>
+    <string name="cl_node_division_domain">Use um divisor diferente de zero e um resultado finito.</string>
+    <string name="cl_node_power_domain">Use uma potência com resultado real e finito.</string>
     <string name="cl_node_math_bounds">Use limites inteiros com mínimo ≤ máximo. O sorteio inclui os dois limites.</string>
     <string name="cl_node_math_nonnegative">Use um número maior ou igual a zero.</string>
     <string name="cl_node_math_function">Conecte o resultado numérico a outro nó.</string>

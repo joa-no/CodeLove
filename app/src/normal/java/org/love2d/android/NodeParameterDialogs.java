@@ -156,10 +156,14 @@ final class NodeParameterDialogs {
             boolean invalidFields = kind == NodeGraph.Kind.SET_TABLE && !NodeGraph.validProperties(properties);
             NodeGraph.Node local = call ? current.definition(name[0]) : null;
             boolean mismatch = local != null && local.parameterNames().size() != kind.inputCount();
-            valid &= !invalidFields && !mismatch;
+            boolean fieldMismatch = named && !current.validFieldReference(kind, name[0]);
+            NodeGraph.FunctionIssue arithmetic = draftNode[0].arithmeticIssue(values[0]);
+            valid &= !invalidFields && !mismatch && !fieldMismatch && arithmetic == null;
             heading.primary.setEnabled(valid);
             error.setVisibility(valid ? View.GONE : View.VISIBLE);
-            error.setText(kind == NodeGraph.Kind.MATH_SQRT ? R.string.cl_node_math_nonnegative
+            error.setText(fieldMismatch ? R.string.cl_node_property_type_conflict
+                    : arithmetic != null ? NodeEditorPresentation.functionError(arithmetic)
+                    : kind == NodeGraph.Kind.MATH_SQRT ? R.string.cl_node_math_nonnegative
                     : mismatch ? R.string.cl_node_function_arity : invalidFields ? R.string.cl_node_invalid_properties : R.string.cl_node_invalid_parameter);
             if (!named && !returning) {
                 NodeGraph.MathSample sample = draftNode[0].mathSample(values[0]);
@@ -1705,6 +1709,12 @@ final class NodeParameterDialogs {
         ui.labelControl(cancel, android.R.string.cancel);
         Runnable validate = () -> {
             boolean valid = NodeGraph.validatedParameter(kind, port, draft[0]) != null;
+            boolean fieldMismatch = port < 0 && !current.validFieldReference(kind, draft[0]);
+            NodeGraph.FunctionIssue arithmetic = port >= 0 ? node.arithmeticInputIssue(port, draft[0]) : null;
+            valid &= !fieldMismatch && arithmetic == null;
+            error.setText(fieldMismatch ? R.string.cl_node_property_type_conflict
+                    : arithmetic != null ? NodeEditorPresentation.functionError(arithmetic)
+                    : R.string.cl_node_invalid_parameter);
             accept.setEnabled(valid);
             accept.setAlpha(valid ? 1f : .45f);
             error.setVisibility(valid ? View.GONE : View.VISIBLE);

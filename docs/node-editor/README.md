@@ -51,13 +51,15 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 - **Read variable** — Output the current value of a matching name and type.
 - **Change variable** — Increase or decrease a number by an amount, or toggle a boolean.
 
-Duplicating a table gives the copy its own name (such as player_2) and independent fields. A table cannot be converted to a scalar while its fields are referenced.
+Duplicating a table gives the copy its own name (such as player_2) and independent fields. A table cannot be converted to a scalar or deleted while its fields are referenced. A reference to a known property must use its declared type.
 
 ### Mathematics
 
 - **Math operation** — Two numeric inputs A and B. Select +, −, ×, ÷, remainder (%) or power (^); output is a number. Example: 10 + 5 = 15.
 
 **Square root** — Literal numbers must be nonnegative. A negative computed input returns zero.
+
+Division and remainder require a nonzero divisor. Power must have a finite real result. Invalid fixed calculations cannot be applied; invalid dynamic calculations report an explicit runtime error.
 
 ### Comparison
 

@@ -21,6 +21,7 @@ final class NodeGraphStore {
     private static final String RESULT_HEADER = "CLNODE8\n";
     private static final String RANDOM_HEADER = "CLNODE9\n";
     private static final String DOMAIN_HEADER = "CLNODE10\n";
+    private static final String ARITHMETIC_HEADER = "CLNODE11\n";
     private static final int MAX_BYTES = 512 * 1024;
 
     private NodeGraphStore() {}
@@ -34,7 +35,10 @@ final class NodeGraphStore {
         if (preview.functionIssue == NodeGraph.FunctionIssue.TOUCH_ID
                 || preview.functionIssue == NodeGraph.FunctionIssue.RANDOM_BOUNDS
                 || preview.functionIssue == NodeGraph.FunctionIssue.SQRT_DOMAIN
-                || preview.functionIssue == NodeGraph.FunctionIssue.LIST_INDEX) {
+                || preview.functionIssue == NodeGraph.FunctionIssue.LIST_INDEX
+                || preview.functionIssue == NodeGraph.FunctionIssue.PROPERTY_TYPE
+                || preview.functionIssue == NodeGraph.FunctionIssue.DIVISION_DOMAIN
+                || preview.functionIssue == NodeGraph.FunctionIssue.POWER_DOMAIN) {
             String original = graph.sourceForBinding();
             if (!original.isEmpty() && original.equals(current)) return false;
         }
@@ -59,7 +63,8 @@ final class NodeGraphStore {
         if (nodes.stream().anyMatch(NodeGraph.Node::usesMultipleResults)) version = 8;
         if (graph.usesRandomGuard()) version = 9;
         if (graph.usesNumericDomainGuards()) version = 10;
-        StringBuilder out = new StringBuilder(version == 10 ? DOMAIN_HEADER : version == 9 ? RANDOM_HEADER : version == 8 ? RESULT_HEADER : version == 7 ? PROPERTY_HEADER : version == 6 ? LAZY_HEADER : version == 5 ? ANNOTATION_HEADER : version == 4 ? FLOW_HEADER
+        if (graph.usesArithmeticGuards()) version = 11;
+        StringBuilder out = new StringBuilder(version == 11 ? ARITHMETIC_HEADER : version == 10 ? DOMAIN_HEADER : version == 9 ? RANDOM_HEADER : version == 8 ? RESULT_HEADER : version == 7 ? PROPERTY_HEADER : version == 6 ? LAZY_HEADER : version == 5 ? ANNOTATION_HEADER : version == 4 ? FLOW_HEADER
                 : version == 3 ? PORT_HEADER : version == 2 ? DATA_HEADER : HEADER);
         out.append(nodes.size()).append('\n');
         for (NodeGraph.Node node : nodes) {
@@ -159,7 +164,7 @@ final class NodeGraphStore {
             throw new IOException("Unknown or oversized diagram");
         int version = text.startsWith(HEADER) ? 1 : text.startsWith(DATA_HEADER) ? 2
                 : text.startsWith(PORT_HEADER) ? 3 : text.startsWith(FLOW_HEADER) ? 4 : text.startsWith(ANNOTATION_HEADER) ? 5 : text.startsWith(LAZY_HEADER) ? 6
-                : text.startsWith(PROPERTY_HEADER) ? 7 : text.startsWith(RESULT_HEADER) ? 8 : text.startsWith(RANDOM_HEADER) ? 9 : text.startsWith(DOMAIN_HEADER) ? 10 : 0;
+                : text.startsWith(PROPERTY_HEADER) ? 7 : text.startsWith(RESULT_HEADER) ? 8 : text.startsWith(RANDOM_HEADER) ? 9 : text.startsWith(DOMAIN_HEADER) ? 10 : text.startsWith(ARITHMETIC_HEADER) ? 11 : 0;
         if (version == 0) throw new IOException("Unknown diagram version");
         NodeGraph graph = new NodeGraph();
         Reader reader = new Reader(text, text.indexOf('\n') + 1);
@@ -197,7 +202,7 @@ final class NodeGraphStore {
                         throw new IOException("Invalid port count");
                     if (kind.inputCount() > 0 && !kind.hasNamedParameter()) {
                         if (!value.isEmpty()) throw new IOException("Unexpected literal");
-                    } else if (kind.parameterType != null ? !graph.setText(node, value) : !value.isEmpty())
+                    } else if (kind.parameterType != null ? !graph.restoreText(node, value) : !value.isEmpty())
                         throw new IOException("Invalid literal parameter");
                     if (version >= 8 && kind.isCall() && !graph.setResultCount(node, Integer.parseInt(reader.line())))
                         throw new IOException("Invalid result count");
@@ -224,11 +229,11 @@ final class NodeGraphStore {
                             if (sources[i][port] < 0 && results[i][port] != 0)
                                 throw new IOException("Result without a source");
                         }
-                        if (!graph.setInputText(node, port, reader.value(Integer.parseInt(record[record.length - 1]))))
+                        if (!graph.restoreInputText(node, port, reader.value(Integer.parseInt(record[record.length - 1]))))
                             throw new IOException("Invalid port fallback");
                     }
                 } else {
-                    if (kind.parameterType != null ? !graph.setText(node, value) : !value.isEmpty())
+                    if (kind.parameterType != null ? !graph.restoreText(node, value) : !value.isEmpty())
                         throw new IOException("Invalid parameter");
                     if (version == 2) {
                         int source = edge(parts[4], count);
@@ -274,7 +279,9 @@ final class NodeGraphStore {
             if (version < 9) graph.retainLegacyRandom();
             else if (version == 9 && !graph.usesRandomGuard()) throw new IOException("Missing dynamic random bounds");
             if (version < 10) graph.retainLegacyNumericDomains();
-            else if (!graph.usesNumericDomainGuards()) throw new IOException("Missing dynamic numeric domain");
+            else if (version == 10 && !graph.usesNumericDomainGuards()) throw new IOException("Missing dynamic numeric domain");
+            if (version < 11) graph.retainLegacyArithmetic();
+            else if (!graph.usesArithmeticGuards()) throw new IOException("Missing dynamic arithmetic guard");
             graph.markSaved();
             return graph;
         } catch (IllegalArgumentException | IndexOutOfBoundsException error) {

@@ -368,6 +368,7 @@ final class NodeGraph {
             return this == MATH_DISTANCE || this == MATH_ANGLE || this == MATH_CLAMP || this == MATH_LERP;
         }
         boolean isMathFunction() { return category == Category.MATH && (title.startsWith("math.") || isGameMath()); }
+        boolean isGuardedArithmetic() { return this == DIVIDE || this == MODULO || this == POWER; }
         boolean hasMathDiagram() {
             return this == MATH_DISTANCE || this == MATH_ANGLE || this == MATH_SIN || this == MATH_COS || this == MATH_RAD || this == MATH_DEG;
         }
@@ -531,7 +532,43 @@ final class NodeGraph {
 
         boolean acceptsBound(int port, Node source) {
             return validMathRange(fallbacks, port, source)
-                    && validConnectedDomain(kind, port, source);
+                    && validConnectedDomain(kind, port, source)
+                    && arithmeticIssue(fallbacks, port, source) == null;
+        }
+
+        // NaN represents an unknown operand here; literal Number nodes always contain finite values.
+        private double knownOperand(String[] draft, int port, int replacement, Node candidate) {
+            Node source = port == replacement ? candidate : sources[port];
+            if (source != null && source.kind != Kind.NUMBER) return Double.NaN;
+            String value = source == null ? draft[port] : source.text;
+            return value != null && validNumber(value.trim()) ? Double.parseDouble(value.trim()) : Double.NaN;
+        }
+
+        FunctionIssue arithmeticIssue(String[] draft) {
+            return arithmeticIssue(draft, -1, null);
+        }
+
+        FunctionIssue arithmeticInputIssue(int port, String value) {
+            if (!kind.isGuardedArithmetic()) return null;
+            String[] draft = fallbacks.clone();
+            draft[port] = value;
+            return arithmeticIssue(draft);
+        }
+
+        private FunctionIssue arithmeticIssue(String[] draft, int replacement, Node candidate) {
+            if (!kind.isGuardedArithmetic()) return null;
+            double b = knownOperand(draft, 1, replacement, candidate);
+            if (kind != Kind.POWER && b == 0) return FunctionIssue.DIVISION_DOMAIN;
+            double a = knownOperand(draft, 0, replacement, candidate);
+            if (Double.isNaN(a) || Double.isNaN(b)) return null;
+            if (kind == Kind.POWER && !Double.isFinite(Math.pow(a, b))) return FunctionIssue.POWER_DOMAIN;
+            if (kind == Kind.DIVIDE && !Double.isFinite(a / b)) return FunctionIssue.DIVISION_DOMAIN;
+            return null;
+        }
+
+        boolean dynamicArithmetic() {
+            return kind.isGuardedArithmetic() && ((sources[0] != null && sources[0].kind != Kind.NUMBER)
+                    || (sources[1] != null && sources[1].kind != Kind.NUMBER));
         }
 
         boolean dynamicDomainInput(int port) {
@@ -932,6 +969,11 @@ final class NodeGraph {
     private boolean legacyEvaluation;
     private boolean legacyRandom;
     private boolean legacyNumericDomains;
+    private boolean legacyArithmetic;
+    void retainLegacyArithmetic() { legacyArithmetic = true; }
+    boolean usesArithmeticGuards() {
+        return !legacyArithmetic && nodes.stream().anyMatch(Node::dynamicArithmetic);
+    }
     void retainLegacyRandom() { legacyRandom = true; }
     void retainLegacyNumericDomains() { legacyNumericDomains = true; }
     boolean usesNumericDomainGuards() {
@@ -948,6 +990,7 @@ final class NodeGraph {
         legacyEvaluation = false;
         legacyRandom = false;
         legacyNumericDomains = false;
+        legacyArithmetic = false;
         dirty = true;
     }
 
@@ -1037,7 +1080,8 @@ final class NodeGraph {
             for (int i = 0; i < kind.inputCount(); i++)
                 if (kind.inputAt(i).type.accepts(source.outputType(output))
                         && validConnectedDomain(kind, i, source)
-                        && (kind != Kind.MATH_RANDOM || new Node(kind, 0, 0).acceptsBound(i, source))) return i;
+                        && ((kind != Kind.MATH_RANDOM && !kind.isGuardedArithmetic())
+                            || new Node(kind, 0, 0).acceptsBound(i, source))) return i;
         } else if (output >= 0 && output < source.kind.executionOutputCount()
                 && source.executionTarget(output) == null && kind.input) return -1;
         return -2;
@@ -1379,9 +1423,18 @@ final class NodeGraph {
     }
 
     boolean setText(Node node, String value) {
+        return setText(node, value, false);
+    }
+
+    // Decode old references even when their declaration now reveals a type mismatch.
+    boolean restoreText(Node node, String value) {
+        return setText(node, value, true);
+    }
+
+    private boolean setText(Node node, String value, boolean restoring) {
         if (!nodes.contains(node)) return false;
         String valid = validatedParameter(node.kind, -1, value);
-        if (valid == null) return false;
+        if (valid == null || (!restoring && !validFieldReference(node.kind, valid))) return false;
         if (!node.text.equals(valid)) {
             node.text = valid;
             codeChanged();
@@ -1390,10 +1443,18 @@ final class NodeGraph {
     }
 
     boolean setInputText(Node node, int port, String value) {
+        return setInputText(node, port, value, false);
+    }
+
+    boolean restoreInputText(Node node, int port, String value) {
+        return setInputText(node, port, value, true);
+    }
+
+    private boolean setInputText(Node node, int port, String value, boolean validatedTogether) {
         if (!nodes.contains(node) || port < 0 || port >= node.kind.inputCount()) return false;
         if (node.kind == Kind.PRINT) return setText(node, value);
         String valid = validatedParameter(node.kind, port, value);
-        if (valid == null) return false;
+        if (valid == null || (!validatedTogether && node.arithmeticInputIssue(port, valid) != null)) return false;
         if (!node.fallbacks[port].equals(valid)) {
             node.fallbacks[port] = valid;
             codeChanged();
@@ -1498,7 +1559,7 @@ final class NodeGraph {
                 || inputs.length != node.kind.inputCount()) return false;
         boolean separate = node.kind.parameterType != null && node.kind != Kind.PRINT;
         if (separate ? validatedParameter(node.kind, -1, nameOrValue) == null
-                : nameOrValue != null) return false;
+                || !validFieldReference(node.kind, nameOrValue) : nameOrValue != null) return false;
         for (int i = 0; i < inputs.length; i++) {
             if (node.sources[i] != null) {
                 if (!node.inputText(i).equals(inputs[i])) return false;
@@ -1508,10 +1569,10 @@ final class NodeGraph {
             java.util.Set<String> names = parameterScope(node);
             if (names != null && !names.contains(nameOrValue)) return false;
         }
-        if (!node.validMathRange(inputs)) return false;
+        if (!node.validMathRange(inputs) || node.arithmeticIssue(inputs) != null) return false;
         if (separate) setText(node, nameOrValue);
         for (int i = 0; i < inputs.length; i++) {
-            if (node.sources[i] == null) setInputText(node, i, inputs[i]);
+            if (node.sources[i] == null) setInputText(node, i, inputs[i], true);
         }
         return true;
     }
@@ -1542,6 +1603,23 @@ final class NodeGraph {
     private boolean hasTableReferences(Node table) {
         String prefix = table.text + ".";
         return nodes.stream().anyMatch(n -> n.kind.isVariable() && n.text.startsWith(prefix));
+    }
+
+    /** Reject a known type conflict without requiring declarations to be created first. */
+    boolean validFieldReference(Kind kind, String name) {
+        if (name == null || !kind.isVariable() || kind == Kind.SET_TABLE) return true;
+        int dot = name.indexOf('.');
+        if (dot < 0) return true;
+        String tableName = name.substring(0, dot), fieldName = name.substring(dot + 1);
+        boolean known = false;
+        for (Node table : nodes) {
+            if (table.kind != Kind.SET_TABLE || !table.text.equals(tableName)) continue;
+            for (Property field : table.properties) if (field.name.equals(fieldName)) {
+                known = true;
+                if (field.type == kind.variableType()) return true;
+            }
+        }
+        return !known;
     }
 
     record FieldChoice(String name, Kind kind) {}
@@ -1634,7 +1712,8 @@ final class NodeGraph {
         Node draft = variantDraft(node, kind);
         if (draft == null || inputs == null || inputs.length != kind.inputCount()) return false;
         String validName = kind.hasNamedParameter() ? validatedParameter(kind, -1, name) : node.text;
-        if (validName == null || (!kind.hasNamedParameter() && name != null)) return false;
+        if (validName == null || (!kind.hasNamedParameter() && name != null)
+                || !validFieldReference(kind, validName)) return false;
         String[] valid = new String[inputs.length];
         for (int i = 0; i < inputs.length; i++) {
             if (draft.sources[i] != null) {
@@ -1645,6 +1724,7 @@ final class NodeGraph {
                 if (valid[i] == null) return false;
             }
         }
+        if (draft.arithmeticIssue(valid) != null) return false;
         if (node.kind != kind || !node.text.equals(validName) || !node.properties.equals(properties)
                 || !java.util.Arrays.equals(node.fallbacks, valid)) {
             if (node.kind == Kind.SET_TABLE && kind == Kind.SET_TABLE && !node.properties.isEmpty()
@@ -1772,7 +1852,8 @@ final class NodeGraph {
         return false;
     }
 
-    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT, TOUCH_ID, RANDOM_BOUNDS, SQRT_DOMAIN, LIST_INDEX }
+    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT, TOUCH_ID, RANDOM_BOUNDS,
+        SQRT_DOMAIN, LIST_INDEX, PROPERTY_TYPE, DIVISION_DOMAIN, POWER_DOMAIN }
 
     private FunctionIssue functionIssue() {
         boolean present = false;
@@ -1899,8 +1980,14 @@ final class NodeGraph {
 
     Preview preview() {
         boolean checkCalls = false;
-        for (Node node : nodes) if (!node.validMathRange(node.fallbacks))
-            return new Preview("", 0, false, false, FunctionIssue.RANDOM_BOUNDS);
+        for (Node node : nodes) {
+            if (!node.validMathRange(node.fallbacks))
+                return new Preview("", 0, false, false, FunctionIssue.RANDOM_BOUNDS);
+            if (!validFieldReference(node.kind, node.text))
+                return new Preview("", 0, false, false, FunctionIssue.PROPERTY_TYPE);
+            FunctionIssue issue = node.arithmeticIssue(node.fallbacks);
+            if (issue != null) return new Preview("", 0, false, false, issue);
+        }
         for (Node node : nodes) for (int i = 0; i < node.sources.length; i++) {
             Node source = node.sources[i];
             if (!validConnectedDomain(node.kind, i, source))
@@ -1929,7 +2016,8 @@ final class NodeGraph {
         java.util.EnumSet<Kind> helpers = java.util.EnumSet.noneOf(Kind.class);
         boolean selectedFrames = false, fields = false, functions = false, results = false;
         for (Node node : nodes) {
-            if (node.kind.isGameMath() || (!legacyRandom && node.dynamicRandom())) helpers.add(node.kind);
+            if (node.kind.isGameMath() || (!legacyRandom && node.dynamicRandom())
+                    || (!legacyArithmetic && node.dynamicArithmetic())) helpers.add(node.kind);
             if (node.kind.input) disconnected++;
             if (node.kind == Kind.DEFINE_FUNCTION) functions = true;
             if (node.kind.isCall() && hasDataConsumers(node)) results = true;
@@ -2098,6 +2186,14 @@ final class NodeGraph {
     }
 
     private static void emitMathHelpers(StringBuilder code, java.util.EnumSet<Kind> helpers) {
+        for (Kind kind : new Kind[]{Kind.DIVIDE, Kind.MODULO, Kind.POWER}) if (helpers.contains(kind)) {
+            code.append("local function _cl_").append(kind.title).append("(a, b)\n");
+            if (kind != Kind.POWER) code.append("    assert(tonumber(b) ~= 0, \"Division by zero\")\n");
+            code.append("    local value = a ").append(kind.operator).append(" b\n")
+                    .append("    assert(value > -math.huge and value < math.huge, \"Invalid ")
+                    .append(kind.title).append(" result\")\n")
+                    .append("    return value\nend\n");
+        }
         if (helpers.contains(Kind.MATH_RANDOM))
             code.append("local function _cl_random(a, b)\n")
                 .append("    a, b = math.floor(a), math.floor(b)\n")
@@ -2397,6 +2493,11 @@ final class NodeGraph {
         }
 
         private void appendCalculation(Node node, String[] args) {
+            if (!legacyArithmetic && node.dynamicArithmetic()) {
+                code.append("_cl_").append(node.kind.title).append('(')
+                        .append(String.join(", ", args)).append(')');
+                return;
+            }
             if (node.kind.isMathFunction()) {
                 if (!legacyRandom && node.dynamicRandom()) {
                     code.append("_cl_random(").append(String.join(", ", args)).append(')');
@@ -2487,6 +2588,7 @@ final class NodeGraph {
     boolean remove(Node node) {
         if (!nodes.contains(node)) return false;
         if (node.kind == Kind.DEFINE_FUNCTION && callsFunction(node.functionName())) return false;
+        if (node.kind == Kind.SET_TABLE && hasTableReferences(node)) return false;
         disconnectDataOutput(node);
         nodes.remove(node);
         for (Node n : nodes)

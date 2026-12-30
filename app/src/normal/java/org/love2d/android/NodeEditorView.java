@@ -103,7 +103,8 @@ final class NodeEditorView extends FrameLayout {
                 refreshContent();
             } else if (session.graph() != null && grid.selected != null) {
                 if (!session.graph().remove(grid.selected)) {
-                    CodeLoveNotice.show(activity, R.string.cl_node_function_in_use);
+                    CodeLoveNotice.show(activity, grid.selected.kind == NodeGraph.Kind.SET_TABLE
+                            ? R.string.cl_node_table_in_use : R.string.cl_node_function_in_use);
                     return;
                 }
                 grid.selected = grid.pending = null;

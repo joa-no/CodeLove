@@ -51,13 +51,15 @@ Mantenha a pasta oculta `.codelove/` ao fazer backup. Modificar um Lua criado no
 - **Ler variável** — Fornece o valor atual com o mesmo nome e tipo.
 - **Alterar variável** — Aumenta/diminui um número ou inverte um booleano.
 
-Ao duplicar uma tabela, a cópia recebe nome próprio (como player_2) e campos independentes. Uma tabela não pode ser convertida em um tipo escalar enquanto houver referências aos seus campos.
+Ao duplicar uma tabela, a cópia recebe nome próprio (como player_2) e campos independentes. Uma tabela não pode ser convertida em um tipo escalar nem excluída enquanto houver referências aos seus campos. A referência a uma propriedade conhecida deve usar o tipo declarado.
 
 ### Matemática
 
 - **Operação matemática** — Duas entradas numéricas A e B. Selecione +, −, ×, ÷, resto (%) ou potência (^); sai um número. Ex.: 10 + 5 = 15.
 
 **Raiz quadrada** — Números literais devem ser não negativos. Uma entrada calculada negativa retorna zero.
+
+Divisão e resto exigem divisor diferente de zero. A potência deve produzir um resultado real e finito. Cálculos fixos inválidos não podem ser aplicados; cálculos dinâmicos inválidos produzem um erro explícito durante a execução.
 
 ### Comparação
 

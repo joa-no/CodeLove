@@ -51,13 +51,15 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 - **Leer variable** — Entrega el valor actual del mismo nombre y tipo.
 - **Cambiar variable** — Aumenta/disminuye un número o invierte un booleano.
 
-Al duplicar una tabla, la copia recibe su propio nombre (como player_2) y campos independientes. Una tabla no puede convertirse en un tipo escalar mientras existan referencias a sus campos.
+Al duplicar una tabla, la copia recibe su propio nombre (como player_2) y campos independientes. Una tabla no puede convertirse en un tipo escalar ni eliminarse mientras existan referencias a sus campos. La referencia a una propiedad conocida debe usar el tipo declarado.
 
 ### Matemáticas
 
 - **Operación matemática** — Dos entradas numéricas A y B. Selecciona +, −, ×, ÷, resto (%) o potencia (^); entrega un número. Ej.: 10 + 5 = 15.
 
 **Raíz cuadrada** — Los números literales deben ser no negativos. Una entrada calculada negativa devuelve cero.
+
+La división y el resto requieren un divisor distinto de cero. La potencia debe producir un resultado real y finito. Los cálculos fijos inválidos no pueden aplicarse; los cálculos dinámicos inválidos producen un error explícito durante la ejecución.
 
 ### Comparación
 
