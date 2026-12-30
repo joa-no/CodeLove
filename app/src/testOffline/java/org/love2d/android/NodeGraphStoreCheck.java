@@ -447,7 +447,79 @@ public final class NodeGraphStoreCheck {
         require(g.remove(call) && g.remove(def), "Unreferenced definition can be removed");
     }
 
+    private static void checkTouchIdType() throws Exception {
+        for (var kind : new NodeGraph.Kind[]{NodeGraph.Kind.TOUCH_PRESSED, NodeGraph.Kind.TOUCH_MOVED,
+                NodeGraph.Kind.TOUCH_RELEASED}) {
+            var g = new NodeGraph();
+            var event = g.add(kind, 0, 0);
+            var sum = g.add(NodeGraph.Kind.ADD, 0, 1);
+            var log = g.add(NodeGraph.Kind.PRINT, 0, 2);
+            g.markSaved();
+            require(!g.connectData(event, sum) && g.newConnectionInput(event, 1, NodeGraph.Kind.ADD) == -2
+                    && g.addConnected(event, 1, NodeGraph.Kind.IF, 0, 0, 0) == null && !g.isDirty(),
+                    "Reject touch identity on typed inputs");
+            for (int i = 1; i <= 5; i++) {
+                require(g.connectData(event, sum, 0, i), "Numeric touch output " + i);
+                g.disconnectDataInput(sum);
+            }
+            var equal = g.addConnected(event, 1, NodeGraph.Kind.EQUAL, 0, 1, 0);
+            require(equal != null && g.connectData(event, equal, 1) && g.connectData(equal, log)
+                    && g.connect(event, log) && !g.canChangeVariant(equal, NodeGraph.Kind.EQUAL_NUMBER),
+                    "Keep untyped ID comparisons");
+            var restored = NodeGraphStore.decode(NodeGraphStore.encode(g));
+            require(restored.preview().isRunnable() && restored.preview().code.contains("(id) == (id)"),
+                    "ID comparison survives reload");
+        }
+
+        // Fixture saved before ID became opaque.
+        String raw = "CLNODE3\n3\nTOUCH_PRESSED 0.0 0.0 2 0 0\n\nADD 0.0 1.0 -1 2 0\n\n"
+                + "0 1\n0\n-1 1\n0\nPRINT 0.0 2.0 -1 1 0\n\n1 0\n\n";
+        String source = "function love.touchpressed(id, x, y, dx, dy, pressure)\n"
+                + "    local _cl_values = {}\n    _cl_values[2] = (id) + (0)\n    print(_cl_values[2])\nend\n";
+        var old = NodeGraphStore.decode(raw);
+        require(!NodeGraphStore.obsoleteForSource(raw, source) && old.sourceForBinding().equals(source)
+                && old.preview().functionIssue == NodeGraph.FunctionIssue.TOUCH_ID
+                && !old.preview().isRunnable() && old.preview().code.isEmpty(), "Repair legacy ID links safely");
+        try {
+            NodeGraphStore.obsoleteForSource(raw, "unrelated");
+            throw new AssertionError("Mismatched source cannot authorize cleanup of invalid graph");
+        } catch (IOException expected) {}
+        var add = old.nodes().get(1);
+        old.disconnectDataInput(add);
+        require(old.connectData(old.nodes().get(0), add, 0, 1) && old.preview().isRunnable()
+                && NodeGraphStore.decode(NodeGraphStore.encode(old)).preview().code.contains("(x) + (0)"),
+                "Rewire to X after reopening");
+    }
+
+    private static void checkParameterScope() {
+        var g = new NodeGraph();
+        var first = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
+        var second = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 1);
+        var reader = g.add(NodeGraph.Kind.PARAMETER, 1, 0);
+        var sum = g.add(NodeGraph.Kind.ADD, 2, 0);
+        var branch = g.add(NodeGraph.Kind.IF, 3, 0);
+        var ret = g.add(NodeGraph.Kind.RETURN, 4, 0);
+        var other = g.add(NodeGraph.Kind.RETURN, 4, 1);
+        require(g.editFunction(first, "first(x, common)") && g.editFunction(second, "second(y, common)")
+                && g.parameterScope(reader) == null && g.connectData(reader, sum) && g.connect(first, branch)
+                && g.connect(branch, ret, 1) && g.connectData(sum, ret), "Nested parameter fixture");
+        require(g.parameterScope(reader).size() == 2 && !g.parameterScope(reader).contains("y")
+                && g.setParameters(reader, "x", new String[0]), "Only the enclosing function");
+        g.markSaved();
+        require(!g.setParameters(reader, "y", new String[0]) && !g.isDirty() && reader.text().equals("x"),
+                "Reject manual out-of-scope name without changing the graph");
+        require(g.connect(second, other) && g.connectData(reader, other)
+                && g.parameterScope(reader).equals(java.util.Collections.singleton("common"))
+                && g.setParameters(reader, "common", new String[0]) && g.preview().isRunnable(),
+                "Shared readers require the intersection of names");
+        var eventLog = g.add(NodeGraph.Kind.PRINT, 0, 2);
+        require(g.connect(g.add(NodeGraph.Kind.LOAD, 0, 3), eventLog) && g.connectData(reader, eventLog)
+                && g.parameterScope(reader).isEmpty(), "No function parameters in event actions");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkTouchIdType();
+        checkParameterScope();
         checkFunctionEdits();
         checkEventArguments();
         checkUpdateDeltaRoundTrip();

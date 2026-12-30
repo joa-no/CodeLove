@@ -27,7 +27,12 @@ final class NodeGraphStore {
     /** Unreadable source or malformed metadata does not authorize deletion. */
     static boolean obsoleteForSource(String metadata, String current) throws IOException {
         if (metadata == null || current == null) return false;
-        NodeGraph.Preview preview = decode(metadata).preview();
+        NodeGraph graph = decode(metadata);
+        NodeGraph.Preview preview = graph.preview();
+        if (preview.functionIssue == NodeGraph.FunctionIssue.TOUCH_ID) {
+            String original = graph.sourceForBinding();
+            if (!original.isEmpty() && original.equals(current)) return false;
+        }
         if (preview.functionIssue != null) throw new IOException("Invalid function: " + preview.functionIssue);
         if (preview.invalidDeltaScope) throw new IOException("Event argument used outside its callback");
         if (preview.tooLarge) throw new IOException("Generated diagram source exceeds editor limit");
@@ -250,7 +255,7 @@ final class NodeGraphStore {
                     if (edges[i][port] >= 0 && !graph.connect(nodes.get(i), nodes.get(edges[i][port]), port))
                         throw new IOException("Invalid connection");
                 for (int port = 0; port < sources[i].length; port++)
-                    if (sources[i][port] >= 0 && !graph.connectData(nodes.get(sources[i][port]), nodes.get(i), port, results[i][port]))
+                    if (sources[i][port] >= 0 && !graph.restoreData(nodes.get(sources[i][port]), nodes.get(i), port, results[i][port]))
                         throw new IOException("Invalid data connection");
             }
             if (version < 6) graph.retainLegacyEvaluation();

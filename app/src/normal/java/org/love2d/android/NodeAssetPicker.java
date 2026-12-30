@@ -44,6 +44,10 @@ final class NodeAssetPicker {
 
     java.util.TreeSet<String> existingNames(NodeGraph current, NodeGraph.Node excluded,
             NodeGraph.Kind kind) {
+        if (kind == NodeGraph.Kind.PARAMETER) {
+            java.util.Set<String> scope = current.parameterScope(excluded);
+            if (scope != null) return new java.util.TreeSet<>(scope);
+        }
         java.util.TreeSet<String> names = new java.util.TreeSet<>();
         for (NodeGraph.Node candidate : current.nodes()) {
             if (candidate == excluded) continue;

@@ -333,6 +333,7 @@ final class NodeEditorPresentation {
 
     String valueTypeLabel(NodeGraph.ValueType type) {
         switch (type) {
+            case TOUCH_ID: return activity.getString(R.string.cl_node_touch_id);
             case TABLE: return activity.getString(R.string.cl_node_value_table);
             case NUMBER: return activity.getString(R.string.cl_node_value_number);
             case TEXT: return activity.getString(R.string.cl_node_value_text);
@@ -348,6 +349,7 @@ final class NodeEditorPresentation {
             case PARAMETER: return R.string.cl_node_function_parameter_scope;
             case RETURN: return R.string.cl_node_function_return_scope;
             case RESULT: return R.string.cl_node_function_result_scope;
+            case TOUCH_ID: return R.string.cl_node_touch_id_invalid;
             default: throw new IllegalArgumentException();
         }
     }

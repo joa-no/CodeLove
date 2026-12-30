@@ -725,6 +725,8 @@
     <string name="cl_node_event_button">Button</string>
     <string name="cl_node_event_touch">From touch</string>
     <string name="cl_node_event_presses">Press count</string>
+    <string name="cl_node_touch_id">Touch ID</string>
+    <string name="cl_node_touch_id_invalid">The ID identifies a touch. Disconnect it from typed inputs. For calculations, use X, Y, ΔX, ΔY or pressure.</string>
     <string name="cl_node_event_pressure">Pressure</string>
     <string name="cl_node_event_focus">Focused</string>
     <string name="cl_node_delta_scope">Use each event output only in actions triggered by that event. To share a value, store it in a variable.</string>

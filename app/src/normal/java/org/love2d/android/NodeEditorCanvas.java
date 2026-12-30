@@ -412,7 +412,12 @@ final class NodeEditorCanvas extends View {
             boolean linked = pending.isDataOutput(pendingOutput) ? editor.currentGraph().connectData(
                     pending, target.node, target.port, pendingOutput - pending.kind.dataOutputPort())
                     : editor.currentGraph().connect(pending, target.node, pendingOutput);
-            if (!linked) CodeLoveNotice.show(activity, R.string.cl_node_invalid_connection);
+            if (!linked) {
+                boolean invalidId = pending.isDataOutput(pendingOutput)
+                        && pending.outputType(pendingOutput) == NodeGraph.ValueType.TOUCH_ID
+                        && !target.node.kind.inputAt(target.port).type.accepts(NodeGraph.ValueType.TOUCH_ID);
+                CodeLoveNotice.show(activity, invalidId ? R.string.cl_node_touch_id_invalid : R.string.cl_node_invalid_connection);
+            }
         }
         pending = null;
         connecting = false;

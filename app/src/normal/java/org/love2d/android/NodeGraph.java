@@ -11,7 +11,7 @@ import java.util.List;
 final class NodeGraph {
     enum Category { EVENTS, VALUES, VARIABLES, MATH, COMPARISON, LOGIC, FLOW, FUNCTIONS, EXTERNAL, GRAPHICS, IMAGES, AUDIO, TABLES, PHYSICS, ANIMATIONS, DEBUG }
 
-    enum ValueType { TEXT, NUMBER, BOOLEAN, ANY, TABLE;
+    enum ValueType { TEXT, NUMBER, BOOLEAN, ANY, TABLE, TOUCH_ID;
         boolean accepts(ValueType output) {
             return output != null && (this == ANY || output == ANY || this == output);
         }
@@ -41,7 +41,7 @@ final class NodeGraph {
     enum EventArg {
         DT(ValueType.NUMBER), KEY(ValueType.TEXT), SCANCODE(ValueType.TEXT), ISREPEAT(ValueType.BOOLEAN),
         X(ValueType.NUMBER), Y(ValueType.NUMBER), BUTTON(ValueType.NUMBER), ISTOUCH(ValueType.BOOLEAN),
-        PRESSES(ValueType.NUMBER), ID(ValueType.ANY), DX(ValueType.NUMBER), DY(ValueType.NUMBER),
+        PRESSES(ValueType.NUMBER), ID(ValueType.TOUCH_ID), DX(ValueType.NUMBER), DY(ValueType.NUMBER),
         PRESSURE(ValueType.NUMBER), FOCUS(ValueType.BOOLEAN), W(ValueType.NUMBER), H(ValueType.NUMBER);
 
         final ValueType type;
@@ -1034,10 +1034,20 @@ final class NodeGraph {
     }
 
     boolean connectData(Node from, Node to, int port, int result) {
+        return linkData(from, to, port, result, false);
+    }
+
+    // Old diagrams treated touch IDs as ANY. Keep those edges editable, never runnable.
+    boolean restoreData(Node from, Node to, int port, int result) {
+        return linkData(from, to, port, result, true);
+    }
+
+    private boolean linkData(Node from, Node to, int port, int result, boolean restoring) {
         if (from == null || result < 0 || result >= from.resultCount()
                 || to == null || from == to || !nodes.contains(from)
-                || !nodes.contains(to) || port < 0 || port >= to.kind.inputCount()
-                || !to.kind.inputAt(port).type.accepts(from.resultType(result))) return false;
+                || !nodes.contains(to) || port < 0 || port >= to.kind.inputCount()) return false;
+        ValueType output = from.resultType(result);
+        if (!to.kind.inputAt(port).type.accepts(output) && !(restoring && output == ValueType.TOUCH_ID)) return false;
         if (to.sources[port] == from) return to.sourceResults[port] == result;
         if (to.sources[port] != null || dependsOn(from, to, new java.util.HashSet<>())) return false;
         to.sources[port] = from;
@@ -1413,6 +1423,10 @@ final class NodeGraph {
                 if (!node.inputText(i).equals(inputs[i])) return false;
             } else if (validatedParameter(node.kind, i, inputs[i]) == null) return false;
         }
+        if (node.kind == Kind.PARAMETER) {
+            java.util.Set<String> names = parameterScope(node);
+            if (names != null && !names.contains(nameOrValue)) return false;
+        }
         if (!node.validMathRange(inputs)) return false;
         if (separate) setText(node, nameOrValue);
         for (int i = 0; i < inputs.length; i++) {
@@ -1608,6 +1622,22 @@ final class NodeGraph {
         }
     }
 
+    // Null means the reader is still unattached. Shared readers need a name valid in every owner.
+    java.util.Set<String> parameterScope(Node reader) {
+        java.util.Set<String> allowed = null;
+        java.util.Set<Node> inputs = new java.util.HashSet<>();
+        for (Node root : nodes) if (root.kind.isRoot()) {
+            inputs.clear();
+            collectChainInputs(root.next, inputs);
+            if (!inputs.contains(reader)) continue;
+            if (root.kind.isEvent()) return Collections.emptySet();
+            if (allowed == null) allowed = new java.util.TreeSet<>(root.parameterNames());
+            else allowed.retainAll(root.parameterNames());
+            if (allowed.isEmpty()) break;
+        }
+        return allowed;
+    }
+
     boolean hasInvalidEventScope() {
         java.util.Set<Node> inputs = new java.util.HashSet<>();
         for (Node root : nodes) if (root.kind.isRoot()) {
@@ -1618,7 +1648,7 @@ final class NodeGraph {
         return false;
     }
 
-    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT }
+    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT, TOUCH_ID }
 
     private FunctionIssue functionIssue() {
         boolean present = false;
@@ -1674,6 +1704,19 @@ final class NodeGraph {
 
     /** Generate deterministic Lua from event and function execution chains. */
     Preview preview() {
+        for (Node node : nodes) for (int i = 0; i < node.sources.length; i++) {
+            Node source = node.sources[i];
+            if (source != null && source.resultType(node.sourceResults[i]) == ValueType.TOUCH_ID
+                    && !node.kind.inputAt(i).type.accepts(ValueType.TOUCH_ID))
+                return new Preview("", 0, false, false, FunctionIssue.TOUCH_ID);
+        }
+        return sourcePreview();
+    }
+
+    // Reproduce the original source for ownership checks without executing a legacy diagram.
+    String sourceForBinding() { return sourcePreview().code; }
+
+    private Preview sourcePreview() {
         if (hasInvalidEventScope()) return new Preview("", 0, false, true);
         FunctionIssue issue = functionIssue();
         if (issue != null) return new Preview("", 0, false, false, issue);

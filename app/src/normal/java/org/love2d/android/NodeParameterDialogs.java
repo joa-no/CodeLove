@@ -684,6 +684,8 @@ final class NodeParameterDialogs {
     private void showGenericParameters(NodeGraph current, NodeGraph.Node node) {
         final NodeGraph.Kind originalKind = node.kind;
         final NodeGraph.Kind[] draftKind = {originalKind};
+        java.util.Set<String> parameterScope = originalKind == NodeGraph.Kind.PARAMETER
+                ? current.parameterScope(node) : null;
         final boolean animationCreator = originalKind.isAnimationCreator();
         final boolean pairedLogic = originalKind == NodeGraph.Kind.AND || originalKind == NodeGraph.Kind.OR;
         final boolean drawMedia = originalKind == NodeGraph.Kind.IMAGE_DRAW
@@ -819,6 +821,8 @@ final class NodeParameterDialogs {
                     break;
                 }
             }
+            if (problem == null && parameterScope != null && !parameterScope.contains(draft[0]))
+                problem = activity.getString(R.string.cl_node_function_parameter_scope);
             if (problem == null && !node.validMathRange(draft))
                 problem = activity.getString(R.string.cl_node_math_bounds);
             error.setText(problem);

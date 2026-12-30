@@ -725,6 +725,8 @@
     <string name="cl_node_event_button">Botão</string>
     <string name="cl_node_event_touch">Veio de toque</string>
     <string name="cl_node_event_presses">Nº de cliques</string>
+    <string name="cl_node_touch_id">ID do toque</string>
+    <string name="cl_node_touch_id_invalid">O ID identifica o toque. Desconecte-o das entradas que exigem um tipo específico. Para cálculos, use X, Y, ΔX, ΔY ou pressão.</string>
     <string name="cl_node_event_pressure">Pressão</string>
     <string name="cl_node_event_focus">Com foco</string>
     <string name="cl_node_delta_scope">Use a saída de um evento apenas nas ações desse evento. Para compartilhar o valor, guarde-o em uma variável.</string>

@@ -86,7 +86,7 @@ final class NodeEditorSession {
             bindings.remove(graphKey);
         } else {
             graphs.put(graphKey, graph);
-            bindings.put(graphKey, new NodeGraph.SourceBinding(graph.preview().code, raw));
+            bindings.put(graphKey, new NodeGraph.SourceBinding(graph.sourceForBinding(), raw));
         }
         loadFailed = false;
         metadataConflict = false;
