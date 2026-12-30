@@ -1197,15 +1197,35 @@ final class NodeGraph {
                 .stripTrailingZeros().toPlainString();
     }
 
+    enum ScrubStep {
+        WHOLE, HUNDREDTH, VOLUME;
+
+        static ScrubStep forInput(Kind kind, int port) {
+            if (kind == Kind.AUDIO_VOLUME && port == 0) return VOLUME;
+            if ((kind == Kind.MATH_LERP && port == 2)
+                    || (port == 0 && (kind == Kind.MATH_SIN || kind == Kind.MATH_COS || kind == Kind.MATH_DEG))
+                    || (port == 3 && (kind == Kind.IMAGE_DRAW || kind == Kind.ANIMATION_DRAW))) {
+                return HUNDREDTH;
+            }
+            return WHOLE;
+        }
+
+        String adjust(String initial, long steps) {
+            return this == VOLUME ? scrubUnit(initial, steps)
+                    : scrubNumber(initial, steps, this == HUNDREDTH ? 2 : 0);
+        }
+    }
+
     /** Numeric scrub uses the same finite-number grammar as manual edits. */
-    static String scrubNumber(String original, long delta) {
+    private static String scrubNumber(String original, long delta, int decimals) {
         String normalized = validatedText(ValueType.NUMBER, original == null ? null : original.replace(',', '.'));
         if (normalized == null) return null;
         if (delta == 0) return original;
         double initial = Double.parseDouble(normalized);
-        double adjusted = initial + delta;
+        java.math.BigDecimal offset = java.math.BigDecimal.valueOf(delta, decimals);
+        double adjusted = initial + offset.doubleValue();
         if (Double.isNaN(adjusted) || Double.isInfinite(adjusted) || adjusted == initial) return original;
-        return java.math.BigDecimal.valueOf(initial).add(java.math.BigDecimal.valueOf(delta))
+        return java.math.BigDecimal.valueOf(initial).add(offset)
                 .stripTrailingZeros().toPlainString();
     }
 

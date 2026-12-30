@@ -232,6 +232,22 @@ public final class NodeGraphCheck {
                 && adjust.dataSource(2) == geometry && !g.canChangeVariant(adjust, NodeGraph.Kind.MATH_DISTANCE),
                 "Preserve third input and restrict family changes");
         var lerp = g.add(NodeGraph.Kind.MATH_LERP, 0, 0);
+        var progress = NodeGraph.ScrubStep.forInput(lerp.kind, 2);
+        require("111.06".equals(lerp.previewMath(new String[]{"107", "114", progress.adjust("0", 58)}))
+                && "123.1".equals(lerp.previewMath(new String[]{"120", "151", progress.adjust("0", 10)})),
+                "Drag interpolation by hundredths");
+        require("1.01".equals(progress.adjust("1", 1)) && "-0.01".equals(progress.adjust("0", -1))
+                && "0.135".equals(progress.adjust("0,125", 1)), "Keep extrapolation and typed precision");
+        for (var kind : new NodeGraph.Kind[]{NodeGraph.Kind.MATH_SIN, NodeGraph.Kind.MATH_COS, NodeGraph.Kind.MATH_DEG})
+            require("0.01".equals(NodeGraph.ScrubStep.forInput(kind, 0).adjust("0", 1)), "Radian drag " + kind);
+        for (var kind : new NodeGraph.Kind[]{NodeGraph.Kind.IMAGE_DRAW, NodeGraph.Kind.ANIMATION_DRAW})
+            require("0.99".equals(NodeGraph.ScrubStep.forInput(kind, 3).adjust("1", -1))
+                    && "1".equals(NodeGraph.ScrubStep.forInput(kind, 2).adjust("0", 1)), "Scale and angle " + kind);
+        require(NodeGraph.ScrubStep.forInput(lerp.kind, 1) == NodeGraph.ScrubStep.WHOLE
+                && NodeGraph.ScrubStep.forInput(NodeGraph.Kind.MATH_RAD, 0) == NodeGraph.ScrubStep.WHOLE
+                && NodeGraph.ScrubStep.forInput(NodeGraph.Kind.MATH_CLAMP, 2) == NodeGraph.ScrubStep.WHOLE
+                && NodeGraph.ScrubStep.forInput(NodeGraph.Kind.AUDIO_VOLUME, 0) == NodeGraph.ScrubStep.VOLUME,
+                "Preserve endpoint, degree, clamp and volume controls");
         require("1".equals(lerp.previewMath(new String[]{"1e20", "1", "1"}))
                 && "0".equals(lerp.previewMath(new String[]{"-1e308", "1e308", "0.5"})),
                 "Interpolation preserves the endpoint and avoids overflow across zero");
@@ -943,13 +959,13 @@ public final class NodeGraphCheck {
                 && NodeGraph.inUnitInterval("1e-1") && !NodeGraph.inUnitInterval("-0.01")
                 && !NodeGraph.inUnitInterval("1.00000000000000001")
                 && !NodeGraph.inUnitInterval("NaN"), "Unit interval validation");
-        require("83".equals(NodeGraph.scrubNumber("80", 3)), "Scrub increases");
-        require("-2.5".equals(NodeGraph.scrubNumber("0.5", -3)), "Scrub preserves fractions and sign");
-        require("-0.3".equals(NodeGraph.scrubNumber("0.7", -1)), "Scrub avoids binary rounding artifacts");
-        require("1,5".equals(NodeGraph.scrubNumber("1,5", 0)), "Zero motion preserves input");
-        require("2.5".equals(NodeGraph.scrubNumber("1,5", 1)), "Decimal keyboard normalization");
-        require(NodeGraph.scrubNumber("invalid", 1) == null, "Invalid text remains editable");
-        require("1e308".equals(NodeGraph.scrubNumber("1e308", 20)), "Finite extreme remains intact");
+        require("83".equals(NodeGraph.ScrubStep.WHOLE.adjust("80", 3)), "Scrub increases");
+        require("-2.5".equals(NodeGraph.ScrubStep.WHOLE.adjust("0.5", -3)), "Scrub preserves fractions and sign");
+        require("-0.3".equals(NodeGraph.ScrubStep.WHOLE.adjust("0.7", -1)), "Scrub avoids binary rounding artifacts");
+        require("1,5".equals(NodeGraph.ScrubStep.WHOLE.adjust("1,5", 0)), "Zero motion preserves input");
+        require("2.5".equals(NodeGraph.ScrubStep.WHOLE.adjust("1,5", 1)), "Decimal keyboard normalization");
+        require(NodeGraph.ScrubStep.WHOLE.adjust("invalid", 1) == null, "Invalid text remains editable");
+        require("1e308".equals(NodeGraph.ScrubStep.WHOLE.adjust("1e308", 20)), "Finite extreme remains intact");
         NodeGraph g = new NodeGraph();
         NodeGraph.Node load = g.add(NodeGraph.Kind.LOAD, 0, 0);
         NodeGraph.Node a = g.add(NodeGraph.Kind.PRINT, 100, 0);

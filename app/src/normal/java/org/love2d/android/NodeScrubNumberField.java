@@ -14,15 +14,13 @@ final class NodeScrubNumberField extends EditText {
     private final Paint arrows = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
     private boolean scrubEnabled = true, tracking, dragging;
-    private final boolean unitInterval;
+    private final NodeGraph.ScrubStep step;
     private float downX, downY;
     private String initial;
 
-    NodeScrubNumberField(Activity activity) { this(activity, false); }
-
-    NodeScrubNumberField(Activity activity, boolean unitInterval) {
+    NodeScrubNumberField(Activity activity, NodeGraph.ScrubStep step) {
         super(activity);
-        this.unitInterval = unitInterval;
+        this.step = step;
     }
 
     void setScrubEnabled(boolean enabled) {
@@ -66,12 +64,12 @@ final class NodeScrubNumberField extends EditText {
                     getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 if (dragging) {
-                    // Leave enough room for all ten steps after Android's touch threshold.
-                    long delta = unitInterval
-                            ? Math.round(Math.copySign(Math.max(0f, Math.abs(dx) - slop), dx) / dp(12))
-                            : Math.round(dx / getResources().getDisplayMetrics().density);
-                    String adjusted = unitInterval ? NodeGraph.scrubUnit(initial, delta)
-                            : NodeGraph.scrubNumber(initial, delta);
+                    // Discard the drag threshold so the first movement doesn't jump several steps.
+                    float travel = Math.copySign(Math.max(0f, Math.abs(dx) - slop), dx);
+                    float stride = step == NodeGraph.ScrubStep.VOLUME ? dp(12)
+                            : getResources().getDisplayMetrics().density;
+                    long delta = Math.round((step == NodeGraph.ScrubStep.WHOLE ? dx : travel) / stride);
+                    String adjusted = step.adjust(initial, delta);
                     if (adjusted != null && !adjusted.contentEquals(getText())) setText(adjusted);
                 }
                 return true;

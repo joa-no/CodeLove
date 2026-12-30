@@ -247,7 +247,7 @@ final class NodeParameterDialogs {
                             + ": " + values[0][i], 11, Workspace.COLOR_MUTED);
                     cell.addView(fallback);
                 } else {
-                    addScalarEditor(cell, type, values[0][i], label.getText(), text -> {
+                    addScalarEditor(cell, type, NodeGraph.ScrubStep.forInput(kind, i), values[0][i], label.getText(), text -> {
                         values[0][index] = text;
                         validate.run();
                     });
@@ -398,7 +398,7 @@ final class NodeParameterDialogs {
         });
     }
 
-    private void addScalarEditor(LinearLayout cell, NodeGraph.ValueType type, String initial,
+    private void addScalarEditor(LinearLayout cell, NodeGraph.ValueType type, NodeGraph.ScrubStep step, String initial,
             CharSequence description, java.util.function.Consumer<String> changed) {
         if (type == NodeGraph.ValueType.BOOLEAN) {
             android.widget.RadioGroup group = new android.widget.RadioGroup(activity);
@@ -420,7 +420,9 @@ final class NodeParameterDialogs {
             });
             cell.addView(group);
         } else {
-            EditText field = variantField(type, initial, NodeGraph.MAX_TEXT_LENGTH);
+            EditText field = type == NodeGraph.ValueType.NUMBER
+                    ? new NodeScrubNumberField(activity, step) : new EditText(activity);
+            styleVariantField(field, type, initial, NodeGraph.MAX_TEXT_LENGTH);
             if (type == NodeGraph.ValueType.TEXT) {
                 field.setSingleLine(false);
                 field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
@@ -582,7 +584,7 @@ final class NodeParameterDialogs {
                     option.setMinimumHeight(ui.dp(40));
                 }
             } else {
-                addScalarEditor(value, type, values.get(type), activity.getString(R.string.cl_node_value_input), text -> {
+                addScalarEditor(value, type, NodeGraph.ScrubStep.WHOLE, values.get(type), activity.getString(R.string.cl_node_value_input), text -> {
                     values.put(type, text);
                     update.run();
                 });
@@ -637,7 +639,7 @@ final class NodeParameterDialogs {
     }
 
     private EditText variantField(NodeGraph.ValueType type, String value, int maxLength) {
-        EditText field = type == NodeGraph.ValueType.NUMBER ? new NodeScrubNumberField(activity) : new EditText(activity);
+        EditText field = new EditText(activity);
         styleVariantField(field, type, value, maxLength);
         return field;
     }
@@ -976,9 +978,9 @@ final class NodeParameterDialogs {
                         || (node.kind.isAnimation() && !node.kind.isAnimationCreator()));
                 boolean chooseAsset = port == 0 && node.kind.isMediaLoad();
                 boolean frameField = animationCreator && port == 3;
-                boolean volume = node.kind == NodeGraph.Kind.AUDIO_VOLUME && port == 0;
+                NodeGraph.ScrubStep step = NodeGraph.ScrubStep.forInput(node.kind, port);
                 EditText value = numeric && !frameField
-                        ? new NodeScrubNumberField(activity, volume) : new EditText(activity);
+                        ? new NodeScrubNumberField(activity, step) : new EditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
@@ -1014,7 +1016,7 @@ final class NodeParameterDialogs {
                 } else value.setFilters(new android.text.InputFilter[]{lengthFilter});
                 value.setContentDescription(labels[i]);
                 value.setText(original[i]);
-                if (volume) restrictUnitInput(value);
+                if (step == NodeGraph.ScrubStep.VOLUME) restrictUnitInput(value);
                 value.setMinHeight(ui.dp(compactMedia ? 40 : 48));
                 if (multiline) {
                     value.setMinLines(2);
