@@ -373,7 +373,83 @@ public final class NodeGraphStoreCheck {
                 "Connected scalar cannot lose its input");
     }
 
+    private static void checkEventArguments() throws Exception {
+        NodeGraph graph = new NodeGraph();
+        for (NodeGraph.Kind kind : NodeGraph.Kind.values()) {
+            if (!kind.isEvent()) continue;
+            var event = graph.add(kind, 0, 0);
+            var previous = event;
+            String[] names = kind.callbackParameters.isEmpty() ? new String[0] : kind.callbackParameters.split(", ");
+            require(event.outputCount() == names.length + 1 && !event.isDataOutput(0), "Execution first " + kind);
+            for (int i = 0; i < names.length; i++) {
+                var log = graph.add(NodeGraph.Kind.PRINT, i, 1);
+                require(event.isDataOutput(i + 1) && graph.connect(previous, log)
+                        && graph.connectData(event, log, 0, i) && log.sourceOutput(0) == i + 1,
+                        "Connect " + kind + " " + names[i]);
+                previous = log;
+            }
+        }
+        String raw = NodeGraphStore.encode(graph);
+        var restored = NodeGraphStore.decode(raw);
+        String lua = restored.preview().code;
+        require(raw.startsWith("CLNODE8\n") && raw.equals(NodeGraphStore.encode(restored))
+                && restored.preview().isRunnable() && lua.equals(graph.preview().code), "Event argument round trip");
+        require(lua.contains("print(id)\n    print(x)\n    print(y)\n    print(dx)\n    print(dy)\n    print(pressure)")
+                && lua.contains("print(key)\n    print(scancode)\n    print(isrepeat)")
+                && lua.contains("print(button)\n    print(istouch)\n    print(presses)")
+                && lua.contains("print(focus)") && lua.contains("print(w)\n    print(h)"), "Ordered event values");
+
+        NodeGraph g = new NodeGraph();
+        var touch = g.add(NodeGraph.Kind.TOUCH_PRESSED, 0, 0);
+        var moved = g.add(NodeGraph.Kind.TOUCH_MOVED, 0, 1);
+        var branch = g.add(NodeGraph.Kind.IF, 0, 2);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 3);
+        var expr = g.addConnected(touch, 2, NodeGraph.Kind.ADD, 1, 0, 4);
+        require(expr != null && g.connect(touch, branch) && g.connect(branch, log, 1)
+                && g.connectData(expr, log) && g.preview().isRunnable(), "Nested event expression");
+        var other = g.add(NodeGraph.Kind.PRINT, 1, 3);
+        require(g.connect(moved, other) && g.connectData(expr, other)
+                && g.preview().invalidDeltaScope && g.preview().code.isEmpty(), "Same name, different event");
+        g.disconnectDataInput(other);
+        require(g.preview().isRunnable() && !g.connectData(touch, other, 0, 6), "Reject missing output");
+        var mouse = g.add(NodeGraph.Kind.MOUSE_PRESSED, 0, 5);
+        require(g.newConnectionInput(mouse, 4, NodeGraph.Kind.ADD) == -2
+                && g.newConnectionInput(mouse, 4, NodeGraph.Kind.IF) == 0
+                && !g.connectData(mouse, expr, 0, 3) && !g.connectData(mouse, branch, 0, 0), "Type by output");
+        require(g.remove(touch) && expr.dataSource(1) == null && expr.sourceResult(1) == 0, "Unlink event values");
+    }
+
+    private static void checkFunctionEdits() throws Exception {
+        NodeGraph g = new NodeGraph();
+        var external = g.add(NodeGraph.Kind.CALL_FUNCTION, 0, 1);
+        require(g.setText(external, "func1"), "Set global call");
+        var def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
+        require(!def.functionName().equals("func1") && g.remove(external), "Do not capture an existing global call");
+        var arg = g.add(NodeGraph.Kind.PARAMETER, 1, 0);
+        var sum = g.add(NodeGraph.Kind.ADD, 2, 0);
+        var ret = g.add(NodeGraph.Kind.RETURN, 3, 0);
+        var call = g.add(NodeGraph.Kind.CALL_FUNCTION_ARG, 4, 0);
+        require(g.editFunction(def, "echo(x)") && g.setText(arg, "x") && g.setText(call, "echo")
+                && g.connect(def, ret) && g.connectData(arg, sum) && g.connectData(sum, ret)
+                && g.connect(g.add(NodeGraph.Kind.LOAD, 5, 0), call), "Function fixture");
+        g.markSaved();
+        require(!g.remove(def) && !g.isDirty() && g.definition("echo") == def, "Keep referenced definition");
+        require(g.editFunction(def, "copy(y)") && arg.text().equals("y") && call.text().equals("copy")
+                && g.preview().isRunnable() && g.preview().code.equals(NodeGraphStore.decode(
+                        NodeGraphStore.encode(g)).preview().code), "Rename nested reader and call");
+        var second = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 1);
+        var ret2 = g.add(NodeGraph.Kind.RETURN, 3, 1);
+        require(g.editFunction(second, "second(y)") && g.connect(second, ret2) && g.connectData(arg, ret2),
+                "Shared parameter reader");
+        g.markSaved();
+        require(!g.editFunction(def, "third(z)") && !g.isDirty() && arg.text().equals("y")
+                && call.text().equals("copy") && g.preview().isRunnable(), "Reject ambiguous rename atomically");
+        require(g.remove(call) && g.remove(def), "Unreferenced definition can be removed");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkFunctionEdits();
+        checkEventArguments();
         checkUpdateDeltaRoundTrip();
         checkFunctions();
         checkMultipleResults();
@@ -419,7 +495,7 @@ public final class NodeGraphStoreCheck {
         require(expandedRestored.preview().code.equals(expanded.preview().code), "Expanded callback source");
         require(expandedRestored.preview().isRunnable(), "Restored callbacks runnable");
         require(NodeGraphStore.encode(expandedRestored).equals(expandedEncoded), "Expanded event round trip");
-        require(encoded.startsWith("CLNODE1\n"), "Legacy diagrams keep the original format");
+        require(expandedEncoded.startsWith("CLNODE1\n"), "Legacy diagrams keep the original format");
         NodeGraph values = new NodeGraph();
         NodeGraph.Node number = values.add(NodeGraph.Kind.NUMBER, 1, 2);
         NodeGraph.Node action = values.add(NodeGraph.Kind.PRINT, 3, 4);

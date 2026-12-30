@@ -31,7 +31,7 @@ final class NodeEditorCanvas extends View {
     }
 
     private float outputY(NodeGraph.Kind kind, int port) {
-        if (port > 0 && (kind == NodeGraph.Kind.UPDATE || kind.isCall()))
+        if (port > 0 && (kind.hasEventArgs() || kind.isCall()))
             return PORT_Y + DATA_STEP * (kind.inputCount() + port);
         if (!kind.isFlow()) return PORT_Y;
         int row = port == 0 ? kind.executionOutputCount() - 1 : port - 1;
@@ -39,7 +39,7 @@ final class NodeEditorCanvas extends View {
     }
 
     float height(NodeGraph.Kind kind) {
-        if (kind == NodeGraph.Kind.UPDATE || kind.isCall()) return outputY(kind, kind.dataOutputPort()) + 18f;
+        if (kind.hasEventArgs() || kind.isCall()) return outputY(kind, kind.outputCount() - 1) + 18f;
         if (kind.isFlow()) return outputY(kind, 0) + 18f;
         int count = kind.inputCount();
         return count == 0 ? H : Math.max(H,
@@ -47,7 +47,7 @@ final class NodeEditorCanvas extends View {
     }
 
     float height(NodeGraph.Node node) {
-        return height(node.kind) + DATA_STEP * (node.resultCount() - 1);
+        return height(node.kind) + DATA_STEP * (node.outputCount() - node.kind.outputCount());
     }
 
     private int pendingOutput;
@@ -254,8 +254,7 @@ final class NodeEditorCanvas extends View {
         for (int i = 0; i < n.kind.inputCount(); i++) {
             NodeGraph.Node source = n.dataSource(i);
             String value = source == null ? n.inputText(i)
-                    : source.resultCount() > 1 ? ui.resultLabel(source, n.sourceResult(i))
-                    : source.kind == NodeGraph.Kind.UPDATE ? "dt"
+                    : source.hasOutputLabels() ? ui.resultLabel(source, n.sourceResult(i))
                         : source.kind.hasNamedParameter() ? source.text() : ui.nodeTitle(source.kind);
             String label = ui.inputLabel(n, i) + ": " + value;
             float rowY = dataY(n, i);
@@ -290,14 +289,14 @@ final class NodeEditorCanvas extends View {
             executionPort(c, x + W, y + rowY, n.executionTarget(output) != null,
                     n == pending && pendingOutput == output);
         }
-        if (n.kind == NodeGraph.Kind.UPDATE || n.kind.isCall()) {
+        if (n.kind.hasEventArgs() || n.kind.isCall()) {
             for (int result = 0; result < n.resultCount(); result++) {
                 int output = n.kind.dataOutputPort() + result;
                 float rowY = outputY(n.kind, output);
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(ui.dataColor());
                 paint.setTextAlign(Paint.Align.RIGHT);
-                c.drawText(n.kind.isCall() ? ui.resultLabel(n, result) : "dt", x + W - 11, y + rowY, paint);
+                c.drawText(ui.resultLabel(n, result), x + W - 11, y + rowY, paint);
                 paint.setTextAlign(Paint.Align.LEFT);
                 port(c, x + W, y + rowY, editor.currentGraph().usesResult(n, result),
                         n == pending && pendingOutput == output, ui.dataColor());

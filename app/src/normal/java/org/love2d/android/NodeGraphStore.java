@@ -29,7 +29,7 @@ final class NodeGraphStore {
         if (metadata == null || current == null) return false;
         NodeGraph.Preview preview = decode(metadata).preview();
         if (preview.functionIssue != null) throw new IOException("Invalid function: " + preview.functionIssue);
-        if (preview.invalidDeltaScope) throw new IOException("Invalid love.update delta scope");
+        if (preview.invalidDeltaScope) throw new IOException("Event argument used outside its callback");
         if (preview.tooLarge) throw new IOException("Generated diagram source exceeds editor limit");
         return !preview.code.equals(current);
     }

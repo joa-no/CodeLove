@@ -82,8 +82,12 @@ final class NodeParameterDialogs {
         heading.close.setOnClickListener(v -> dialog.dismiss());
         heading.primary.setOnClickListener(v -> {
             validate.run();
-            if (!heading.primary.isEnabled() || editor.currentGraph() != current || !original.equals(node.text())
-                    || !current.editFunction(node, name.getText().toString().trim() + "(" + params.getText() + ")")) return;
+            if (!heading.primary.isEnabled() || editor.currentGraph() != current || !original.equals(node.text())) return;
+            if (!current.editFunction(node, name.getText().toString().trim() + "(" + params.getText() + ")")) {
+                error.setText(R.string.cl_node_parameter_in_use);
+                error.setVisibility(View.VISIBLE);
+                return;
+            }
             dialog.dismiss();
             editor.refreshContent();
         });
@@ -242,7 +246,7 @@ final class NodeParameterDialogs {
                     NodeGraph.Node source = draftNode[0].dataSource(i);
                     cell.addView(connectedParameter(ui.nodeTitle(source.kind)
                             + (source.kind.hasNamedParameter() ? " · " + source.text() : "")
-                            + (source.resultCount() > 1 ? " · " + ui.resultLabel(source, draftNode[0].sourceResult(i)) : ""), 13, false));
+                            + (source.hasOutputLabels() ? " · " + ui.resultLabel(source, draftNode[0].sourceResult(i)) : ""), 13, false));
                     TextView fallback = ui.catalogText(activity.getString(R.string.cl_node_value_fallback)
                             + ": " + values[0][i], 11, Workspace.COLOR_MUTED);
                     cell.addView(fallback);
@@ -922,7 +926,7 @@ final class NodeParameterDialogs {
                 NodeGraph.Node source = sources[i];
                 String name = ui.nodeTitle(source.kind)
                         + (source.kind.parameterType == null ? "" : " · " + source.text())
-                        + (source.resultCount() > 1 ? " · " + ui.resultLabel(source, node.sourceResult(port)) : "");
+                        + (source.hasOutputLabels() ? " · " + ui.resultLabel(source, node.sourceResult(port)) : "");
                 LinearLayout connected = connectedParameter(name, 13, false);
                 cell.addView(connected, new LinearLayout.LayoutParams(-1, -2));
                 TextView fallback = ui.catalogText(activity.getString(R.string.cl_node_value_fallback)
@@ -1413,7 +1417,7 @@ final class NodeParameterDialogs {
             row.addView(slider, new LinearLayout.LayoutParams(0, ui.dp(48), 1f));
             if (source != null) {
                 boolean literal = source.kind == NodeGraph.Kind.NUMBER;
-                String name = source.resultCount() > 1 ? ui.resultLabel(source, node.sourceResult(i))
+                String name = source.hasOutputLabels() ? ui.resultLabel(source, node.sourceResult(i))
                         : literal ? source.text()
                         : source.kind.hasNamedParameter() ? source.text() : ui.nodeTitle(source.kind);
                 LinearLayout connected = connectedParameter(name, 12, true);

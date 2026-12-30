@@ -102,7 +102,10 @@ final class NodeEditorView extends FrameLayout {
                 grid.selectedAnnotation = null;
                 refreshContent();
             } else if (session.graph() != null && grid.selected != null) {
-                session.graph().remove(grid.selected);
+                if (!session.graph().remove(grid.selected)) {
+                    CodeLoveNotice.show(activity, R.string.cl_node_function_in_use);
+                    return;
+                }
                 grid.selected = grid.pending = null;
                 grid.selectedAnnotation = null;
                 refreshContent();
@@ -300,7 +303,7 @@ final class NodeEditorView extends FrameLayout {
             NodeGraph.Node other = incoming ? edge.from : edge.to;
             String port = edge.port < 0 ? ui.executionLabel(edge.from.kind, -1 - edge.port)
                     : ui.inputLabel(edge.to, edge.port);
-            if (edge.port >= 0 && edge.from.resultCount() > 1)
+            if (edge.port >= 0 && edge.from.hasOutputLabels())
                 port = ui.resultLabel(edge.from, edge.to.sourceResult(edge.port)) + " → " + port;
             String label = activity.getString(incoming ? R.string.cl_node_disconnect_incoming
                     : R.string.cl_node_disconnect_outgoing, port, ui.connectionNodeLabel(current, other));
@@ -613,7 +616,7 @@ final class NodeEditorView extends FrameLayout {
         }
         java.util.ArrayList<Integer> ports = new java.util.ArrayList<>();
         for (int i = 0; i < kind.inputCount(); i++)
-            if (kind.inputAt(i).type.accepts(source.kind.dataOutputType)) ports.add(i);
+            if (kind.inputAt(i).type.accepts(source.outputType(output))) ports.add(i);
         if (ports.size() == 1) {
             addConnectedNode(current, source, output, kind, first, x, y);
             return;

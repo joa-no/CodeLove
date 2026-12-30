@@ -292,7 +292,11 @@ final class NodeEditorCatalog {
                     .append(ui.valueTypeLabel(kind.inputAt(port).type));
         if (kind == NodeGraph.Kind.UPDATE)
             message.append("\n\n").append(activity.getString(R.string.cl_node_delta_help));
-        else if (kind.isValue() || kind.isCall()) message.append("\n").append(activity.getString(R.string.cl_node_context_output))
+        else if (kind.hasEventArgs()) {
+            for (int i = 0; i < node.resultCount(); i++)
+                message.append("\n").append(ui.resultLabel(node, i)).append(": ")
+                        .append(ui.valueTypeLabel(node.resultType(i)));
+        } else if (kind.isValue() || kind.isCall()) message.append("\n").append(activity.getString(R.string.cl_node_context_output))
                 .append(": ").append(ui.valueTypeLabel(kind.dataOutputType));
         if (kind.isFlow()) {
             for (int port = 1; port < kind.executionOutputCount(); port++)

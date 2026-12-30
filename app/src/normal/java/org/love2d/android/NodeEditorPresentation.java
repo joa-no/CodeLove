@@ -245,6 +245,26 @@ final class NodeEditorPresentation {
     }
 
     String resultLabel(NodeGraph.Node node, int index) {
+        if (node.kind.hasEventArgs()) {
+            switch (node.kind.eventArgs[index]) {
+                case DT: return "dt";
+                case ID: return "ID";
+                case X: return "X";
+                case Y: return "Y";
+                case DX: return "ΔX";
+                case DY: return "ΔY";
+                case W: return activity.getString(R.string.cl_node_graphics_width_input);
+                case H: return activity.getString(R.string.cl_node_graphics_height_input);
+                case KEY: return activity.getString(R.string.cl_node_event_key);
+                case SCANCODE: return activity.getString(R.string.cl_node_event_scancode);
+                case ISREPEAT: return activity.getString(R.string.cl_node_event_repeat);
+                case BUTTON: return activity.getString(R.string.cl_node_event_button);
+                case ISTOUCH: return activity.getString(R.string.cl_node_event_touch);
+                case PRESSES: return activity.getString(R.string.cl_node_event_presses);
+                case PRESSURE: return activity.getString(R.string.cl_node_event_pressure);
+                case FOCUS: return activity.getString(R.string.cl_node_event_focus);
+            }
+        }
         String result = activity.getString(R.string.cl_node_math_result);
         return node.resultCount() > 1 ? result + " " + (index + 1) : result;
     }
