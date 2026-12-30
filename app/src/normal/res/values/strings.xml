@@ -625,7 +625,7 @@
     <string name="cl_node_comparison">Comparison</string>
     <string name="cl_node_existing_variables">Existing variables</string>
     <string name="cl_node_operand_type">Value type</string>
-    <string name="cl_node_variant_connected">Some options are unavailable because of existing connections.</string>
+    <string name="cl_node_variant_connected">Some options are unavailable because of existing connections or references.</string>
     <string name="cl_node_compatible_catalog">Compatible nodes</string>
     <string name="cl_node_choose_input">Choose input</string>
     <string name="cl_node_change_variable">Change variable</string>
@@ -672,6 +672,7 @@
     <string name="cl_node_table_remove">Remove item</string>
     <string name="cl_node_table_length">Item count</string>
     <string name="cl_node_table_index">Position (starts at 1)</string>
+    <string name="cl_node_list_index_invalid">Use a positive whole number for the list position.</string>
     <string name="cl_node_table_name">List name</string>
     <string name="cl_node_help_tables">Create a named list, normally in love.load. Add items to the end, replace or remove an existing position, read an item of the selected type, or count items. Positions start at 1. Creating the same list again clears it. Invalid positions and wrong read types report a Lua error.</string>
     <string name="cl_node_category_physics">Physics</string>

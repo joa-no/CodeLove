@@ -315,7 +315,7 @@ public final class NodeGraphCheck {
                 && g.connectData(compare, and, 1) && g.connectData(and, print)
                 && g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), print), "Lazy math chain");
         String lua = g.preview().code;
-        require(lua.contains("math.random(1, 6)") && lua.contains("math.sqrt(_cl_calc[1]())")
+        require(lua.contains("math.random(1, 6)") && lua.contains("math.sqrt(math.max(0, _cl_calc[1]()))")
                 && lua.contains("(false) and (_cl_calc[4]())"), "Guard random calls behind short circuit");
     }
 

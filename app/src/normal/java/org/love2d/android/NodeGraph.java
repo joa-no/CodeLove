@@ -530,7 +530,20 @@ final class NodeGraph {
         }
 
         boolean acceptsBound(int port, Node source) {
-            return validMathRange(fallbacks, port, source);
+            return validMathRange(fallbacks, port, source)
+                    && validConnectedDomain(kind, port, source);
+        }
+
+        boolean dynamicDomainInput(int port) {
+            return hasNumericDomain(kind, port) && sources[port] != null && sources[port].kind != Kind.NUMBER;
+        }
+
+        boolean dynamicSqrt() {
+            return kind == Kind.MATH_SQRT && dynamicDomainInput(0);
+        }
+
+        boolean dynamicListIndex() {
+            return kind.isTable() && kind.inputCount() > 0 && dynamicDomainInput(0);
         }
 
         boolean dynamicRandom() {
@@ -918,7 +931,12 @@ final class NodeGraph {
     // CLNODE1–5 retain their original generated Lua until a programming edit.
     private boolean legacyEvaluation;
     private boolean legacyRandom;
+    private boolean legacyNumericDomains;
     void retainLegacyRandom() { legacyRandom = true; }
+    void retainLegacyNumericDomains() { legacyNumericDomains = true; }
+    boolean usesNumericDomainGuards() {
+        return !legacyNumericDomains && nodes.stream().anyMatch(n -> n.dynamicSqrt() || n.dynamicListIndex());
+    }
     boolean usesRandomGuard() {
         return !legacyRandom && nodes.stream().anyMatch(Node::dynamicRandom);
     }
@@ -929,6 +947,7 @@ final class NodeGraph {
     private void codeChanged() {
         legacyEvaluation = false;
         legacyRandom = false;
+        legacyNumericDomains = false;
         dirty = true;
     }
 
@@ -991,12 +1010,22 @@ final class NodeGraph {
         if (!nodes.contains(original) || original.kind.isRoot()) return null;
         Node copy = add(original.kind, x, y);
         if (copy == null) return null;
-        copy.text = original.text;
+        copy.text = original.kind == Kind.SET_TABLE ? uniqueTableCopyName(original.text) : original.text;
         copy.properties = original.properties;
         copy.resultCount = original.resultCount;
         System.arraycopy(original.fallbacks, 0, copy.fallbacks, 0, original.fallbacks.length);
         if (copy.kind == Kind.MATH_RANDOM) copy.repairRandomDefault(original.sources[0] != null ? 0 : 1);
         return copy;
+    }
+
+    private String uniqueTableCopyName(String name) {
+        for (int i = 2; ; i++) {
+            String suffix = "_" + i;
+            String candidate = name.substring(0, Math.min(name.length(), MAX_VARIABLE_NAME_LENGTH - suffix.length())) + suffix;
+            boolean used = nodes.stream().anyMatch(n -> n.kind == Kind.SET_TABLE && n.text.equals(candidate)
+                    || n.kind.isVariable() && n.text.startsWith(candidate + "."));
+            if (!used) return candidate;
+        }
     }
 
     /** Returns the first compatible input of a new node, or -2 when unavailable.
@@ -1007,6 +1036,7 @@ final class NodeGraph {
         if (source.isDataOutput(output)) {
             for (int i = 0; i < kind.inputCount(); i++)
                 if (kind.inputAt(i).type.accepts(source.outputType(output))
+                        && validConnectedDomain(kind, i, source)
                         && (kind != Kind.MATH_RANDOM || new Node(kind, 0, 0).acceptsBound(i, source))) return i;
         } else if (output >= 0 && output < source.kind.executionOutputCount()
                 && source.executionTarget(output) == null && kind.input) return -1;
@@ -1371,6 +1401,16 @@ final class NodeGraph {
         return true;
     }
 
+    private static boolean hasNumericDomain(Kind kind, int port) {
+        return port >= 0 && port < kind.inputCount() && (kind == Kind.MATH_SQRT
+                || (kind.isTable() && "index".equals(kind.inputAt(port).name)));
+    }
+
+    private static boolean validConnectedDomain(Kind kind, int port, Node source) {
+        return source == null || source.kind != Kind.NUMBER || !hasNumericDomain(kind, port)
+                || validatedParameter(kind, port, source.text) != null;
+    }
+
     /** The same validation is used by the editor draft and individual setters. */
     static String validatedParameter(Kind kind, int port, String value) {
         if (port < -1 || port >= kind.inputCount()) return null;
@@ -1484,9 +1524,12 @@ final class NodeGraph {
                 || (node.kind.inputCount() != kind.inputCount() && !node.kind.isVariableChange() && !node.kind.isCall() && !node.kind.isReturn()
                     && node.kind != Kind.SET_TABLE && kind != Kind.SET_TABLE)
                 || node.kind.executionOutputCount() != kind.executionOutputCount()) return false;
+        // Named field references have no data edge to their table declaration.
+        if (node.kind == Kind.SET_TABLE && kind != Kind.SET_TABLE && hasTableReferences(node)) return false;
         for (int i = 0; i < node.sources.length; i++) {
             if (node.sources[i] != null && (i >= kind.inputCount()
-                    || !kind.inputAt(i).type.accepts(node.sources[i].resultType(node.sourceResults[i]))))
+                    || !kind.inputAt(i).type.accepts(node.sources[i].resultType(node.sourceResults[i]))
+                    || (kind != node.kind && !validConnectedDomain(kind, i, node.sources[i]))))
                 return false;
         }
         for (Node consumer : nodes) for (int i = 0; i < consumer.sources.length; i++) {
@@ -1494,6 +1537,11 @@ final class NodeGraph {
                 return false;
         }
         return true;
+    }
+
+    private boolean hasTableReferences(Node table) {
+        String prefix = table.text + ".";
+        return nodes.stream().anyMatch(n -> n.kind.isVariable() && n.text.startsWith(prefix));
     }
 
     record FieldChoice(String name, Kind kind) {}
@@ -1724,7 +1772,7 @@ final class NodeGraph {
         return false;
     }
 
-    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT, TOUCH_ID, RANDOM_BOUNDS }
+    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT, TOUCH_ID, RANDOM_BOUNDS, SQRT_DOMAIN, LIST_INDEX }
 
     private FunctionIssue functionIssue() {
         boolean present = false;
@@ -1855,6 +1903,9 @@ final class NodeGraph {
             return new Preview("", 0, false, false, FunctionIssue.RANDOM_BOUNDS);
         for (Node node : nodes) for (int i = 0; i < node.sources.length; i++) {
             Node source = node.sources[i];
+            if (!validConnectedDomain(node.kind, i, source))
+                return new Preview("", 0, false, false,
+                        node.kind == Kind.MATH_SQRT ? FunctionIssue.SQRT_DOMAIN : FunctionIssue.LIST_INDEX);
             if (source == null || source.resultType(node.sourceResults[i]) != ValueType.TOUCH_ID) continue;
             if (node.kind.isCall()) checkCalls = true;
             if (!node.kind.inputAt(i).type.accepts(ValueType.TOUCH_ID))
@@ -1904,7 +1955,7 @@ final class NodeGraph {
                                 .append("    return t\nend\n");
                         if (media) code.append("local _cl_media = {}\n");
                         if (!helpers.isEmpty()) emitMathHelpers(code, helpers);
-                        if (tables) emitListHelpers(code);
+                        if (tables) emitListHelpers(code, !legacyNumericDomains && nodes.stream().anyMatch(Node::dynamicListIndex));
                         if (physics) emitPhysicsHelpers(code);
                         if (animations) emitAnimationHelpers(code);
                         if (selectedFrames) emitAnimationSequenceHelper(code);
@@ -2173,12 +2224,14 @@ final class NodeGraph {
     }
 
     /** Dense, one-based lists with explicit type checks for reads. */
-    private static void emitListHelpers(StringBuilder code) {
+    private static void emitListHelpers(StringBuilder code, boolean computedIndex) {
         code.append("local _cl_lists = {}\n")
                 .append("local function _cl_list(name)\n")
                 .append("    return assert(_cl_lists[name], \"List not created: \" .. name)\nend\n")
-                .append("local function _cl_index(list, index)\n")
-                .append("    assert(type(index) == \"number\" and index >= 1 and index <= #list and index % 1 == 0, \"Invalid list index\")\n")
+                .append("local function _cl_index(list, index)\n");
+        if (computedIndex) code.append("    assert(type(index) == \"number\", \"Invalid list index\")\n")
+                .append("    index = math.floor(index)\n");
+        code.append("    assert(type(index) == \"number\" and index >= 1 and index <= #list and index % 1 == 0, \"Invalid list index\")\n")
                 .append("    return index\nend\n")
                 .append("local function _cl_item(list, index, expected)\n")
                 .append("    local value = list[_cl_index(list, index)]\n")
@@ -2347,6 +2400,10 @@ final class NodeGraph {
             if (node.kind.isMathFunction()) {
                 if (!legacyRandom && node.dynamicRandom()) {
                     code.append("_cl_random(").append(String.join(", ", args)).append(')');
+                    return;
+                }
+                if (!legacyNumericDomains && node.dynamicSqrt()) {
+                    code.append("math.sqrt(math.max(0, ").append(args[0]).append("))");
                     return;
                 }
                 if (node.kind.isGameMath()) code.append("_cl_");

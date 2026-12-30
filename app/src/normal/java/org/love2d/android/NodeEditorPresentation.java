@@ -350,6 +350,8 @@ final class NodeEditorPresentation {
             case RETURN: return R.string.cl_node_function_return_scope;
             case RESULT: return R.string.cl_node_function_result_scope;
             case RANDOM_BOUNDS: return R.string.cl_node_math_bounds;
+            case SQRT_DOMAIN: return R.string.cl_node_math_nonnegative;
+            case LIST_INDEX: return R.string.cl_node_list_index_invalid;
             case TOUCH_ID: return R.string.cl_node_touch_id_invalid;
             default: throw new IllegalArgumentException();
         }

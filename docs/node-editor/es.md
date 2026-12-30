@@ -51,9 +51,13 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 - **Leer variable** — Entrega el valor actual del mismo nombre y tipo.
 - **Cambiar variable** — Aumenta/disminuye un número o invierte un booleano.
 
+Al duplicar una tabla, la copia recibe su propio nombre (como player_2) y campos independientes. Una tabla no puede convertirse en un tipo escalar mientras existan referencias a sus campos.
+
 ### Matemáticas
 
 - **Operación matemática** — Dos entradas numéricas A y B. Selecciona +, −, ×, ÷, resto (%) o potencia (^); entrega un número. Ej.: 10 + 5 = 15.
+
+**Raíz cuadrada** — Los números literales deben ser no negativos. Una entrada calculada negativa devuelve cero.
 
 ### Comparación
 
@@ -114,6 +118,8 @@ Conserva la carpeta oculta `.codelove/` en tus copias de seguridad. Modificar un
 - **Leer elemento** — Entrega elemento existente por índice desde 1 y tipo esperado.
 - **Eliminar elemento** — Elimina elemento por índice; los posteriores cambian de posición.
 - **Cantidad de elementos** — Entrega la cantidad de elementos.
+
+Las posiciones introducidas directamente o mediante un nodo Número deben ser enteros positivos. Las posiciones calculadas se redondean hacia abajo (1,9 selecciona el elemento 1); las posiciones fuera de la lista siguen produciendo un error.
 
 ### Física
 

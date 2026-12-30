@@ -51,9 +51,13 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 - **Read variable** — Output the current value of a matching name and type.
 - **Change variable** — Increase or decrease a number by an amount, or toggle a boolean.
 
+Duplicating a table gives the copy its own name (such as player_2) and independent fields. A table cannot be converted to a scalar while its fields are referenced.
+
 ### Mathematics
 
 - **Math operation** — Two numeric inputs A and B. Select +, −, ×, ÷, remainder (%) or power (^); output is a number. Example: 10 + 5 = 15.
+
+**Square root** — Literal numbers must be nonnegative. A negative computed input returns zero.
 
 ### Comparison
 
@@ -114,6 +118,8 @@ Keep the project's hidden `.codelove/` directory when backing it up. Editing a N
 - **Read item** — Output an existing item by one-based index and expected type.
 - **Remove item** — Remove an item by its index; following items shift.
 - **Item count** — Output the number of items.
+
+Positions must be positive integers when entered directly or supplied by a Number node. Computed positions round down (1.9 selects item 1); positions outside the list still produce an error.
 
 ### Physics
 

@@ -625,7 +625,7 @@
     <string name="cl_node_comparison">Comparação</string>
     <string name="cl_node_existing_variables">Variáveis existentes</string>
     <string name="cl_node_operand_type">Tipo de valor</string>
-    <string name="cl_node_variant_connected">Algumas opções estão indisponíveis devido às conexões existentes.</string>
+    <string name="cl_node_variant_connected">Algumas opções estão indisponíveis devido a conexões ou referências existentes.</string>
     <string name="cl_node_compatible_catalog">Nós compatíveis</string>
     <string name="cl_node_choose_input">Escolha a entrada</string>
     <string name="cl_node_change_variable">Alterar variável</string>
@@ -672,6 +672,7 @@
     <string name="cl_node_table_remove">Remover item</string>
     <string name="cl_node_table_length">Quantidade de itens</string>
     <string name="cl_node_table_index">Posição (começa em 1)</string>
+    <string name="cl_node_list_index_invalid">Use um número inteiro positivo para a posição na lista.</string>
     <string name="cl_node_table_name">Nome da lista</string>
     <string name="cl_node_help_tables">Crie uma lista com um nome, normalmente em love.load. Adicione itens ao final, substitua ou remova uma posição existente, leia um item do tipo selecionado ou conte os itens. As posições começam em 1. Criar a mesma lista novamente limpa seu conteúdo. Posições inválidas e tipos de leitura incorretos geram um erro Lua.</string>
     <string name="cl_node_category_physics">Física</string>

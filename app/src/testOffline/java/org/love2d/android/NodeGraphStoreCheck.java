@@ -342,11 +342,13 @@ public final class NodeGraphStoreCheck {
         var reader = graph.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
         graph.markSaved();
         var choices = graph.propertyChoices(reader, reader.kind);
-        require(choices.size() == 1 && choices.get("player").equals(java.util.Set.of(
+        require(choices.size() == 2 && copy.text().equals("player_2")
+                && choices.get("player").equals(choices.get("player_2"))
+                && choices.get("player").equals(java.util.Set.of(
                 new NodeGraph.FieldChoice("x", NodeGraph.Kind.GET_NUMBER),
                 new NodeGraph.FieldChoice("name", NodeGraph.Kind.GET_TEXT),
                 new NodeGraph.FieldChoice("onGround", NodeGraph.Kind.GET_BOOLEAN)))
-                && !graph.isDirty(), "Group fields by table without duplicates or edits");
+                && !graph.isDirty(), "Group fields by independent table names without edits");
         require(graph.propertyChoices(write, write.kind).get("player").contains(
                 new NodeGraph.FieldChoice("onGround", NodeGraph.Kind.SET_BOOLEAN))
                 && graph.propertyChoices(table, table.kind).isEmpty(), "Choose scalar writes, preserve table creation");
@@ -574,6 +576,107 @@ public final class NodeGraphStoreCheck {
                 && read.text().equals("player.y"), "Renaming a duplicate preserves original references");
     }
 
+    private static void checkTableConversionAndCopy() throws Exception {
+        var g = new NodeGraph();
+        var table = g.add(NodeGraph.Kind.SET_TABLE, 0, 0);
+        var reader = g.add(NodeGraph.Kind.GET_NUMBER, 0, 1);
+        var writer = g.add(NodeGraph.Kind.SET_NUMBER, 0, 2);
+        var fields = java.util.List.of(new NodeGraph.Property("x", NodeGraph.ValueType.NUMBER, "5"));
+        require(g.setVariantParameters(table, table.kind, "player", new String[0], fields)
+                && g.setText(reader, "player.x") && g.setText(writer, "player.x"), "Named references");
+        g.markSaved();
+        for (var kind : new NodeGraph.Kind[]{NodeGraph.Kind.SET_NUMBER, NodeGraph.Kind.SET_TEXT, NodeGraph.Kind.SET_BOOLEAN})
+            require(!g.canChangeVariant(table, kind) && g.variantDraft(table, kind) == null,
+                    "A referenced table cannot lose its type: " + kind);
+        require(!g.setVariantParameters(table, NodeGraph.Kind.SET_NUMBER, "player", new String[]{"0"})
+                && table.kind == NodeGraph.Kind.SET_TABLE && table.properties().equals(fields)
+                && !g.isDirty(), "Conversion rejection is atomic");
+        var copy = g.duplicate(table, 1, 1);
+        var second = g.duplicate(table, 2, 2);
+        require(copy.text().equals("player_2") && second.text().equals("player_3")
+                && copy.properties().equals(fields) && !g.hasConnections(copy), "Independent names and copied fields");
+        var changed = java.util.List.of(new NodeGraph.Property("x", NodeGraph.ValueType.NUMBER, "25"));
+        require(g.setVariantParameters(copy, copy.kind, copy.text(), new String[0], changed)
+                && table.properties().equals(fields) && second.properties().equals(fields)
+                && reader.text().equals("player.x") && writer.text().equals("player.x"), "Independent field edit");
+        require(g.setText(reader, "other.x") && g.setText(writer, "other.x")
+                && g.setVariantParameters(table, NodeGraph.Kind.SET_NUMBER, "player", new String[]{"9"}),
+                "Unreferenced table may become a scalar");
+        var longest = g.add(NodeGraph.Kind.SET_TABLE, 3, 3);
+        require(g.setText(longest, "a".repeat(NodeGraph.MAX_VARIABLE_NAME_LENGTH)), "Long valid table name");
+        var longCopy = g.duplicate(longest, 4, 4);
+        require(longCopy.text().length() == NodeGraph.MAX_VARIABLE_NAME_LENGTH
+                && longCopy.text().endsWith("_2")
+                && NodeGraph.validatedParameter(longCopy.kind, -1, longCopy.text()) != null, "Valid long copy name");
+        String raw = NodeGraphStore.encode(g);
+        require(raw.equals(NodeGraphStore.encode(NodeGraphStore.decode(raw))), "Independent copies persist");
+    }
+
+    private static void checkNumericDomains() throws Exception {
+        var g = new NodeGraph();
+        var load = g.add(NodeGraph.Kind.LOAD, 0, 0);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        var sqrt = g.add(NodeGraph.Kind.MATH_SQRT, 0, 0);
+        var literal = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        require(g.connect(load, log) && g.connectData(sqrt, log) && g.setText(literal, "-4")
+                && !g.connectData(literal, sqrt)
+                && g.newConnectionInput(literal, 0, sqrt.kind) == -2
+                && g.addConnected(literal, 0, sqrt.kind, 0, 0, 0) == null, "Reject negative connected literal");
+        require(g.setText(literal, "4") && g.connectData(literal, sqrt)
+                && g.preview().isRunnable() && g.preview().code.contains("math.sqrt(4)"), "Valid root");
+        require(g.setText(literal, "-4") && g.preview().functionIssue == NodeGraph.FunctionIssue.SQRT_DOMAIN,
+                "Revalidate edited Number");
+        String oldInvalid = NodeGraphStore.encode(g);
+        String oldSource = g.sourceForBinding();
+        require(!NodeGraphStore.obsoleteForSource(oldInvalid, oldSource)
+                && NodeGraphStore.decode(oldInvalid).preview().functionIssue == NodeGraph.FunctionIssue.SQRT_DOMAIN,
+                "Preserve legacy invalid root graph for repair");
+        g.disconnectDataInput(sqrt, 0);
+        var operation = g.add(NodeGraph.Kind.SUBTRACT, 0, 0);
+        require(g.setInputText(operation, 0, "1") && g.setInputText(operation, 1, "5")
+                && g.connectData(operation, sqrt), "Dynamic negative root");
+        var create = g.add(NodeGraph.Kind.TABLE_CREATE, 0, 0);
+        var append = g.add(NodeGraph.Kind.TABLE_APPEND_NUMBER, 0, 0);
+        var read = g.add(NodeGraph.Kind.TABLE_GET_NUMBER, 0, 0);
+        var logList = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        var set = g.add(NodeGraph.Kind.TABLE_SET_NUMBER, 0, 0);
+        var remove = g.add(NodeGraph.Kind.TABLE_REMOVE, 0, 0);
+        var index = g.add(NodeGraph.Kind.ADD, 0, 0);
+        require(g.setText(literal, "1.5") && !g.connectData(literal, read)
+                && !g.connectData(literal, set, 0) && !g.connectData(literal, remove)
+                && g.connectData(literal, set, 1), "Fractions are rejected only for index ports");
+        require(g.setText(literal, "1") && g.connectData(literal, read)
+                && g.setText(literal, "1.5") && g.preview().functionIssue == NodeGraph.FunctionIssue.LIST_INDEX,
+                "Edited index literal invalidates preview");
+        g.disconnectDataInput(read, 0);
+        require(g.setInputText(index, 0, "1.5") && g.connectData(index, read)
+                && g.connectData(index, set, 0) && g.connectData(index, remove)
+                && g.connect(log, create) && g.connect(create, append) && g.connect(append, set)
+                && g.connect(set, logList) && g.connect(logList, remove) && g.connectData(read, logList),
+                "Dynamic index used by read, write and remove");
+        String source = g.preview().code;
+        String raw = NodeGraphStore.encode(g);
+        require(g.preview().isRunnable() && source.contains("math.sqrt(math.max(0, ")
+                && source.contains("index = math.floor(index)") && source.contains("index <= #list")
+                && raw.startsWith("CLNODE10\n"), "Runtime numeric guards");
+        var restored = NodeGraphStore.decode(raw);
+        require(raw.equals(NodeGraphStore.encode(restored)) && source.equals(restored.preview().code)
+                && !NodeGraphStore.obsoleteForSource(raw, source), "Guarded Lua and metadata round trip");
+        g.retainLegacyNumericDomains();
+        String legacy = NodeGraphStore.encode(g);
+        String legacyLua = g.preview().code;
+        var old = NodeGraphStore.decode(legacy);
+        require(!legacy.startsWith("CLNODE10") && !legacyLua.contains("index = math.floor(index)")
+                && !legacyLua.contains("math.sqrt(math.max(0, ")
+                && !NodeGraphStore.obsoleteForSource(legacy, legacyLua)
+                && old.move(old.nodes().get(0), 17, 18) && old.preview().code.equals(legacyLua),
+                "Older diagrams preserve exact source on open and layout-only edit");
+        require(old.setInputText(old.nodes().get(4), 0, "2")
+                && old.preview().code.contains("math.sqrt(math.max(0, ")
+                && old.preview().code.contains("index = math.floor(index)")
+                && NodeGraphStore.encode(old).startsWith("CLNODE10\n"), "Programming edit upgrades numeric guards");
+    }
+
     private static void checkForwardedId() throws Exception {
         var g = new NodeGraph();
         var def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
@@ -618,6 +721,8 @@ public final class NodeGraphStoreCheck {
     public static void main(String[] args) throws Exception {
         checkRandomBounds();
         checkPropertyRename();
+        checkTableConversionAndCopy();
+        checkNumericDomains();
         checkForwardedId();
         checkTouchIdType();
         checkParameterScope();
