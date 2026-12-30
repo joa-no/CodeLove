@@ -6,6 +6,7 @@ package org.love2d.android;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -21,6 +22,8 @@ final class PixelCanvas extends View {
     private final PixelDocument doc;
     private final Paint checker = new Paint(), lines = new Paint(), sprite = new Paint();
     private final RectF area = new RectF();
+    private final BitmapShader checkerShader;
+    private final Matrix checkerTransform = new Matrix();
     private Bitmap bitmap;
     private float scale, left, top, focusX, focusY, span;
     private int lastX, lastY;
@@ -30,15 +33,15 @@ final class PixelCanvas extends View {
         super(host);
         this.host = host;
         this.doc = doc;
-        int tile = host.dp(6);
-        Bitmap pattern = Bitmap.createBitmap(tile * 2, tile * 2, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(pattern);
-        c.drawColor(Workspace.isLightTheme() ? 0xffefefef : 0xff343844);
-        Paint ink = new Paint();
-        ink.setColor(Workspace.isLightTheme() ? 0xffd6d6d6 : 0xff444956);
-        c.drawRect(0, 0, tile, tile, ink);
-        c.drawRect(tile, tile, 2 * tile, 2 * tile, ink);
-        checker.setShader(new BitmapShader(pattern, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        // One checker square per image pixel, independent of device density.
+        Bitmap pattern = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        pattern.eraseColor(Workspace.isLightTheme() ? 0xffefefef : 0xff343844);
+        int shade = Workspace.isLightTheme() ? 0xffd6d6d6 : 0xff444956;
+        pattern.setPixel(0, 0, shade);
+        pattern.setPixel(1, 1, shade);
+        checkerShader = new BitmapShader(pattern, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        checker.setShader(checkerShader);
+        checker.setFilterBitmap(false);
         lines.setColor(Workspace.isLightTheme() ? 0x44000000 : 0x44ffffff);
         sprite.setFilterBitmap(false);
         refresh();
@@ -92,6 +95,10 @@ final class PixelCanvas extends View {
         area.set(left, top, left + doc.width() * scale, top + doc.height() * scale);
         canvas.save();
         canvas.clipRect(area);
+        // The checker, sprite and grid share the same image-space origin and scale.
+        checkerTransform.setScale(scale, scale);
+        checkerTransform.postTranslate(left, top);
+        checkerShader.setLocalMatrix(checkerTransform);
         canvas.drawRect(area, checker);
         canvas.drawBitmap(bitmap, null, area, sprite);
         if (grid && scale >= host.dp(5)) {
