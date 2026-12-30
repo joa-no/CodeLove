@@ -98,7 +98,7 @@ final class NodeParameterDialogs {
         final boolean change = originalKind.isVariableChange();
         final boolean call = originalKind.isCall();
         final boolean mathFunction = originalKind.isMathFunction();
-        NodeMathPreview diagram = originalKind.isGameMath() || originalKind.catalogKind() == NodeGraph.Kind.MATH_FLOOR
+        NodeMathPreview diagram = originalKind.hasMathDiagram() || originalKind.catalogKind() == NodeGraph.Kind.MATH_FLOOR
                 ? new NodeMathPreview(activity, ui) : null;
         final boolean returning = originalKind.isReturn();
         final int originalResults = node.resultCount();
@@ -288,7 +288,8 @@ final class NodeParameterDialogs {
         renderChoices[0] = () -> {
             choices.removeAllViews();
             equalityTypes.removeAllViews();
-            variantTitle.setVisibility(chosen[0] == NodeGraph.Kind.SET_TABLE || diagram != null ? View.GONE : View.VISIBLE);
+            boolean hideTitle = chosen[0] == NodeGraph.Kind.SET_TABLE || originalKind.isGameMath() || diagram != null;
+            variantTitle.setVisibility(hideTitle ? View.GONE : View.VISIBLE);
             variantTitle.setText(returning ? activity.getString(R.string.cl_node_function_results)
                     : call ? activity.getString(R.string.cl_node_function_arguments) : transport ? ui.variantLabel(chosen[0]) : change
                     ? ui.variantLabel(chosen[0]) + " · " + ui.valueTypeLabel(chosen[0].variableType())

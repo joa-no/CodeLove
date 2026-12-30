@@ -340,7 +340,7 @@ final class NodeGraph {
         }
         boolean isMathFunction() { return category == Category.MATH && (title.startsWith("math.") || isGameMath()); }
         boolean hasMathDiagram() {
-            return isGameMath() || this == MATH_SIN || this == MATH_COS || this == MATH_RAD || this == MATH_DEG;
+            return this == MATH_DISTANCE || this == MATH_ANGLE || this == MATH_SIN || this == MATH_COS || this == MATH_RAD || this == MATH_DEG;
         }
         boolean hasMathPreview() { return category == Category.MATH && this != MATH_RANDOM; }
         boolean hasBooleanPreview() { return category == Category.COMPARISON || category == Category.LOGIC; }
@@ -385,14 +385,6 @@ final class NodeGraph {
             String number = format(result, locale);
             if (kind == Kind.MATH_ANGLE || kind == Kind.MATH_DEG) return number + "°";
             return kind == Kind.MATH_RAD ? number + " rad" : number;
-        }
-
-        // Normalize before subtracting so extreme coordinates cannot overflow the viewport.
-        static double fraction(double value, double low, double high) {
-            if (low == high) return 0.5;
-            double span = high - low;
-            if (Double.isFinite(span)) return (value - low) / span;
-            return (value / 2 - low / 2) / (high / 2 - low / 2);
         }
     }
 

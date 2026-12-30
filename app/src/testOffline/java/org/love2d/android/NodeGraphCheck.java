@@ -172,7 +172,13 @@ public final class NodeGraphCheck {
             draft[0] = "-";
             require(node.mathSample(draft) == null, "No stale plot while editing " + kind);
         }
-        require(count == 8, "Eight visual math operations");
+        require(count == 6, "Six visual math operations");
+        for (var kind : new NodeGraph.Kind[]{NodeGraph.Kind.MATH_CLAMP, NodeGraph.Kind.MATH_LERP}) {
+            require(!kind.hasMathDiagram() && kind.hasMathPreview(), "Numeric preview only for " + kind);
+            var node = graph.add(kind, 0, 0);
+            String input = kind == NodeGraph.Kind.MATH_LERP ? "1" : "150";
+            require("100".equals(node.previewMath(new String[]{"0", "100", input})), "Live result for " + kind);
+        }
         var degrees = graph.add(NodeGraph.Kind.MATH_DEG, 0, 0);
         var literal = graph.add(NodeGraph.Kind.NUMBER, 0, 0);
         var variable = graph.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
@@ -189,8 +195,6 @@ public final class NodeGraphCheck {
         require("3,14 rad".equals(radians.mathSample(new String[]{"180"}).label(pt)), "Radian unit");
         require("1E-8".equals(NodeGraph.MathSample.format(1e-8, pt))
                 && "0".equals(NodeGraph.MathSample.format(-0.0, pt)), "Tiny and negative zero display");
-        require(NodeGraph.MathSample.fraction(0, -1e308, 1e308) == 0.5
-                && NodeGraph.MathSample.fraction(5, 5, 5) == 0.5, "Extreme and collapsed ranges");
     }
 
     private static void checkGameMath() {

@@ -75,7 +75,6 @@ final class NodeMathPreview extends LinearLayout {
             if (sample != null) {
                 switch (sample.kind()) {
                     case MATH_DISTANCE: distance(c, w, h); break;
-                    case MATH_CLAMP: case MATH_LERP: range(c, w, h); break;
                     default: rotation(c, w, h);
                 }
             }
@@ -98,10 +97,7 @@ final class NodeMathPreview extends LinearLayout {
 
         // Keep a fixed scale through most of the plot, easing into the available margin.
         private static double fit(double value, double limit) {
-            return fit(value, limit, limit * 0.65);
-        }
-
-        private static double fit(double value, double limit, double linear) {
+            double linear = limit * 0.65;
             if (!Double.isFinite(value)) return Math.copySign(limit, value);
             if (Math.abs(value) <= linear) return value;
             double margin = limit - linear;
@@ -133,29 +129,6 @@ final class NodeMathPreview extends LinearLayout {
             }
             dot(c, cx - x, cy - y, Workspace.COLOR_TEXT);
             dot(c, cx + x, cy + y, Workspace.COLOR_FOLDER);
-        }
-
-        private void range(Canvas c, float w, float h) {
-            double[] a = sample.inputs();
-            float cx = w / 2, y = h / 2, radius = cx - 12;
-            if (a[0] == a[1]) {
-                dot(c, cx, y, Workspace.COLOR_FOLDER);
-                return;
-            }
-            double low = Math.min(a[0], a[1]), high = Math.max(a[0], a[1]);
-            double progress = sample.kind() == NodeGraph.Kind.MATH_LERP
-                    ? (a[0] < a[1] ? a[2] : 1 - a[2])
-                    : NodeGraph.MathSample.fraction(sample.result(), low, high);
-            // Scale the interval like distance, reserving space beyond both endpoints.
-            float span = (float) fit(high - low, radius * 0.8);
-            double offset = (2.0 * span) * (progress - 0.5);
-            float x = cx + (float) fit(offset, radius, span);
-            float start = sample.kind() == NodeGraph.Kind.MATH_LERP && a[0] > a[1] ? cx + span : cx - span;
-            line(c, cx - span, y, cx + span, y, Workspace.COLOR_MUTED, 2);
-            line(c, start, y, x, y, Workspace.COLOR_FOLDER, 2);
-            line(c, cx - span, y - 6, cx - span, y + 6, Workspace.COLOR_TEXT, 1.5f);
-            line(c, cx + span, y - 6, cx + span, y + 6, Workspace.COLOR_TEXT, 1.5f);
-            dot(c, x, y, Workspace.COLOR_FOLDER);
         }
 
         private void rotation(Canvas c, float w, float h) {
