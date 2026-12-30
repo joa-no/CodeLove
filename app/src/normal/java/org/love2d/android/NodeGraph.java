@@ -597,6 +597,15 @@ final class NodeGraph {
             if (validatedParameter(kind, port, value) != null) fallbacks[port] = value;
         }
 
+        // A connected input can hide a fallback that no longer fits the other operand.
+        // Only repair the input being exposed; never alter the untouched operand.
+        void repairArithmeticDefault(int port) {
+            if (!kind.isGuardedArithmetic() || arithmeticIssue(fallbacks) == null) return;
+            String previous = fallbacks[port];
+            fallbacks[port] = kind == Kind.POWER || port == 1 ? "1" : "0";
+            if (arithmeticIssue(fallbacks) != null) fallbacks[port] = previous;
+        }
+
         /** Isolated arithmetic preview; never evaluate variables, other nodes or Lua. */
         MathSample mathSample(String[] draft) {
             if (!kind.hasMathPreview() || draft == null || draft.length != kind.inputCount()) return null;
@@ -1058,6 +1067,8 @@ final class NodeGraph {
         copy.resultCount = original.resultCount;
         System.arraycopy(original.fallbacks, 0, copy.fallbacks, 0, original.fallbacks.length);
         if (copy.kind == Kind.MATH_RANDOM) copy.repairRandomDefault(original.sources[0] != null ? 0 : 1);
+        if (copy.kind.isGuardedArithmetic()) for (int port = 0; port < copy.sources.length; port++)
+            if (original.sources[port] != null) copy.repairArithmeticDefault(port);
         return copy;
     }
 
@@ -1269,6 +1280,7 @@ final class NodeGraph {
             node.sources[port] = null;
             node.sourceResults[port] = 0;
             node.repairRandomDefault(port);
+            node.repairArithmeticDefault(port);
             codeChanged();
         }
     }

@@ -97,6 +97,21 @@ final class NodeParameterDialogs {
     /** Shared compact form for configurable families; variants are detached until Apply. */
     private void showVariantParameters(NodeGraph current, NodeGraph.Node node) {
         final NodeGraph.Kind originalKind = node.kind;
+        final NodeGraph.Node initialDraft = current.variantDraft(node, originalKind);
+        if (initialDraft == null) {
+            // Older diagrams can retain a touch ID edge that today's typed ports reject.
+            // Leave the diagram intact and let the user disconnect the edge.
+            for (int port = 0; port < originalKind.inputCount(); port++) {
+                NodeGraph.Node source = node.dataSource(port);
+                if (source != null && source.resultType(node.sourceResult(port)) == NodeGraph.ValueType.TOUCH_ID
+                        && !originalKind.inputAt(port).type.accepts(NodeGraph.ValueType.TOUCH_ID)) {
+                    CodeLoveNotice.show(activity, R.string.cl_node_touch_id_invalid);
+                    return;
+                }
+            }
+            CodeLoveNotice.show(activity, R.string.cl_node_variant_connected);
+            return;
+        }
         final String originalName = node.text();
         final boolean named = originalKind.hasNamedParameter();
         final boolean change = originalKind.isVariableChange();
@@ -118,7 +133,7 @@ final class NodeParameterDialogs {
             originalSources[i] = node.dataSource(i);
         }
         final NodeGraph.Kind[] chosen = {originalKind};
-        final NodeGraph.Node[] draftNode = {current.variantDraft(node, originalKind)};
+        final NodeGraph.Node[] draftNode = {initialDraft};
         final String[][] values = {originalInputs.clone()};
         final String[] name = {originalName};
         final java.util.List<NodeGraph.Property> originalProperties = node.properties();

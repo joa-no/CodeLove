@@ -487,7 +487,12 @@ public final class NodeGraphStoreCheck {
             throw new AssertionError("Mismatched source cannot authorize cleanup of invalid graph");
         } catch (IOException expected) {}
         var add = old.nodes().get(1);
+        require(old.variantDraft(add, add.kind) == null && !old.isDirty()
+                && add.dataSource(0) == old.nodes().get(0) && add.inputText(0).equals("0"),
+                "An incompatible legacy edge prevents a parameter draft without altering the graph");
         old.disconnectDataInput(add);
+        require(old.variantDraft(add, add.kind) != null && old.preview().isRunnable()
+                && add.inputText(0).equals("0"), "Parameters become available after disconnecting the legacy edge");
         require(old.connectData(old.nodes().get(0), add, 0, 1) && old.preview().isRunnable()
                 && NodeGraphStore.decode(NodeGraphStore.encode(old)).preview().code.contains("(x) + (0)"),
                 "Rewire to X after reopening");
@@ -778,6 +783,63 @@ public final class NodeGraphStoreCheck {
                 && NodeGraphStore.encode(old).startsWith("CLNODE11\n"), "Programming edit upgrades guards");
     }
 
+    private static void checkExposedArithmeticDefaults() throws Exception {
+        var g = new NodeGraph();
+        var power = g.add(NodeGraph.Kind.POWER, 0, 0);
+        var dynamic = g.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), log) && g.connectData(power, log)
+                && g.setParameters(power, null, new String[]{"-4", "2"})
+                && g.connectData(dynamic, power, 0) && g.setInputText(power, 1, "0.5"),
+                "Power with an incompatible hidden base");
+        g = NodeGraphStore.decode(NodeGraphStore.encode(g));
+        power = g.nodes().get(0);
+        dynamic = g.nodes().get(1);
+        require(!g.isDirty() && power.inputText(0).equals("-4") && g.preview().isRunnable(),
+                "Reopening preserves hidden fallback and connections");
+        var copy = g.duplicate(power, 1, 1);
+        require(copy.inputText(0).equals("1") && copy.inputText(1).equals("0.5")
+                && copy.dataSource(0) == null && power.dataSource(0) == dynamic
+                && power.inputText(0).equals("-4") && g.preview().isRunnable(),
+                "Duplicating repairs only the exposed invalid base");
+        g.disconnectDataInput(power, 0);
+        require(power.inputText(0).equals("1") && power.inputText(1).equals("0.5")
+                && g.preview().isRunnable(), "Disconnect repairs the exposed invalid base");
+        require(NodeGraphStore.decode(NodeGraphStore.encode(g)).preview().code.equals(g.preview().code),
+                "Repaired power survives reopening");
+
+        require(g.setParameters(power, null, new String[]{"4", "0.5"})
+                && g.connectData(dynamic, power, 1) && g.setInputText(power, 0, "-4"),
+                "Power with an incompatible hidden exponent");
+        require(g.remove(dynamic) && power.inputText(0).equals("-4") && power.inputText(1).equals("1")
+                && g.preview().isRunnable(), "Deleting a source also repairs its exposed exponent");
+
+        dynamic = g.add(NodeGraph.Kind.GET_NUMBER, 0, 0);
+        require(g.setParameters(power, null, new String[]{"4", "2"}) && g.connectData(dynamic, power, 0),
+                "Power with compatible hidden base");
+        copy = g.duplicate(power, 1, 1);
+        g.disconnectDataInput(power, 0);
+        require(copy.inputText(0).equals("4") && copy.inputText(1).equals("2")
+                && power.inputText(0).equals("4") && power.inputText(1).equals("2"),
+                "Valid defaults remain unchanged");
+
+        var divide = g.add(NodeGraph.Kind.DIVIDE, 0, 0);
+        require(g.setParameters(divide, null, new String[]{"1e308", "2"})
+                && g.connectData(dynamic, divide, 0) && g.setInputText(divide, 1, "1e-308"),
+                "Division with overflowing hidden numerator");
+        copy = g.duplicate(divide, 1, 1);
+        g.disconnectDataInput(divide, 0);
+        require(copy.inputText(0).equals("0") && copy.inputText(1).equals("1e-308")
+                && divide.inputText(0).equals("0") && divide.inputText(1).equals("1e-308")
+                && g.preview().isRunnable(), "Repair overflow by changing only the exposed numerator");
+        require(g.setParameters(divide, null, new String[]{"1", "1e-308"})
+                && g.connectData(dynamic, divide, 1) && g.setInputText(divide, 0, "1e308"),
+                "Division with overflowing hidden divisor");
+        g.disconnectDataInput(divide, 1);
+        require(divide.inputText(0).equals("1e308") && divide.inputText(1).equals("1")
+                && g.preview().isRunnable(), "Repair overflow by changing only the exposed divisor");
+    }
+
     private static void checkForwardedId() throws Exception {
         var g = new NodeGraph();
         var def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
@@ -826,6 +888,7 @@ public final class NodeGraphStoreCheck {
         checkNumericDomains();
         checkTableReferenceProtection();
         checkArithmeticGuards();
+        checkExposedArithmeticDefaults();
         checkForwardedId();
         checkTouchIdType();
         checkParameterScope();
