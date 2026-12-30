@@ -454,6 +454,7 @@
     <string name="cl_node_math_max">Máximo</string>
     <string name="cl_node_math_random">Número aleatorio</string>
     <string name="cl_node_math_radians">Introduce el ángulo en radianes. La salida es un número.</string>
+    <string name="cl_node_property_conflict">Comprueba si hay tablas con el mismo nombre o propiedades en uso antes de eliminarlas o cambiar su tipo.</string>
     <string name="cl_node_math_bounds">Usa límites enteros con mínimo ≤ máximo. Se incluyen ambos límites.</string>
     <string name="cl_node_math_nonnegative">Usa un número mayor o igual a cero.</string>
     <string name="cl_node_math_function">Conecta el resultado numérico a otro nodo.</string>

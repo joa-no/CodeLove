@@ -517,7 +517,108 @@ public final class NodeGraphStoreCheck {
                 && g.parameterScope(reader).isEmpty(), "No function parameters in event actions");
     }
 
+    private static void checkRandomBounds() throws Exception {
+        var g = new NodeGraph();
+        var random = g.add(NodeGraph.Kind.MATH_RANDOM, 0, 0);
+        var number = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), log) && g.connectData(random, log)
+                && g.setText(number, "1.5"), "Random fixture");
+        g.markSaved();
+        require(!g.connectData(number, random, 1) && g.newConnectionInput(number, 0, random.kind) == -2
+                && !g.isDirty(), "Decimal bounds rejected before linking");
+        require(g.setText(number, "10") && !g.connectData(number, random, 0) && g.connectData(number, random, 1)
+                && g.setParameters(random, null, new String[]{"9", "6"}), "Use effective upper bound");
+        var copy = g.duplicate(random, 1, 1);
+        require(copy.inputText(1).equals("9") && g.preview().isRunnable(), "Repair duplicated interval");
+        require(g.setText(number, "2.5") && g.preview().functionIssue == NodeGraph.FunctionIssue.RANDOM_BOUNDS
+                && !NodeGraphStore.obsoleteForSource(NodeGraphStore.encode(g), g.sourceForBinding()),
+                "Edited invalid bound blocks execution without losing the diagram");
+        g.disconnectDataInput(random, 1);
+        require(random.inputText(1).equals("9") && g.preview().isRunnable(), "Repair disconnected interval");
+        var add = g.add(NodeGraph.Kind.ADD, 1, 0);
+        require(g.connectData(number, add) && g.connectData(add, random, 1), "Computed upper bound");
+        String raw = NodeGraphStore.encode(g);
+        String lua = g.preview().code;
+        require(raw.startsWith("CLNODE9\n") && lua.contains("_cl_random(9, ")
+                && NodeGraphStore.decode(raw).preview().code.equals(lua), "Dynamic interval guard");
+        g.retainLegacyRandom();
+        String legacy = NodeGraphStore.encode(g);
+        var old = NodeGraphStore.decode(legacy);
+        require(!old.preview().code.contains("_cl_random") && !NodeGraphStore.obsoleteForSource(legacy, old.preview().code)
+                && old.setText(old.nodes().get(1), "3") && old.preview().code.contains("_cl_random"),
+                "Keep legacy Lua until the first programming edit");
+    }
+
+    private static void checkPropertyRename() throws Exception {
+        var g = new NodeGraph();
+        var table = g.add(NodeGraph.Kind.SET_TABLE, 0, 0);
+        var read = g.add(NodeGraph.Kind.GET_NUMBER, 0, 1);
+        var change = g.add(NodeGraph.Kind.INCREASE_VARIABLE, 0, 2);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 3);
+        var x = new NodeGraph.Property("x", NodeGraph.ValueType.NUMBER, "5");
+        var y = new NodeGraph.Property("y", NodeGraph.ValueType.NUMBER, "5");
+        require(g.connect(g.add(NodeGraph.Kind.LOAD, 0, 4), table) && g.connect(table, change)
+                && g.connect(change, log) && g.connectData(read, log)
+                && g.setVariantParameters(table, table.kind, "player", new String[0], java.util.List.of(x))
+                && g.setText(read, "player.x") && g.setText(change, "player.x"), "Property fixture");
+        g.markSaved();
+        require(!g.setVariantParameters(table, table.kind, "player", new String[0], java.util.List.of())
+                && !g.isDirty(), "Cannot remove a property in use");
+        require(g.setVariantParameters(table, table.kind, "player", new String[0], java.util.List.of(y))
+                && read.text().equals("player.y") && change.text().equals("player.y")
+                && NodeGraphStore.decode(NodeGraphStore.encode(g)).preview().code.equals(g.preview().code),
+                "Rename readers and writers together");
+        var copy = g.duplicate(table, 1, 1);
+        require(g.setVariantParameters(copy, copy.kind, "other", new String[0], java.util.List.of(x))
+                && read.text().equals("player.y"), "Renaming a duplicate preserves original references");
+    }
+
+    private static void checkForwardedId() throws Exception {
+        var g = new NodeGraph();
+        var def = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 0, 0);
+        var param = g.add(NodeGraph.Kind.PARAMETER, 0, 0);
+        var ret = g.add(NodeGraph.Kind.RETURN_2, 0, 0);
+        var num = g.add(NodeGraph.Kind.NUMBER, 0, 0);
+        var touch = g.add(NodeGraph.Kind.TOUCH_PRESSED, 0, 0);
+        var call = g.add(NodeGraph.Kind.CALL_FUNCTION_ARG, 0, 0);
+        var sum = g.add(NodeGraph.Kind.ADD, 0, 0);
+        var log = g.add(NodeGraph.Kind.PRINT, 0, 0);
+        require(g.editFunction(def, "pair(a)") && g.setText(param, "a") && g.connect(def, ret)
+                && g.connectData(num, ret) && g.connectData(param, ret, 1) && g.setText(call, "pair")
+                && g.setResultCount(call, 2) && g.connect(touch, call) && g.connectData(touch, call)
+                && g.connect(call, log) && g.connectData(sum, log) && g.connectData(call, sum, 0, 1),
+                "Touch forwarding fixture");
+        require(NodeGraphStore.decode(NodeGraphStore.encode(g)).preview().functionIssue == NodeGraph.FunctionIssue.TOUCH_ID,
+                "Track ID through the second return value");
+        g.disconnectDataInput(sum);
+        require(g.connectData(call, sum) && g.preview().isRunnable(), "First return remains numeric");
+        var second = g.add(NodeGraph.Kind.CALL_FUNCTION_ARG, 0, 0);
+        require(g.setText(second, "pair") && g.setResultCount(second, 2) && g.connectData(num, second)
+                && g.connect(g.add(NodeGraph.Kind.LOAD, 0, 0), second)
+                && g.connect(second, g.add(NodeGraph.Kind.PRINT, 0, 0)), "Independent call");
+        var calc = g.add(NodeGraph.Kind.ADD, 0, 0);
+        require(g.connectData(second, calc, 0, 1) && g.connectData(calc, second.next)
+                && g.preview().isRunnable(), "Distinct calls retain their own types");
+        var wrapper = g.add(NodeGraph.Kind.DEFINE_FUNCTION, 1, 0);
+        var nested = g.add(NodeGraph.Kind.CALL_FUNCTION_ARG, 1, 1);
+        var inner = g.add(NodeGraph.Kind.ADD, 1, 2);
+        var branch = g.add(NodeGraph.Kind.IF, 1, 3);
+        var result = g.add(NodeGraph.Kind.RETURN, 1, 4);
+        require(g.editFunction(wrapper, "wrapper(a)") && g.setText(nested, "pair")
+                && g.setResultCount(nested, 2) && g.connect(wrapper, branch) && g.connect(branch, nested, 1)
+                && g.connect(nested, result) && g.connectData(param, nested)
+                && g.connectData(nested, inner, 0, 1) && g.connectData(inner, result)
+                && g.setText(call, "wrapper") && g.preview().functionIssue == NodeGraph.FunctionIssue.TOUCH_ID,
+                "Detect a typed operation inside a nested branch");
+        g.disconnectDataInput(nested);
+        require(g.connectData(num, nested) && g.preview().isRunnable(), "Unused ID is safe");
+    }
+
     public static void main(String[] args) throws Exception {
+        checkRandomBounds();
+        checkPropertyRename();
+        checkForwardedId();
         checkTouchIdType();
         checkParameterScope();
         checkFunctionEdits();

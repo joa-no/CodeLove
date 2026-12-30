@@ -511,10 +511,40 @@ final class NodeGraph {
             return (rgba >>> 8) | (rgba << 24);
         }
         boolean validMathRange(String[] draft) {
-            if (kind != Kind.MATH_RANDOM || sources[0] != null || sources[1] != null) return true;
-            String low = validatedParameter(kind, 0, draft[0]);
-            String high = validatedParameter(kind, 1, draft[1]);
-            return low != null && high != null && Double.parseDouble(low) <= Double.parseDouble(high);
+            return validMathRange(draft, -1, null);
+        }
+
+        private boolean validMathRange(String[] draft, int replacement, Node candidate) {
+            if (kind != Kind.MATH_RANDOM) return true;
+            double low = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < 2; i++) {
+                Node source = i == replacement ? candidate : sources[i];
+                if (source != null && source.kind != Kind.NUMBER) continue;
+                String value = validatedParameter(kind, i, source == null ? draft[i] : source.text);
+                if (value == null) return false;
+                double bound = Double.parseDouble(value);
+                if (bound < low) return false;
+                low = bound;
+            }
+            return true;
+        }
+
+        boolean acceptsBound(int port, Node source) {
+            return validMathRange(fallbacks, port, source);
+        }
+
+        boolean dynamicRandom() {
+            return kind == Kind.MATH_RANDOM && ((sources[0] != null && sources[0].kind != Kind.NUMBER)
+                    || (sources[1] != null && sources[1].kind != Kind.NUMBER));
+        }
+
+        // Keep the untouched endpoint when a hidden default becomes visible again.
+        void repairRandomDefault(int port) {
+            if (kind != Kind.MATH_RANDOM || validMathRange(fallbacks)) return;
+            int other = 1 - port;
+            Node source = sources[other];
+            String value = source == null ? fallbacks[other] : source.text;
+            if (validatedParameter(kind, port, value) != null) fallbacks[port] = value;
         }
 
         /** Isolated arithmetic preview; never evaluate variables, other nodes or Lua. */
@@ -887,12 +917,18 @@ final class NodeGraph {
     private boolean dirty;
     // CLNODE1–5 retain their original generated Lua until a programming edit.
     private boolean legacyEvaluation;
+    private boolean legacyRandom;
+    void retainLegacyRandom() { legacyRandom = true; }
+    boolean usesRandomGuard() {
+        return !legacyRandom && nodes.stream().anyMatch(Node::dynamicRandom);
+    }
     boolean isDirty() { return dirty; }
     void markSaved() { dirty = false; }
     void retainLegacyEvaluation() { legacyEvaluation = true; }
 
     private void codeChanged() {
         legacyEvaluation = false;
+        legacyRandom = false;
         dirty = true;
     }
 
@@ -959,6 +995,7 @@ final class NodeGraph {
         copy.properties = original.properties;
         copy.resultCount = original.resultCount;
         System.arraycopy(original.fallbacks, 0, copy.fallbacks, 0, original.fallbacks.length);
+        if (copy.kind == Kind.MATH_RANDOM) copy.repairRandomDefault(original.sources[0] != null ? 0 : 1);
         return copy;
     }
 
@@ -969,7 +1006,8 @@ final class NodeGraph {
             return -2;
         if (source.isDataOutput(output)) {
             for (int i = 0; i < kind.inputCount(); i++)
-                if (kind.inputAt(i).type.accepts(source.outputType(output))) return i;
+                if (kind.inputAt(i).type.accepts(source.outputType(output))
+                        && (kind != Kind.MATH_RANDOM || new Node(kind, 0, 0).acceptsBound(i, source))) return i;
         } else if (output >= 0 && output < source.kind.executionOutputCount()
                 && source.executionTarget(output) == null && kind.input) return -1;
         return -2;
@@ -985,6 +1023,7 @@ final class NodeGraph {
         } else if (input != -1) return null;
         Node node = new Node(kind, x, y);
         if (source.isDataOutput(output)) {
+            if (!node.acceptsBound(input, source)) return null;
             node.sources[input] = source;
             node.sourceResults[input] = output - source.kind.dataOutputPort();
         }
@@ -1048,6 +1087,7 @@ final class NodeGraph {
                 || !nodes.contains(to) || port < 0 || port >= to.kind.inputCount()) return false;
         ValueType output = from.resultType(result);
         if (!to.kind.inputAt(port).type.accepts(output) && !(restoring && output == ValueType.TOUCH_ID)) return false;
+        if (!restoring && !to.acceptsBound(port, from)) return false;
         if (to.sources[port] == from) return to.sourceResults[port] == result;
         if (to.sources[port] != null || dependsOn(from, to, new java.util.HashSet<>())) return false;
         to.sources[port] = from;
@@ -1154,6 +1194,7 @@ final class NodeGraph {
         if (nodes.contains(node) && port >= 0 && port < node.sources.length && node.sources[port] != null) {
             node.sources[port] = null;
             node.sourceResults[port] = 0;
+            node.repairRandomDefault(port);
             codeChanged();
         }
     }
@@ -1508,6 +1549,39 @@ final class NodeGraph {
     }
 
     boolean setVariantParameters(Node node, Kind kind, String name, String[] inputs, List<Property> properties) {
+        List<Property> origins = node != null && properties != null && node.properties.size() == properties.size()
+                ? node.properties : properties;
+        return setVariantParameters(node, kind, name, inputs, properties, origins);
+    }
+
+    // The dialog retains each original row across renames, deletions and insertions.
+    private boolean updateReferences(Node table, String name, List<Property> fields, List<Property> origins) {
+        if (fields.size() != origins.size()) return false;
+        boolean shared = false;
+        for (Node other : nodes) if (other != table && other.kind == Kind.SET_TABLE) {
+            if (!table.text.equals(name) && other.text.equals(name)) return false;
+            if (other.text.equals(table.text)) shared = true;
+        }
+        // A copied declaration does not own references to the original.
+        if (shared) return !table.text.equals(name) || table.properties.equals(fields);
+        java.util.Map<String, String> paths = new java.util.HashMap<>();
+        for (Property old : table.properties) {
+            int i = origins.indexOf(old);
+            String path = table.text + "." + old.name;
+            if (i < 0 || fields.get(i).type != old.type) {
+                for (Node use : nodes) if (use.kind.isVariable() && use.text.equals(path)) return false;
+            } else {
+                String target = name + "." + fields.get(i).name;
+                if (validatedParameter(Kind.GET_NUMBER, -1, target) == null) return false;
+                paths.put(path, target);
+            }
+        }
+        for (Node use : nodes) if (use.kind.isVariable()) use.text = paths.getOrDefault(use.text, use.text);
+        return true;
+    }
+
+    boolean setVariantParameters(Node node, Kind kind, String name, String[] inputs,
+                                 List<Property> properties, List<Property> origins) {
         if (!validProperties(properties) || (kind != Kind.SET_TABLE && !properties.isEmpty())) return false;
         Node draft = variantDraft(node, kind);
         if (draft == null || inputs == null || inputs.length != kind.inputCount()) return false;
@@ -1525,6 +1599,8 @@ final class NodeGraph {
         }
         if (node.kind != kind || !node.text.equals(validName) || !node.properties.equals(properties)
                 || !java.util.Arrays.equals(node.fallbacks, valid)) {
+            if (node.kind == Kind.SET_TABLE && kind == Kind.SET_TABLE && !node.properties.isEmpty()
+                    && !updateReferences(node, validName, properties, origins)) return false;
             node.kind = kind;
             node.text = validName;
             node.properties = properties.isEmpty() ? Collections.emptyList()
@@ -1648,7 +1724,7 @@ final class NodeGraph {
         return false;
     }
 
-    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT, TOUCH_ID }
+    enum FunctionIssue { DUPLICATE, ARITY, PARAMETER, RETURN, RESULT, TOUCH_ID, RANDOM_BOUNDS }
 
     private FunctionIssue functionIssue() {
         boolean present = false;
@@ -1703,13 +1779,89 @@ final class NodeGraph {
     }
 
     /** Generate deterministic Lua from event and function execution chains. */
+    // Each result tracks which arguments it can forward. The last slot tracks
+    // arguments used by typed inputs. Substitute separately at each call site.
+    private static final class TouchFlow {
+        static final int ID = 1 << MAX_ARGUMENTS;
+        final java.util.Map<String, int[]> functions = new java.util.HashMap<>();
+        final java.util.Map<Node, int[]> calls = new java.util.HashMap<>();
+        final java.util.Set<Node> visited = new java.util.HashSet<>();
+        List<String> names;
+        int[] effects;
+
+        boolean unsafe(List<Node> nodes) {
+            for (Node n : nodes) if (n.kind == Kind.DEFINE_FUNCTION)
+                functions.put(n.functionName(), new int[MAX_RESULTS + 1]);
+            if (functions.isEmpty()) return false;
+            // Recursive calls can only add bits, so iteration always converges.
+            boolean changed;
+            do {
+                changed = false;
+                for (Node root : nodes) if (root.kind.isRoot()) {
+                    calls.clear();
+                    visited.clear();
+                    names = root.kind.isEvent() ? Collections.emptyList() : root.parameterNames();
+                    effects = new int[MAX_RESULTS + 1];
+                    chain(root.next);
+                    if ((effects[MAX_RESULTS] & ID) != 0) return true;
+                    if (root.kind.isEvent()) continue;
+                    int[] summary = functions.get(root.functionName());
+                    for (int i = 0; i < summary.length; i++) {
+                        if ((effects[i] & ~summary[i]) != 0) changed = true;
+                        summary[i] |= effects[i];
+                    }
+                }
+            } while (changed);
+            return false;
+        }
+
+        void chain(Node first) {
+            for (Node action = first; action != null; action = action.next) {
+                inspect(action);
+                for (int i = 1; i < action.kind.executionOutputCount(); i++) chain(action.executionTarget(i));
+            }
+        }
+
+        void inspect(Node node) {
+            if (!visited.add(node)) return;
+            int[] summary = node.kind.isCall() ? functions.get(node.text) : null;
+            int[] outputs = summary == null ? null : new int[MAX_RESULTS + 1];
+            for (int i = 0; i < node.sources.length; i++) {
+                Node source = node.sources[i];
+                if (source == null) continue;
+                int result = node.sourceResults[i];
+                int mask = 0;
+                if (source.resultType(result) == ValueType.TOUCH_ID) mask = ID;
+                else if (source.kind == Kind.PARAMETER) {
+                    int index = names.indexOf(source.text);
+                    if (index >= 0) mask = 1 << index;
+                } else if (calls.containsKey(source)) mask = calls.get(source)[result];
+                else if (source.kind.isValue()) inspect(source);
+                if (!node.kind.inputAt(i).type.accepts(ValueType.TOUCH_ID)) effects[MAX_RESULTS] |= mask;
+                if (node.kind.isReturn()) effects[i] |= mask;
+                if (summary != null) for (int j = 0; j < summary.length; j++)
+                    if ((summary[j] & (1 << i)) != 0) outputs[j] |= mask;
+            }
+            if (summary != null) {
+                calls.put(node, outputs);
+                effects[MAX_RESULTS] |= outputs[MAX_RESULTS];
+            }
+        }
+    }
+
     Preview preview() {
+        boolean checkCalls = false;
+        for (Node node : nodes) if (!node.validMathRange(node.fallbacks))
+            return new Preview("", 0, false, false, FunctionIssue.RANDOM_BOUNDS);
         for (Node node : nodes) for (int i = 0; i < node.sources.length; i++) {
             Node source = node.sources[i];
-            if (source != null && source.resultType(node.sourceResults[i]) == ValueType.TOUCH_ID
-                    && !node.kind.inputAt(i).type.accepts(ValueType.TOUCH_ID))
+            if (source == null || source.resultType(node.sourceResults[i]) != ValueType.TOUCH_ID) continue;
+            if (node.kind.isCall()) checkCalls = true;
+            if (!node.kind.inputAt(i).type.accepts(ValueType.TOUCH_ID))
                 return new Preview("", 0, false, false, FunctionIssue.TOUCH_ID);
         }
+        if (checkCalls && new TouchFlow().unsafe(nodes))
+            return new Preview("", 0, false, false, FunctionIssue.TOUCH_ID);
         return sourcePreview();
     }
 
@@ -1726,7 +1878,7 @@ final class NodeGraph {
         java.util.EnumSet<Kind> helpers = java.util.EnumSet.noneOf(Kind.class);
         boolean selectedFrames = false, fields = false, functions = false, results = false;
         for (Node node : nodes) {
-            if (node.kind.isGameMath()) helpers.add(node.kind);
+            if (node.kind.isGameMath() || (!legacyRandom && node.dynamicRandom())) helpers.add(node.kind);
             if (node.kind.input) disconnected++;
             if (node.kind == Kind.DEFINE_FUNCTION) functions = true;
             if (node.kind.isCall() && hasDataConsumers(node)) results = true;
@@ -1895,6 +2047,10 @@ final class NodeGraph {
     }
 
     private static void emitMathHelpers(StringBuilder code, java.util.EnumSet<Kind> helpers) {
+        if (helpers.contains(Kind.MATH_RANDOM))
+            code.append("local function _cl_random(a, b)\n")
+                .append("    a, b = math.floor(a), math.floor(b)\n")
+                .append("    return math.random(math.min(a, b), math.max(a, b))\nend\n");
         if (helpers.contains(Kind.MATH_DISTANCE))
             code.append("local function _cl_distance(x1, y1, x2, y2)\n")
                 .append("    local dx, dy = math.abs(x2 - x1), math.abs(y2 - y1)\n")
@@ -2189,6 +2345,10 @@ final class NodeGraph {
 
         private void appendCalculation(Node node, String[] args) {
             if (node.kind.isMathFunction()) {
+                if (!legacyRandom && node.dynamicRandom()) {
+                    code.append("_cl_random(").append(String.join(", ", args)).append(')');
+                    return;
+                }
                 if (node.kind.isGameMath()) code.append("_cl_");
                 code.append(node.kind.title).append('(').append(String.join(", ", args)).append(')');
                 return;

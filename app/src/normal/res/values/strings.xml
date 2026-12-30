@@ -454,6 +454,7 @@
     <string name="cl_node_math_max">Maximum</string>
     <string name="cl_node_math_random">Random integer</string>
     <string name="cl_node_math_radians">Enter an angle in radians. The output is a number.</string>
+    <string name="cl_node_property_conflict">Check for duplicate table names or properties in use before removing them or changing their type.</string>
     <string name="cl_node_math_bounds">Use integer bounds, with minimum ≤ maximum. Both endpoints are included.</string>
     <string name="cl_node_math_nonnegative">Use a number greater than or equal to zero.</string>
     <string name="cl_node_math_function">Connect the numeric result to another node.</string>

@@ -122,6 +122,7 @@ final class NodeParameterDialogs {
         final String[][] values = {originalInputs.clone()};
         final String[] name = {originalName};
         final java.util.List<NodeGraph.Property> originalProperties = node.properties();
+        final java.util.ArrayList<NodeGraph.Property> origins = new java.util.ArrayList<>(originalProperties);
         final java.util.ArrayList<NodeGraph.Property> properties = new java.util.ArrayList<>(originalProperties);
         final java.util.EnumMap<NodeGraph.Kind, String[]> remembered = new java.util.EnumMap<>(NodeGraph.Kind.class);
         Dialog dialog = new CodeLoveNotice.HostDialog(activity);
@@ -217,7 +218,7 @@ final class NodeParameterDialogs {
                         ? View.GONE : View.VISIBLE);
             }
             if (kind == NodeGraph.Kind.SET_TABLE) {
-                showProperties(dialog, fieldsBox, properties, validate);
+                showProperties(dialog, fieldsBox, properties, origins, validate);
                 validate.run();
                 return;
             }
@@ -376,8 +377,9 @@ final class NodeParameterDialogs {
             for (int i = 0; unchanged && i < count; i++)
                 unchanged = node.dataSource(i) == originalSources[i] && node.inputText(i).equals(originalInputs[i]);
             if (!unchanged || !current.setVariantParameters(node, chosen[0], named ? name[0] : null, values[0],
-                    chosen[0] == NodeGraph.Kind.SET_TABLE ? properties : java.util.Collections.emptyList())) {
-                CodeLoveNotice.show(activity, R.string.cl_node_invalid_parameter);
+                    chosen[0] == NodeGraph.Kind.SET_TABLE ? properties : java.util.Collections.emptyList(), origins)) {
+                CodeLoveNotice.show(activity, unchanged && chosen[0] == NodeGraph.Kind.SET_TABLE
+                        ? R.string.cl_node_property_conflict : R.string.cl_node_invalid_parameter);
                 return;
             }
             if (call) current.setResultCount(node, results[0]);
@@ -445,7 +447,7 @@ final class NodeParameterDialogs {
     }
 
     private void showProperties(Dialog dialog, LinearLayout box,
-            java.util.List<NodeGraph.Property> draft, Runnable validate) {
+            java.util.List<NodeGraph.Property> draft, java.util.List<NodeGraph.Property> origins, Runnable validate) {
         LinearLayout rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         box.addView(rows);
@@ -454,12 +456,13 @@ final class NodeParameterDialogs {
         add.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
         add.setFocusable(true);
         add.setEnabled(draft.size() < NodeGraph.MAX_PROPERTIES);
-        for (NodeGraph.Property field : draft) addPropertyRow(dialog, rows, draft, field, add, validate);
+        for (NodeGraph.Property field : draft) addPropertyRow(dialog, rows, draft, origins, field, add, validate);
         add.setOnClickListener(v -> {
             if (draft.size() >= NodeGraph.MAX_PROPERTIES) return;
             NodeGraph.Property field = new NodeGraph.Property("", NodeGraph.ValueType.NUMBER, "0");
             draft.add(field);
-            EditText key = addPropertyRow(dialog, rows, draft, field, add, validate);
+            origins.add(null);
+            EditText key = addPropertyRow(dialog, rows, draft, origins, field, add, validate);
             add.setEnabled(draft.size() < NodeGraph.MAX_PROPERTIES);
             validate.run();
             key.post(key::requestFocus);
@@ -470,7 +473,7 @@ final class NodeParameterDialogs {
     }
 
     private EditText addPropertyRow(Dialog dialog, LinearLayout rows, java.util.List<NodeGraph.Property> draft,
-            NodeGraph.Property field, TextView add, Runnable validate) {
+            java.util.List<NodeGraph.Property> origins, NodeGraph.Property field, TextView add, Runnable validate) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(0, ui.dp(6), 0, ui.dp(4));
@@ -526,6 +529,7 @@ final class NodeParameterDialogs {
         boolean wide = available >= typeWidth + ui.dp(56)
                 + Math.max((int) Math.ceil(keyMin * 2.25f), (int) Math.ceil(valueMin * 2.25f / 1.25f));
         remove.setOnClickListener(v -> {
+            origins.remove(rows.indexOfChild(row));
             draft.remove(rows.indexOfChild(row));
             rows.removeView(row);
             add.setEnabled(true);

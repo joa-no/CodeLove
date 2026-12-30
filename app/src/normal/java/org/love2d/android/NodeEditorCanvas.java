@@ -416,7 +416,11 @@ final class NodeEditorCanvas extends View {
                 boolean invalidId = pending.isDataOutput(pendingOutput)
                         && pending.outputType(pendingOutput) == NodeGraph.ValueType.TOUCH_ID
                         && !target.node.kind.inputAt(target.port).type.accepts(NodeGraph.ValueType.TOUCH_ID);
-                CodeLoveNotice.show(activity, invalidId ? R.string.cl_node_touch_id_invalid : R.string.cl_node_invalid_connection);
+                boolean invalidBounds = pending.isDataOutput(pendingOutput) && pending.kind == NodeGraph.Kind.NUMBER
+                        && target.node.kind == NodeGraph.Kind.MATH_RANDOM && target.port >= 0
+                        && !target.node.acceptsBound(target.port, pending);
+                CodeLoveNotice.show(activity, invalidId ? R.string.cl_node_touch_id_invalid
+                        : invalidBounds ? R.string.cl_node_math_bounds : R.string.cl_node_invalid_connection);
             }
         }
         pending = null;
