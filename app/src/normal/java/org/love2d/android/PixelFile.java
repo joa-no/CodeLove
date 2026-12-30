@@ -73,6 +73,8 @@ final class PixelFile {
                             || !PixelDocument.validSize(info.getSize().getWidth(), info.getSize().getHeight()))
                         throw new IllegalArgumentException("Unsupported sprite");
                     decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    // Preserve straight ARGB, including RGB at low or zero alpha.
+                    decoder.setUnpremultipliedRequired(true);
                 });
         try {
             int w = bitmap.getWidth(), h = bitmap.getHeight();
@@ -129,10 +131,13 @@ final class PixelFile {
     static final class Changed extends IOException {}
 
     void save() throws IOException {
-        Bitmap image = Bitmap.createBitmap(document.pixels(), document.width(), document.height(),
-                Bitmap.Config.ARGB_8888);
+        Bitmap image = Bitmap.createBitmap(document.width(), document.height(), Bitmap.Config.ARGB_8888);
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try {
+            // The canvas has its own drawable bitmap. Encode directly from straight ARGB.
+            image.setPremultiplied(false);
+            image.setPixels(document.pixels(), 0, document.width(), 0, 0,
+                    document.width(), document.height());
             if (!image.compress(Bitmap.CompressFormat.PNG, 100, buffer)) throw new IOException("PNG encoding");
         } finally {
             image.recycle();

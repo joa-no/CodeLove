@@ -45,7 +45,8 @@ final class PixelPalettePanel {
         recent = PixelPalette.decode(prefs.getString(RECENT, ""));
         canvas.color = prefs.getInt("current", canvas.color);
         String key = prefs.getString("selected", DEFAULT);
-        select(prefs.contains(key) ? key : DEFAULT);
+        select(DEFAULT.equals(key) || RECENT.equals(key) || (key.startsWith(CUSTOM) && prefs.contains(key))
+                ? key : DEFAULT);
     }
 
     private int dp(int n) { return host.dp(n); }
