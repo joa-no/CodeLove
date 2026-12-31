@@ -179,14 +179,16 @@ final class Scene3dEditor implements AutoCloseable {
         return body;
     }
     private void buildTransforms(){
+        transformBody.setMotionEventSplittingEnabled(false);
         int[] labels={R.string.s3_position,R.string.s3_rotation,R.string.s3_scale};
         int[] axes={0xffff626d,0xff64d97c,0xff6b9bff};
         for(int group=0;group<3;group++){
             transformBody.addView(text(l(labels[group]),13,false),new LinearLayout.LayoutParams(-1,dp(23)));
-            LinearLayout row=box(false);transformBody.addView(row,new LinearLayout.LayoutParams(-1,dp(41)));
+            LinearLayout row=box(false);row.setMotionEventSplittingEnabled(false);
+            transformBody.addView(row,new LinearLayout.LayoutParams(-1,dp(41)));
             for(int axis=0;axis<3;axis++){
                 final int a=axis,k=group;
-                LinearLayout cell=box(false);cell.setPadding(dp(4),0,dp(3),0);
+                LinearLayout cell=box(false);cell.setMotionEventSplittingEnabled(false);cell.setPadding(dp(4),0,dp(3),0);
                 cell.setBackground(CodeLoveModal.background(activity,COLOR_FIELD,7,true));
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);if(axis>0)p.leftMargin=dp(4);row.addView(cell,p);
                 TextView x=text(new String[]{"X","Y","Z"}[axis],12,true);x.setTextColor(axes[axis]);cell.addView(x);
@@ -202,9 +204,80 @@ final class Scene3dEditor implements AutoCloseable {
                 cell.addView(field,new LinearLayout.LayoutParams(0,-1,1));
                 field.setOnFocusChangeListener((v,focus)->{if(!focus)commitField(k,a);});
                 field.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_DONE){finishInput();return true;}return false;});
+                // The entire axis cell is a touch target; keep native text selection while typing.
+                View.OnTouchListener scrub=new TransformScrub(k,a,field);
+                cell.setOnTouchListener(scrub);x.setOnTouchListener(scrub);field.setOnTouchListener(scrub);
             }
         }
     }
+    /** Horizontal scrub follows the same tap-to-type convention as the Node Editor. */
+    private final class TransformScrub implements View.OnTouchListener {
+        private final int group,axis;
+        private final EditText field;
+        private final int slop=ViewConfiguration.get(locale).getScaledTouchSlop();
+        private View source;
+        private Scene3dDocument.Item target;
+        private float downX,downY,initial;
+        private boolean dragging,changed,nativeTouch;
+
+        TransformScrub(int group,int axis,EditText field){this.group=group;this.axis=axis;this.field=field;}
+        private void release(){
+            if(source!=null)source.getParent().requestDisallowInterceptTouchEvent(false);
+            source=null;target=null;dragging=changed=false;
+        }
+        @Override public boolean onTouch(View v,MotionEvent event){
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN){
+                nativeTouch=false;
+                if(source!=null)release();
+                if(closed||busy||!field.isEnabled()||item()==null)return true;
+                if(v==field&&field.hasFocus()){nativeTouch=true;return false;}
+                source=v;target=item();downX=event.getRawX();downY=event.getRawY();
+                return true;
+            }
+            // A focused text field keeps Android's own cursor and selection gestures.
+            if(nativeTouch){
+                if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)nativeTouch=false;
+                return false;
+            }
+            if(source==null)return true;
+            if(source!=v)return true;
+            if(closed||busy||item()!=target){release();return true;}
+            float dx=event.getRawX()-downX,dy=event.getRawY()-downY;
+            switch(action){
+                case MotionEvent.ACTION_MOVE:
+                    if(!dragging&&Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)){
+                        finishInput();pendingPick=false;
+                        initial=values(target,group)[axis];dragging=true;
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if(dragging){
+                        double travel=Math.copySign(Math.max(0,Math.abs(dx)-slop),dx)/activity.getResources().getDisplayMetrics().density;
+                        float next=Scene3dDocument.scrubValue(group,initial,travel);
+                        if(next!=values(target,group)[axis]){
+                            if(!changed){beginChange();markTransformChanged();changed=true;}
+                            values(target,group)[axis]=next;
+                            updateTransformFields(target,group);schedule();
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    boolean tap=!dragging&&Math.abs(dx)<=slop&&Math.abs(dy)<=slop;
+                    release();
+                    if(tap){
+                        field.performClick();field.requestFocus();field.selectAll();
+                        InputMethodManager im=(InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                        if(im!=null)im.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    release();return true;
+                default:return true;
+            }
+        }
+    }
+
     private void buildMaterial(){
         LinearLayout row=box(false);materialBody.addView(row,new LinearLayout.LayoutParams(-1,dp(47)));
         texturePreview=new ImageView(locale);texturePreview.setScaleType(ImageView.ScaleType.CENTER_CROP);texturePreview.setBackground(CodeLoveModal.background(activity,COLOR_FIELD,6,true));
@@ -279,7 +352,10 @@ final class Scene3dEditor implements AutoCloseable {
         try{
             float f=Float.parseFloat(fields[k][a].getText().toString().replace(',','.'));
             if(!Scene3dDocument.validValue(k,f))throw new NumberFormatException();
-            if(values(i,k)[a]!=f){beginChange();values(i,k)[a]=f;title.setText(file.path.getName()+" •");tint(saveButton,true);undoButton.setAlpha(1);schedule();}
+            float previous=values(i,k)[a];
+            // A tap/focus cycle alone must not truncate a transform displayed with two decimals.
+            if(number(previous).contentEquals(fields[k][a].getText()))return;
+            if(previous!=f){beginChange();values(i,k)[a]=f;markTransformChanged();schedule();}
         }catch(NumberFormatException ex){fields[k][a].setText(number(values(i,k)[a]));}
     }
     private void finishInput(){
@@ -292,6 +368,10 @@ final class Scene3dEditor implements AutoCloseable {
         }
     }
     private Revision current(){return new Revision(doc.copy(),revision,selected);}
+    private void markTransformChanged(){
+        title.setText(file.path.getName()+" •");tint(saveButton,true);
+        undoButton.setAlpha(1);redoButton.setAlpha(.4f);
+    }
     private void beginChange(){
         undo.addLast(current());while(undo.size()>HISTORY_LIMIT)undo.removeFirst();
         redo.clear();revision=++nextRevision;
@@ -464,8 +544,7 @@ final class Scene3dEditor implements AutoCloseable {
                                 if(!Arrays.equals(previous,next)){
                                     if(!gestureChanged){
                                         beginChange();gestureChanged=true;
-                                        title.setText(file.path.getName()+" •");tint(saveButton,true);
-                                        undoButton.setAlpha(1);redoButton.setAlpha(.4f);
+                                        markTransformChanged();
                                     }
                                     System.arraycopy(next,0,previous,0,3);
                                     updateTransformFields(i,group);schedule();

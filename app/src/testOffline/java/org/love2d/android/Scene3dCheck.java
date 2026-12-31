@@ -74,6 +74,18 @@ public final class Scene3dCheck {
     }
     public static void main(String[] args)throws Exception{
         checkGizmos();
+        // Touch scrub increments and document bounds match manual numeric entry.
+        near(Scene3dDocument.scrubValue(0,.5f,25),.75);
+        near(Scene3dDocument.scrubValue(0,.5f,-25),.25);
+        near(Scene3dDocument.scrubValue(1,10,45),55);
+        near(Scene3dDocument.scrubValue(1,-10,-45),-55);
+        near(Scene3dDocument.scrubValue(2,1,75),1.75);
+        near(Scene3dDocument.scrubValue(2,1,-120),.01);
+        near(Scene3dDocument.scrubValue(2,99,1000),100);
+        near(Scene3dDocument.scrubValue(0,-999,-1000),-1000);
+        near(Scene3dDocument.scrubValue(1,35999,1000),36000);
+        check(Scene3dDocument.scrubValue(0,.123456f,0)==.123456f);
+        check(Scene3dDocument.scrubValue(0,.123456f,Double.NaN)==.123456f);
         Scene3dDocument d=new Scene3dDocument();
         for(Scene3dDocument.Shape shape:Scene3dDocument.Shape.values()){
             Scene3dGltf.Mesh m=Scene3dGltf.mesh(shape);

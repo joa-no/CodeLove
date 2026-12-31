@@ -42,9 +42,16 @@ final class Scene3dDocument {
         if (id != null) for (Item i : items) if (id.equals(i.id)) return i;
         return null;
     }
+    private static float maxValue(int group){return group==0?1000f:group==1?36000f:100f;}
+    private static float minValue(int group){return group==2?.01f:-maxValue(group);}
     static boolean validValue(int group, float value) {
-        return Float.isFinite(value) && (group == 2 ? value >= .01f && value <= 100f
-                : Math.abs(value) <= (group == 0 ? 1000f : 36000f));
+        return group>=0&&group<=2&&Float.isFinite(value)&&value>=minValue(group)&&value<=maxValue(group);
+    }
+    /** One degree per dp for rotation, one hundredth per dp for position and scale. */
+    static float scrubValue(int group,float initial,double travelDp){
+        if(!validValue(group,initial)||!Double.isFinite(travelDp))return initial;
+        double steps=Math.round(travelDp),step=group==1?1:.01;
+        return (float)Math.max(minValue(group),Math.min(maxValue(group),initial+steps*step));
     }
     static boolean png(byte[] data) {
         if (!(data.length >= 33 && (data[0] & 255) == 137 && data[1] == 80
