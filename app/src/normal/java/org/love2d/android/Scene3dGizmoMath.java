@@ -75,6 +75,25 @@ final class Scene3dGizmoMath {
                 }
             }
         }
+        /** Tenths of a viewport pixel relative to the model pivot, with gaps for clipped points. */
+        String snapshot(int active){
+            if(center==null)return "false";
+            StringBuilder out=new StringBuilder(128);
+            out.append('[').append((float)projection.height).append(',').append((float)density)
+                    .append(',').append(active+1);
+            for(Pt[] path:paths){
+                out.append(",[");
+                for(int k=0;k<path.length;k++){
+                    if(k>0)out.append(',');
+                    Pt p=path[k];
+                    if(p==null)out.append("false,false");
+                    else out.append(Math.round((p.x-center.x)*10)).append(',')
+                            .append(Math.round((p.y-center.y)*10));
+                }
+                out.append(']');
+            }
+            return out.append(']').toString();
+        }
         int hit(Pt touch){
             if(center==null||touch.distance(center)<12*density)return -1;
             int best=-1;double distance=16*density;

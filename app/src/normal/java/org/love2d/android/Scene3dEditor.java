@@ -54,7 +54,7 @@ final class Scene3dEditor implements AutoCloseable {
     private void publishState(){
         scheduled=false;
         if(closed)return;
-        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,pickSerial,pickX,pickY);}
+        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,gizmo==null?"false":gizmo.snapshot(),pickSerial,pickX,pickY);}
         catch(IOException|RuntimeException e){android.util.Log.e("CodeLove3D","Cannot update renderer",e);}
     }
     private final Runnable poll=new Runnable(){
@@ -83,7 +83,7 @@ final class Scene3dEditor implements AutoCloseable {
         }
         if(!doc.items.isEmpty())selected=doc.items.get(0).id;
         runtime=new Scene3dRuntime(activity);
-        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,0,0,0);}
+        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,"false",0,0,0);}
         catch(IOException|RuntimeException e){runtime.close();throw e;}
     }
     private String l(int id,Object...args){return locale.getString(id,args);}
@@ -508,7 +508,7 @@ final class Scene3dEditor implements AutoCloseable {
         }
     }
     private void releaseAxis(){
-        axisDrag=null;dragTarget=null;gizmo.release();
+        if(axisDrag!=null){axisDrag=null;dragTarget=null;gizmo.release();schedule();}
     }
     private void installGestures(Scene3dGizmoView view){
         ScaleGestureDetector scale=new ScaleGestureDetector(locale,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
@@ -526,6 +526,7 @@ final class Scene3dEditor implements AutoCloseable {
                 dragging=false;gestureChanged=false;pinching=false;
                 lastX=downX=x;lastY=downY=y;
                 axisDrag=view.start(x,y);dragTarget=axisDrag==null?null:selected;
+                if(axisDrag!=null)schedule();
             }
             scale.onTouchEvent(event);
             switch(event.getActionMasked()){

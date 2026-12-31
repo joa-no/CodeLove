@@ -178,7 +178,7 @@ public final class Workspace {
     private boolean nodeMode;
     private int orientationBeforeNode;
     private WorkspaceIconView nodeModeIcon;
-    private LinearLayout nodeModeButton;
+    private LinearLayout nodeModeButton, sceneButton;
     private WorkspaceIconView headerPlayIcon;
     private WorkspaceIconView panelPlayIcon;
     private LinearLayout headerPlayButton;
@@ -499,6 +499,15 @@ public final class Workspace {
         bindLanguage(this::updateNodeModeButton);
         nodeModeButton.setOnClickListener(v -> setNodeMode(!nodeMode));
         editor.addHeaderControl(nodeModeButton, 42, 8);
+        sceneButton = new LinearLayout(activity);
+        sceneButton.setGravity(Gravity.CENTER);
+        sceneButton.addView(appearanceIcon(WorkspaceIconView.S3_BOX, () -> COLOR_TEXT),
+                new LinearLayout.LayoutParams(dp(20), dp(20)));
+        bindAppearance(() -> sceneButton.setBackground(box(COLOR_FIELD, 10, false)));
+        bindLanguage(() -> setButtonHint(sceneButton, activity.getString(R.string.s3_editor)));
+        sceneButton.setOnClickListener(v -> files.newProjectScene());
+        editor.addHeaderControl(sceneButton, 42, 8);
+        updateSceneButton();
         editor.addHeaderControl(headerPlayButton, 42, 8);
         editor.addFooterControl(saveButton, CONTROL_BUTTON_DP, 0);
         editorView = editor.getView();
@@ -1452,5 +1461,12 @@ public final class Workspace {
     LinearLayout placeholder() { return placeholder; }
     WorkspaceIconView saveIcon() { return saveIcon; }
     void setProjectFile(File file) { activeProject = file; }
-    void setProjectStorage(ProjectStorage storage) { activeProjectStorage = storage; }
+    private void updateSceneButton() {
+        if (sceneButton != null) sceneButton.setVisibility(storage() != null && storage().isLocal()
+                ? View.VISIBLE : View.GONE);
+    }
+    void setProjectStorage(ProjectStorage storage) {
+        activeProjectStorage = storage;
+        updateSceneButton();
+    }
 }

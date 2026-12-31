@@ -163,20 +163,71 @@ local function project(x,y,z)
     return vx+p.x*vw/w,vy+p.y*vh/h
 end
 local edges={{1,2},{1,3},{1,5},{2,4},{2,6},{3,4},{3,7},{4,8},{5,6},{5,7},{6,8},{7,8}}
+local axisColors={{1,.38,.43},{.39,.85,.49},{.42,.61,1}}
+local function handles(n)
+    local h=state.handles
+    if not h then return end
+    local pivot=n.world_matrix:multiply_vec3(vec3(0,0,0))
+    local ox,oy=project(pivot.x,pivot.y,pivot.z)
+    local scale=vh/h[1]
+    local dp,active=h[2]*scale,h[3]
+    local function drawAxis(axis)
+        local path=h[axis+3]
+        if #path<4 then return end
+        local color=axisColors[axis]
+        g.setColor(color[1],color[2],color[3],(active==0 or active==axis) and 1 or .57)
+        g.setLineWidth(math.max(1,(active==axis and 3.5 or 2.5)*dp))
+        local function point(i)
+            return ox+path[i]*scale*.1,oy+path[i+1]*scale*.1
+        end
+        local px,py
+        for i=1,#path,2 do
+            if path[i] then
+                local x,y=point(i)
+                if px and (x~=px or y~=py) then g.line(px,py,x,y) end
+                px,py=x,y
+            else px,py=nil,nil end
+        end
+        if state.tool==2 or not px then return end
+        local dx,dy=px-ox,py-oy
+        local len=math.sqrt(dx*dx+dy*dy)
+        if len<.001 then return end
+        dx,dy=dx/len,dy/len
+        if state.tool==1 then
+            local l,w=12*dp,5*dp
+            g.polygon("fill",px,py,px-l*dx-w*dy,py-l*dy+w*dx,px-l*dx+w*dy,py-l*dy-w*dx)
+        else
+            local r=4.5*dp
+            g.rectangle("fill",px-r,py-r,2*r,2*r)
+        end
+        local font=g.getFont()
+        local label=string.sub("XYZ",axis,axis)
+        local size=11*dp/font:getHeight()
+        g.print(label,px+dx*10*dp-font:getWidth(label)*size*.5,py+dy*10*dp-5.5*dp,0,size,size)
+    end
+    for axis=1,3 do if active~=axis then drawAxis(axis) end end
+    if active>0 then drawAxis(active) end
+end
 local function selected()
     local n=state and nodes[state.selected]
     if not n or not n.render_flag then return end
-    local b=n:calculate_aabb()
+    -- Transform the local corners once, preserving the mesh orientation.
+    local b=n.mesh.bound
     local points={}
     for _,z in ipairs({b.min.z,b.max.z}) do
         for _,y in ipairs({b.min.y,b.max.y}) do
             for _,x in ipairs({b.min.x,b.max.x}) do
-                local a,c=project(x,y,z);points[#points+1]={a,c}
+                local p=n.world_matrix:multiply_vec3(vec3(x,y,z))
+                local a,c=project(p.x,p.y,p.z);points[#points+1]={a,c}
             end
         end
     end
     g.setColor(unpack(state.accent));g.setLineWidth(1.6)
-    for _,e in ipairs(edges) do g.line(points[e[1]][1],points[e[1]][2],points[e[2]][1],points[e[2]][2]) end
+    for _,e in ipairs(edges) do
+        local a,b=points[e[1]],points[e[2]]
+        if a[1]~=b[1] or a[2]~=b[2] then g.line(a[1],a[2],b[1],b[2]) end
+    end
+    handles(n)
 
 end
 local function viewAxes()

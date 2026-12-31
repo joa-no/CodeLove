@@ -30,6 +30,8 @@ public final class Scene3dCheck {
         for(float yaw:new float[]{.65f,1.2f,-.9f,2.5f}){
             Projection p=new Projection(new float[]{yaw,.38f,6,0,.5f,0},1000,600);
             Geometry g=new Geometry(p,i,MOVE,1);
+            check(g.snapshot(-1).startsWith("[600.0,1.0,0,[0,0,"));
+            check(g.snapshot(2).startsWith("[600.0,1.0,3,[0,0,"));
             near(g.center.x(),500);near(g.center.y(),300);
             check(g.hit(g.center)==-1&&g.hit(new Pt(10,10))==-1);
             for(int a=0;a<3;a++){
@@ -63,6 +65,11 @@ public final class Scene3dCheck {
         // No selectable fake arrow when X lies along the view direction.
         Geometry aligned=new Geometry(new Projection(new float[]{(float)(Math.PI*.5),0,6,0,.5f,0},1000,600),i,MOVE,1);
         check(aligned.paths[0].length==0);
+        check(aligned.snapshot(-1).contains(",[],"));
+        i.position[2]=10;
+        check(new Geometry(new Projection(new float[]{0,0,6,0,.5f,0},1000,600),i,MOVE,1)
+                .snapshot(-1).equals("false"));
+        i.position[2]=0;
         // Rotate a pre-rotated node: verify the exported orientation, not Euler representation.
         i.rotation=new float[]{20,30,40};
         ring=new Geometry(p,i,ROTATE,1);

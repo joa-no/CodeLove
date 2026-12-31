@@ -988,6 +988,18 @@ final class WorkspaceFiles {
                 });
     }
 
+    void newProjectScene() {
+        ProjectStorage storage = host.storage();
+        File folder = host.project();
+        if (!canStartBatch(storage) || !storage.isLocal() || folder == null
+                || host.playback.isPlaying() || host.playback.isPreparing()) return;
+        try {
+            newScene(folder, storage, storage.explorerDocumentId(folder));
+        } catch (IOException | RuntimeException error) {
+            CodeLoveNotice.error(activity, R.string.s3_open_error);
+        }
+    }
+
     private static String sceneName(String name) {
         return Scene3dFile.isScene(name) ? name : name + ".cl3d";
     }
