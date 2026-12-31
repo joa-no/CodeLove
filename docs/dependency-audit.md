@@ -49,6 +49,10 @@ Original license notices from the pinned dependencies, Kotlin and NDK are packag
 
 The entire Kotlin and NDK notice inventories do not imply that every listed component is shipped.
 
+## Experimental 3D Editor (feature branch)
+
+[Menori](https://github.com/rozenmad/Menori/tree/2374dc126be2f3816c2e282c3ccf5d78f649f3bd) is vendored at exactly `2374dc126be2f3816c2e282c3ccf5d78f649f3bd` (MIT per upstream README; includes rxi/json.lua and CPML-derived math). Original files and attribution are preserved under `app/src/normal/assets/scene3d/`, with the upstream README and NOTICE. CodeLove's renderer bootstrap and UI are separate original GPL editor code. The dependency is in the normal flavor only; inspect a manually built editor APK and standalone export to confirm the packaging boundary before release. No Gradle or native dependency versions were changed.
+
 ## Validation
 
 | Evidence | Verified checks |

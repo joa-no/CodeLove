@@ -53,6 +53,10 @@ final class WorkspaceIconView extends View {
     static final int SEARCH = 39;
     static final int CHEVRON_UP = 40;
 
+    static final int S3_BOX = 41, S3_SPHERE = 42, S3_CYLINDER = 43, S3_PLANE = 44;
+    static final int S3_SELECT = 45, S3_MOVE = 46, S3_ROTATE = 47, S3_SCALE = 48;
+    static final int S3_EXPORT = 49, S3_EYE = 50, S3_EYE_OFF = 51, S3_ORBIT = 52, S3_HAND = 53;
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
 
@@ -79,6 +83,47 @@ final class WorkspaceIconView extends View {
 
         // Desenho em uma grade de 24 x 24.
         switch (kind) {
+            case S3_BOX:
+                path.moveTo(12,2); path.lineTo(21,7); path.lineTo(21,17); path.lineTo(12,22);
+                path.lineTo(3,17); path.lineTo(3,7); path.close();
+                path.moveTo(3,7); path.lineTo(12,12); path.lineTo(21,7); path.moveTo(12,12); path.lineTo(12,22);
+                break;
+            case S3_SPHERE:
+                path.addCircle(12,12,9,Path.Direction.CW); break;
+            case S3_CYLINDER:
+                path.addOval(4,3,20,9,Path.Direction.CW);
+                path.moveTo(4,6);path.lineTo(4,18);path.cubicTo(4,22,20,22,20,18);path.lineTo(20,6);break;
+            case S3_PLANE:
+                path.moveTo(12,5);path.lineTo(22,12);path.lineTo(12,19);path.lineTo(2,12);path.close();break;
+            case S3_SELECT:
+                path.moveTo(5,3);path.lineTo(20,15);path.lineTo(13,16);path.lineTo(10,22);path.close();break;
+            case S3_MOVE:
+                path.moveTo(12,2);path.lineTo(12,22);path.moveTo(2,12);path.lineTo(22,12);
+                path.moveTo(8,6);path.lineTo(12,2);path.lineTo(16,6);
+                path.moveTo(8,18);path.lineTo(12,22);path.lineTo(16,18);
+                path.moveTo(6,8);path.lineTo(2,12);path.lineTo(6,16);
+                path.moveTo(18,8);path.lineTo(22,12);path.lineTo(18,16);break;
+            case S3_ROTATE:
+                path.arcTo(4,4,20,20,-60,295,false);path.moveTo(12,2);path.lineTo(18,4);path.lineTo(15,10);break;
+            case S3_SCALE:
+                path.moveTo(5,19);path.lineTo(19,5);path.moveTo(12,5);path.lineTo(19,5);path.lineTo(19,12);
+                path.moveTo(5,12);path.lineTo(5,19);path.lineTo(12,19);break;
+            case S3_EXPORT:
+                path.moveTo(12,16);path.lineTo(12,3);path.moveTo(7,8);path.lineTo(12,3);path.lineTo(17,8);
+                path.moveTo(4,12);path.lineTo(4,21);path.lineTo(20,21);path.lineTo(20,12);break;
+            case S3_EYE:
+            case S3_EYE_OFF:
+                path.moveTo(2,12);path.quadTo(12,-1,22,12);path.quadTo(12,25,2,12);path.close();
+                path.addCircle(12,12,3,Path.Direction.CW);
+                if(kind==S3_EYE_OFF){path.moveTo(4,3);path.lineTo(20,21);}break;
+            case S3_ORBIT:
+                path.addOval(2,8,22,16,Path.Direction.CW);path.addOval(8,2,16,22,Path.Direction.CW);break;
+            case S3_HAND:
+                path.moveTo(5,12);path.lineTo(5,8);path.quadTo(5,5,8,7);path.lineTo(8,12);
+                path.lineTo(8,4);path.quadTo(10,2,12,4);path.lineTo(12,11);
+                path.lineTo(12,5);path.quadTo(14,3,16,5);path.lineTo(16,12);
+                path.lineTo(16,7);path.quadTo(18,5,20,7);path.lineTo(20,15);path.quadTo(19,22,13,22);
+                path.quadTo(9,22,5,15);path.close();break;
             case BACK:
                 path.moveTo(20, 12);
                 path.lineTo(4, 12);

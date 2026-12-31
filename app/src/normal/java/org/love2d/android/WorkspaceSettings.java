@@ -922,12 +922,12 @@ final class WorkspaceSettings {
 
     private void showAbout() {
         host.overlay().showAbout("joa-no", activity.getString(R.string.cl_credits_full),
-            new String[] {"CodeLove / Sora Editor", "GPL-3.0-only", "Runtime / zlib", "LÖVE / ENet / LuaHTTPS", activity.getString(R.string.cl_license_native), activity.getString(R.string.cl_license_jvm), activity.getString(R.string.cl_license_kotlin), "Android NDK / LLVM"},
+            new String[] {"CodeLove / Sora Editor", "GPL-3.0-only", "Runtime / zlib", "LÖVE / ENet / LuaHTTPS", activity.getString(R.string.cl_license_native), activity.getString(R.string.cl_license_jvm), activity.getString(R.string.cl_license_kotlin), "Android NDK / LLVM", "Menori / MIT"},
             new String[] {readAssetText("codelove-licenses.txt"),
                 readAssetText("codelove-own-license.txt"), readAssetText("runtime-own-license.txt"),
                 readAssetText("love-upstream-notices.txt"), readAssetText("native-license-notices.txt"),
                 readAssetText("jvm-dependency-notices.txt") + "\n\n" + readAssetText("jvm-source-notices.txt"), readAssetText("kotlin-third-party-notices.txt"),
-                readAssetText("ndk-runtime-notice.txt")});
+                readAssetText("ndk-runtime-notice.txt"), readAssetText("scene3d/NOTICE.txt")});
     }
 
     /** Le um arquivo de texto de dentro do app (assets). */

@@ -14,6 +14,8 @@ New original editor and tooling source files should carry a copyright notice and
 
 These source notices apply to the development environment itself, not to independently authored game code, generated Lua, user project diagrams, or game assets. The standalone runtime grant and dependency obligations remain unchanged.
 
+Menori and its included Lua dependencies, when the experimental 3D Editor is enabled, retain their upstream terms. They are shipped only as editor assets; see `app/src/normal/assets/scene3d/NOTICE.txt` and the vendored source notices. Exported GLB assets contain scene data, not the Menori library.
+
 The shipped dependency inventory, runtime boundaries, source availability and relinking procedures are documented in [dependency inventory and validation](docs/dependency-audit.md). This statement is not a certification of third-party compliance.
 
 See [source identification and rebuild instructions](docs/rebuild-and-relink.md) for the corresponding source and rebuild procedure.

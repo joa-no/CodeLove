@@ -957,7 +957,8 @@ final class WorkspaceFiles {
             host.overlay().chooseFileEditor(
                     () -> newFileName(folder, false, storage, folderId),
                     () -> newFileName(folder, true, storage, folderId),
-                    storage.isLocal() ? () -> newSprite(folder, storage, folderId) : null);
+                    storage.isLocal() ? () -> newSprite(folder, storage, folderId) : null,
+                    storage.isLocal() ? () -> newScene(folder, storage, folderId) : null);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot identify file destination", error);
             CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
@@ -983,6 +984,29 @@ final class WorkspaceFiles {
                                 new File(folder, spriteName(name)), true));
                     } catch (IOException | RuntimeException error) {
                         CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);
+                    }
+                });
+    }
+
+    private static String sceneName(String name) {
+        return Scene3dFile.isScene(name) ? name : name + ".cl3d";
+    }
+
+    private void newScene(File folder, ProjectStorage storage, String folderId) {
+        host.overlay().askText(activity.getString(R.string.cl_add_file_in, folder.getName()),
+                "", activity.getString(R.string.cl_create), true,
+                name -> !isSafeName(name) || name.equalsIgnoreCase(".cl3d")
+                        ? activity.getString(R.string.cl_invalid_file_name)
+                        : translatedNameError(FileOps.checkName(folder, sceneName(name))),
+                name -> {
+                    if (host.isDisposed() || host.storage() != storage) return;
+                    try {
+                        storage.verifyExplorerDocument(folder, folderId, true);
+                        host.playback.cancelPendingPlayback();
+                        activity.startActivity(Scene3dFile.intent(activity, storage,
+                                new File(folder, sceneName(name)), true));
+                    } catch (IOException | RuntimeException error) {
+                        CodeLoveNotice.error(activity, R.string.s3_open_error);
                     }
                 });
     }
@@ -1241,6 +1265,21 @@ final class WorkspaceFiles {
     }
 
     void openInEditor(File file) {
+        if (Scene3dFile.isScene(file.getName())) {
+            ProjectStorage storage = host.storage();
+            if (storage == null || !storage.isLocal() || !storage.contains(file)
+                    || host.playback.isPlaying() || host.isDisposed()) {
+                CodeLoveNotice.error(activity, R.string.s3_open_error);
+                return;
+            }
+            try {
+                host.playback.cancelPendingPlayback();
+                activity.startActivity(Scene3dFile.intent(activity, storage, file, false));
+            } catch (IOException | RuntimeException error) {
+                CodeLoveNotice.error(activity, R.string.s3_open_error);
+            }
+            return;
+        }
         if (LoveArchivePlayback.isLoveName(file.getName())) {
             if (host.playback.isPreparing() || host.playback.isPlaying() || host.isDisposed()) return;
             if (!host.editorChangesAreSaved(R.string.cl_save_before_play)) return;

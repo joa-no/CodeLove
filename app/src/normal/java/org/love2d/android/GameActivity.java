@@ -65,6 +65,7 @@ public class GameActivity extends SDLActivity {
     private String[] args;
     private boolean isFused;
     private boolean standaloneRuntime;
+    private Scene3dEditor sceneEditor;
     private boolean externalArchiveRuntime;
     private boolean leavingRuntime;
     private volatile boolean restartingRuntime;
@@ -155,7 +156,8 @@ public class GameActivity extends SDLActivity {
         }
 
         Intent intent = getIntent();
-        standaloneRuntime = !exportedGame && intent.getBooleanExtra(Workspace.EXTRA_RUNTIME_ONLY, false);
+        boolean sceneMode = !exportedGame && intent.getBooleanExtra(Scene3dFile.EXTRA, false);
+        standaloneRuntime = !exportedGame && (sceneMode || intent.getBooleanExtra(Workspace.EXTRA_RUNTIME_ONLY, false));
         externalArchiveRuntime = standaloneRuntime
             && intent.getStringExtra(LoveArchivePlayback.EXTRA_ARCHIVE) != null
             && intent.getBooleanExtra(LoveArchivePlayback.EXTRA_EXTERNAL, false);
@@ -164,7 +166,23 @@ public class GameActivity extends SDLActivity {
         intent.setData(null);
 
         // Native preview: use the prepared project directly, without Lua commands.
-        if (standaloneRuntime) {
+        if (sceneMode) {
+            try {
+                Workspace.configureTheme(this);
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                sceneEditor = new Scene3dEditor(this, intent);
+                args = new String[]{"--renderers", RuntimeRenderer.launchArgument(this),
+                        sceneEditor.runtime.project.getAbsolutePath()};
+            } catch (IOException | RuntimeException error) {
+                Log.e(TAG, "Cannot open 3D editor", error);
+                super.onCreate(savedInstanceState);
+                android.widget.Toast.makeText(this, CodeLoveLocale.wrap(this).getString(R.string.s3_open_error),
+                        android.widget.Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+        } else if (standaloneRuntime) {
             String archive = intent.getStringExtra(LoveArchivePlayback.EXTRA_ARCHIVE);
             String project = intent.getStringExtra(Workspace.EXTRA_RUNTIME_PROJECT);
             String renderer = RuntimeRenderer.launchArgument(this);
@@ -230,7 +248,9 @@ public class GameActivity extends SDLActivity {
         nativeSetDefaultStreamValues(getAudioFreq(), getAudioSMP());
 
         // Editor separado: o executor SDL fica livre de paineis.
-        if (standaloneRuntime) {
+        if (sceneEditor != null) {
+            sceneEditor.attach(mLayout, this::returnToEditor);
+        } else if (standaloneRuntime) {
             showStandaloneExit();
             // The handoff stays behind this Activity until its initial orientation
             // is explicit and SDL has created the new runtime's views.
@@ -739,6 +759,10 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public void onBackPressed() {
+        if (sceneEditor != null) {
+            sceneEditor.requestClose();
+            return;
+        }
         if (standaloneRuntime) {
             returnToEditor();
             return;
@@ -748,6 +772,7 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (sceneEditor != null && sceneEditor.onActivityResult(requestCode, resultCode, data)) return;
         super.onActivityResult(requestCode, resultCode, data);
     }
 
@@ -770,6 +795,7 @@ public class GameActivity extends SDLActivity {
         try {
             super.onDestroy();
         } finally {
+            if (sceneEditor != null) { sceneEditor.close(); sceneEditor = null; }
             if (nativeConsole != null) nativeConsole.close();
             if (runtimeSnapshotLease != null) {
                 runtimeSnapshotLease.close();
@@ -813,6 +839,7 @@ public class GameActivity extends SDLActivity {
      */
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        if (sceneEditor != null) return;
         if (standaloneRuntime && defaultWindowOrientationPending && w > 1 && h > 1) {
             defaultWindowOrientationPending = false;
             if (w == 800 && h == 600 && !resizable && (hint == null || hint.isEmpty())) {

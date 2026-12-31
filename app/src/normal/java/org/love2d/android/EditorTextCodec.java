@@ -30,7 +30,7 @@ final class EditorTextCodec {
             "gz", "tgz", "bz2", "xz", "zst", "jar", "war", "aar",
             "ttf", "otf", "ttc", "woff", "woff2", "eot",
             "so", "dll", "exe", "dylib", "o", "a", "class", "dex",
-            "luac", "wasm", "bin", "elf", "lib",
+            "luac", "wasm", "bin", "elf", "lib", "glb", "cl3d",
             "p12", "pfx", "jks", "keystore", "bks", "pkcs12",
             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
             "odt", "ods", "odp", "sqlite", "sqlite3", "db"));

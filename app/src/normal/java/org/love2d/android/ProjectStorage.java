@@ -1031,7 +1031,7 @@ final class ProjectStorage implements CodeEditor.Storage {
         List<Entry> children = list(source);
         java.util.Set<String> names = new java.util.HashSet<>();
         for (Entry entry : children) {
-            if (ExportArtifactPolicy.editorMetadata(entry.name, entry.directory, depth)) continue;
+            if (ExportArtifactPolicy.gameEditorSource(entry.name, entry.directory, depth)) continue;
             validateName(entry.name);
             if (!names.add(entry.name)) throw new IOException("Duplicate runtime path");
             if (++count[0] > MAX_ENTRIES) throw new IOException("Projeto grande demais.");

@@ -14,6 +14,12 @@ final class ExportArtifactPolicy {
         return depth == 0 && directory && ".codelove".equals(name);
     }
 
+    /** Editable 3D sources are not runtime assets; their exported GLB files are. */
+    static boolean gameEditorSource(String name, boolean directory, int depth) {
+        return editorMetadata(name, directory, depth) || (!directory && name != null
+                && name.toLowerCase(Locale.ROOT).endsWith(".cl3d"));
+    }
+
     /** Dedicated signing-container suffixes, not generic .key or .pem game assets. */
     static boolean signingContainer(String name, boolean directory) {
         if (directory || name == null) return false;
