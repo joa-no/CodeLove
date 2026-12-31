@@ -150,7 +150,7 @@ Use event values only in actions triggered by the same event, including nested b
 
 ## Editor and runtime regression checks
 
-Run the configuration and completion checks with JDK 17 from the repository root.
+The main GitHub Actions workflow runs the configuration and completion checks in both development and release builds. To run them locally, use JDK 17 from the repository root.
 
 ```sh
 classes=$(mktemp -d)
@@ -193,7 +193,7 @@ In a local project, use **+ → New file → Pixel Editor** for a transparent 32
 
 Draw with one finger. Use the matching − and + controls to adjust size (1–32 px, step 1) and pencil opacity (0–100%, step 5 percentage points). Tap either value to enter an exact integer. Check that 37% advances to 42%, limits disable and dim the corresponding button, and invalid or canceled input leaves the previous value intact. Verify alignment in both orientations. Pencil opacity defaults to 100% and scales the selected color’s alpha without modifying its palette entry. Each touched pixel is replaced with that RGBA value, without accumulating opacity during a drag. Verify that 0% leaves the image and history unchanged, 50% on an opaque color gives alpha 128, and rotation retains the setting. Fill and eraser ignore pencil opacity. Two fingers pan and pinch without keeping a stray mark. The transparency checkerboard has one square per image pixel and stays aligned with the pixel grid while zooming, panning and rotating, including when the grid is hidden. Tap the zoom percentage to fit, the image icon by the filename to toggle properties, the color field for RGBA or hex, and Image to resize the canvas. Pixels keep their original coordinates relative to the top left. Growing adds transparent space on the right or bottom. Shrinking crops those edges. Check a 32 × 32 sprite on a 64 × 32 canvas, undo and redo, then save and reopen a test copy to verify transparency. On first use, the quick palette starts with black (the default pencil), white and gray, followed by red, orange, yellow, green, cyan, blue and magenta. In the color dialog, the four sliders show values from 0 to 255. Each RGB gradient holds the other channels fixed. The preview and alpha track use a checkerboard. Test #RRGGBB and #AARRGGBB entry, transparent and opaque endpoints, cancel and apply. The inspector is on the right in landscape and below the canvas in portrait. Only the Pixel Editor follows Android rotation preferences (fullUser), independently of the workspace orientation. Verify rotation with a pending edit, zoom, tool and undo history, then return to the locked workspace. Repeat with Android rotation locked. Each gesture is one history step. Undo history and unsaved changes are in memory only. Back asks before discarding changes.
 
-Run the model checks with Java 17 from the repository root:
+The main GitHub Actions workflow runs the Pixel Editor document and palette checks in both development and release builds. To run the document checks locally, use Java 17 from the repository root:
 
 ```sh
 out=$(mktemp -d)
@@ -211,7 +211,7 @@ Use **+** to append the current color. From Default or Recent, choose a destinat
 
 Verify that saved palettes survive app restarts and project switches. Select Recent before adding any colors and verify that it remains selected when reopening the editor. Check duplicate names, canceled dialogs, transparent swatches, empty images and scrolling in both orientations.
 
-Run the palette checks separately with Java 17 using the same output directory as above:
+To run the palette checks locally, use Java 17 with the same output directory as above:
 
 ```sh
 javac --release 17 -d "$out" app/src/normal/java/org/love2d/android/PixelPalette.java app/src/testOffline/java/org/love2d/android/PixelPaletteCheck.java
