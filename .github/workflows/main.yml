@@ -101,12 +101,14 @@ jobs:
           app/src/normal/java/org/love2d/android/LuaDiagnostic.java \
           app/src/testOffline/java/org/love2d/android/LuaDiagnosticCheck.java
         java -cp "$RUNNER_TEMP/lua-diagnostic-check" org.love2d.android.LuaDiagnosticCheck
-    - name: Check Lua syntax, completion and runtime configuration
+    - name: Check Lua syntax, completion, search replacement and runtime configuration
       run: |
         mkdir -p "$RUNNER_TEMP/editor-runtime-check"
         javac --release 17 -d "$RUNNER_TEMP/editor-runtime-check" \
           app/src/normal/java/org/love2d/android/LuaSyntax.java \
           app/src/normal/java/org/love2d/android/RuntimeConfig.java \
+          app/src/normal/java/org/love2d/android/EditorTextCodec.java \
+          app/src/normal/java/org/love2d/android/EditorSearchReplace.java \
           app/src/testOffline/java/org/love2d/android/EditorRuntimeCheck.java
         java -cp "$RUNNER_TEMP/editor-runtime-check" org.love2d.android.EditorRuntimeCheck
     - name: Check offline APK identity validation

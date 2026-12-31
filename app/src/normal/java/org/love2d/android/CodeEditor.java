@@ -86,6 +86,7 @@ final class CodeEditor {
     private final WorkspaceIconView nodeHelpIcon;
     private final LinearLayout emptyState;
     private final View footerDivider;
+    private final CodeLoveFindBar findBar;
     private final View headerDivider;
     private final TextView closeButton;
     private final TextView emptyTitle;
@@ -445,6 +446,11 @@ final class CodeEditor {
             ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
         footerDividerLp.setMargins(0, dp(6), 0, dp(8));
         view.addView(footerDivider, footerDividerLp);
+        findBar = new CodeLoveFindBar(activity, soraInput, MAX_BYTES);
+        view.addView(findBar.view(), new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams findButtonParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        findButtonParams.leftMargin = dp(6);
+        footer.addView(findBar.button(), footer.indexOfChild(footerSpacer), findButtonParams);
         view.addView(footer, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         updateHistoryControls();
@@ -493,6 +499,7 @@ final class CodeEditor {
         emptyHint.setText(activity.getString(verticalTabsLayout
             ? R.string.cl_empty_hint : R.string.cl_empty_hint_horizontal));
         luaDiagnostics.applyLanguage();
+        findBar.applyLanguage();
         nodeEditor.applyLanguage();
         nodeHelp.setContentDescription(activity.getString(R.string.cl_node_help_title));
         traditionalFileTitle.setText(R.string.cl_node_traditional_title);
@@ -523,6 +530,7 @@ final class CodeEditor {
             ? Workspace.COLOR_FIELD : 0xFF1B1E2A);
         headerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
         footerDivider.setBackgroundColor(Workspace.COLOR_BORDER);
+        findBar.applyAppearance();
         emptyTitle.setTextColor(Workspace.COLOR_TEXT);
         emptyHint.setTextColor(Workspace.COLOR_MUTED);
         readOnlyNotice.setTextColor(Workspace.COLOR_MUTED);
@@ -546,7 +554,12 @@ final class CodeEditor {
 
     /** Adiciona um controle na barra inferior, antes do espaco e do botao de fechar. */
     void addFooterControl(View control, int widthDp, int gapDp) {
+        // Project controls (Save) precede the editor's search toggle.
         int index = footer.indexOfChild(footerSpacer);
+        if (control != findBar.button()) {
+            int search = footer.indexOfChild(findBar.button());
+            if (search >= 0) index = search;
+        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
             dp(widthDp), dp(44));
         if (gapDp > 0) {
@@ -652,6 +665,7 @@ final class CodeEditor {
         boolean showExplanation = traditionalLua && !showingTraditionalCode;
         textReadOnly = tab != null && (nodeMode || tab.hasNodeDiagram || tab.nodeMetadataUnavailable);
         soraInput.setEditable(!textReadOnly);
+        findBar.setAvailable(tab != null && !nodeMode, !textReadOnly);
         updateHistoryControls();
         soraInput.setVisibility(tab != null && !showDiagram && !showExplanation ? View.VISIBLE : View.GONE);
         traditionalFilePanel.setVisibility(showExplanation ? View.VISIBLE : View.GONE);
@@ -671,6 +685,7 @@ final class CodeEditor {
     void setEditorPopupsSuppressed(boolean suppressed) {
         if (editorPopupsSuppressed == suppressed) return;
         editorPopupsSuppressed = suppressed;
+        if (suppressed) findBar.dismiss();
         var completion = soraInput.getComponent(
                 io.github.rosemoe.sora.widget.component.EditorAutoCompletion.class);
         completion.setEnabled(!suppressed);
@@ -688,6 +703,7 @@ final class CodeEditor {
 
     void setNodeMode(boolean enabled) {
         if (nodeMode == enabled) return;
+        findBar.dismiss();
         showingTraditionalCode = false;
         if (enabled) {
             reconcileExternalTabs();
@@ -917,7 +933,10 @@ final class CodeEditor {
         CodeLoveNotice.error(activity, R.string.cl_recovery_failed);
     }
 
+    boolean dismissSearch() { return findBar.dismiss(); }
+
     void disposeEditorHelpers() {
+        findBar.dismiss();
         soraInput.removeCallbacks(refreshHistory);
         soraInput.removeCallbacks(draftCheckpoint);
         luaDiagnostics.close();
@@ -1277,6 +1296,7 @@ final class CodeEditor {
     }
 
     private void showTab(TabState tab) {
+        findBar.dismiss();
         luaDiagnostics.setEnabled(false);
         soraParameterHints.setEnabled(false);
         soraOutdent.setEnabled(false);
@@ -1444,6 +1464,7 @@ final class CodeEditor {
     }
 
     private void emptyEditor() {
+        findBar.dismiss();
         luaDiagnostics.setEnabled(false);
         soraParameterHints.setEnabled(false);
         soraOutdent.setEnabled(false);
@@ -2058,6 +2079,8 @@ final class CodeEditor {
         colors.setColor(EditorColorScheme.SELECTION_INSERT, accent);
         colors.setColor(EditorColorScheme.SELECTION_HANDLE, accent);
         colors.setColor(EditorColorScheme.SELECTED_TEXT_BACKGROUND, selection);
+        colors.setColor(EditorColorScheme.MATCHED_TEXT_BACKGROUND, Workspace.actionBackground(accent));
+        colors.setColor(EditorColorScheme.MATCHED_TEXT_BORDER, accent);
         colors.setColor(EditorColorScheme.COMPLETION_WND_BACKGROUND, popup);
         colors.setColor(EditorColorScheme.COMPLETION_WND_CORNER, border);
         colors.setColor(EditorColorScheme.COMPLETION_WND_TEXT_PRIMARY, text);

@@ -50,6 +50,8 @@ final class WorkspaceIconView extends View {
     static final int ERASER = 36;
     static final int FILL = 37;
     static final int PICK = 38;
+    static final int SEARCH = 39;
+    static final int CHEVRON_UP = 40;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -271,6 +273,16 @@ final class WorkspaceIconView extends View {
                 path.lineTo(21f, 18f);
                 path.lineTo(3f, 18f);
                 path.close();
+                break;
+            case SEARCH:
+                path.addCircle(10.5f, 10.5f, 6.5f, Path.Direction.CW);
+                path.moveTo(15.2f, 15.2f);
+                path.lineTo(21f, 21f);
+                break;
+            case CHEVRON_UP:
+                path.moveTo(6f, 15f);
+                path.lineTo(12f, 9f);
+                path.lineTo(18f, 15f);
                 break;
             case CHEVRON_RIGHT:
                 path.moveTo(9f, 6f);

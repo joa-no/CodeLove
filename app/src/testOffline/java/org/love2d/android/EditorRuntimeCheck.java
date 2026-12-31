@@ -36,7 +36,29 @@ public final class EditorRuntimeCheck {
         if (!actual.equals(java.util.List.of(expected))) throw new AssertionError(actual);
     }
 
+    private static void searchReplacement() throws Exception {
+        if (!EditorSearchReplace.all("a.b A.B a.b", "a.b", "$1", 64).equals("$1 A.B $1")
+                || !EditorSearchReplace.all("aaa", "aa", "b", 64).equals("ba")
+                || !EditorSearchReplace.all("aa", "a", "aa", 64).equals("aaaa")
+                || !EditorSearchReplace.all("x x", "x", "", 64).equals(" ")
+                || !EditorSearchReplace.all("foo", "", "x", 64).equals("foo")
+                || !EditorSearchReplace.all("foo", "bar", "x", 64).equals("foo")
+                || !EditorSearchReplace.all("foo", "foo", "foo", 64).equals("foo"))
+            throw new AssertionError("Literal search and replacement");
+        if (!EditorSearchReplace.all("x", "x", "é", 2).equals("é"))
+            throw new AssertionError("UTF-8 size boundary");
+        try {
+            EditorSearchReplace.all("x", "x", "é", 1);
+            throw new AssertionError("UTF-8 byte limit");
+        } catch (EditorSearchReplace.TooLarge expected) {}
+        try {
+            EditorSearchReplace.all("a".repeat(100_000), "a", "x".repeat(20_000), 512 * 1024);
+            throw new AssertionError("Oversize replacement must be rejected before allocation");
+        } catch (EditorSearchReplace.TooLarge expected) {}
+    }
+
     public static void main(String[] args) throws Exception {
+        searchReplacement();
         syntax("local x = 10 -- Lua", "local:0", "x:4", "=:6", "10:1", "-- Lua:3");
         syntax("love.graphics.print(\"hello\", player.x + 1)",
                 "love:7", ".:6", "graphics:7", ".:6", "print:7", "\"hello\":2",

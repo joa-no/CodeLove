@@ -803,4 +803,17 @@
     <string name="px_full">A palette holds up to 256 colors.</string>
     <string name="px_no_recent">No recent colors</string>
     <string name="px_no_colors">Tap + to add a color</string>
+    <string name="cl_find_open">Find in code</string>
+    <string name="cl_find_hint">Find in code…</string>
+    <string name="cl_find_previous">Previous match</string>
+    <string name="cl_find_next">Next match</string>
+    <string name="cl_find_replace">Replace</string>
+    <string name="cl_find_replace_hint">Replace with…</string>
+    <string name="cl_find_one">One</string>
+    <string name="cl_find_all">All</string>
+    <string name="cl_find_replace_one">Replace current match</string>
+    <string name="cl_find_replace_all">Replace all matches</string>
+    <string name="cl_find_searching">Searching…</string>
+    <string name="cl_find_count">Match %1$d of %2$d</string>
+    <string name="cl_find_too_large">Replacement would exceed the editor file size limit.</string>
 </resources>

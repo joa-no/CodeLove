@@ -150,17 +150,20 @@ Use event values only in actions triggered by the same event, including nested b
 
 ## Editor and runtime regression checks
 
-The main GitHub Actions workflow runs the configuration and completion checks in both development and release builds. To run them locally, use JDK 17 from the repository root.
+The main GitHub Actions workflow runs the configuration, completion and literal search replacement checks in both development and release builds. To run them locally, use JDK 17 from the repository root.
 
 ```sh
 classes=$(mktemp -d)
 src=app/src/normal/java/org/love2d/android
 javac --release 17 -d "$classes" "$src/LuaSyntax.java" "$src/RuntimeConfig.java" \
+    "$src/EditorTextCodec.java" "$src/EditorSearchReplace.java" \
     app/src/testOffline/java/org/love2d/android/EditorRuntimeCheck.java
 java -cp "$classes" org.love2d.android.EditorRuntimeCheck
 ```
 
-Check these cases on Android before release.
+The text editor offers a footer magnifier. The temporary bar searches the active document with Sora's literal, case-sensitive matching and cyclic navigation. It displays the selected occurrence and total; the expandable Replace row supports a single occurrence and all occurrences, including deletion with an empty replacement. Bulk replacement preserves the file size limit and applies one undoable edit, not a save. Node-owned read-only source remains searchable without replacement. Tab changes, the file drawer, entering Node mode, closing the file or pressing Back close the search and clear its highlights.
+
+Check these cases on Android before release: search for a literal dot, compare case-sensitive matches, check zero matches and wrap in both directions, replace one and all (including an empty replacement), undo/redo a bulk replacement in a single step, switch tabs and modes, verify read-only sources cannot be edited, and test the compact bar with the keyboard open in both orientations and all three languages.
 
 - Launch a .love file from a file manager. Press Home during playback and check that audio stops before opening CodeLove. Opening the editor must not resume the game. Repeat by switching apps and locking the screen. A fully hidden external game closes through the same path as the X button, losing unsaved game state. Verify a fresh launch, explicit restart, rotation, a temporary overlay with the game still visible, and ordinary editor Play. Embedded exports are unchanged.
 - Compare a missing conf.lua with an empty file and a blank file in both a project and an archive. Check portrait startup and explicit landscape settings. The startup check treats more than 4096 whitespace bytes as configured to bound archive reads.

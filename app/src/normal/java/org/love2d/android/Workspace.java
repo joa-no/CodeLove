@@ -302,6 +302,12 @@ public final class Workspace {
             workspace.applyLayout();
     }
 
+    static boolean dismissEditorSearch(Activity activity) {
+        Workspace workspace = currentInstance;
+        return workspace != null && workspace.activity == activity && !workspace.disposed
+                && workspace.editor.dismissSearch();
+    }
+
     static boolean exitNodeMode(Activity activity) {
         Workspace workspace = currentInstance;
         if (workspace == null || workspace.activity != activity || workspace.disposed

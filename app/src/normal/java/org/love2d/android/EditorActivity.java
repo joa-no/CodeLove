@@ -77,7 +77,7 @@ public final class EditorActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (!Workspace.exitNodeMode(this)) super.onBackPressed();
+        if (!Workspace.dismissEditorSearch(this) && !Workspace.exitNodeMode(this)) super.onBackPressed();
     }
 
     void checkForUpdates() {
