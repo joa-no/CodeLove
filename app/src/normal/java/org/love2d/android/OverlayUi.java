@@ -373,7 +373,7 @@ final class OverlayUi {
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(titleView);
 
-        final EditText field = new EditText(activity);
+        final EditText field = new CodeLoveEditText(activity);
         field.setText(initial);
         field.setSelection(initial.length());
         field.setTextColor(Workspace.COLOR_TEXT);

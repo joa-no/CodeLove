@@ -908,7 +908,7 @@ final class GameExportDialog {
         label.setTextSize(13);
         label.setTextColor(Workspace.COLOR_MUTED);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 2f));
-        EditText input = new EditText(activity);
+        EditText input = new CodeLoveEditText(activity);
         input.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER
             : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setSingleLine(true);
@@ -929,7 +929,6 @@ final class GameExportDialog {
         input.setMinimumHeight(dp(activity, 44));
         input.setId(View.generateViewId());
         label.setLabelFor(input.getId());
-        input.setHighlightColor((Workspace.COLOR_FOLDER & 0x00ffffff) | 0x44000000);
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             tintTextDrawable(input.getTextCursorDrawable());
             tintTextDrawable(input.getTextSelectHandle());

@@ -217,7 +217,7 @@ final class GameSigningKeyUi {
 
     private static EditText passwordInput(Activity activity, String hint) {
         float density = activity.getResources().getDisplayMetrics().density;
-        EditText field = new EditText(activity);
+        EditText field = new CodeLoveEditText(activity);
         field.setSingleLine(true);
         field.setTextSize(15);
         field.setTextColor(Workspace.COLOR_TEXT);

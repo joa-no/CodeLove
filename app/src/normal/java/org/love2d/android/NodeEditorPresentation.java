@@ -10,7 +10,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -410,35 +409,5 @@ final class NodeEditorPresentation {
         paint.setStrokeWidth(1f);
         canvas.drawRect(left, top, right, bottom, paint);
         paint.setStyle(Paint.Style.FILL);
-    }
-
-    void applyParameterSelectionAppearance(EditText field) {
-        field.setHighlightColor(Workspace.accent().selection(Workspace.isLightTheme()));
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            android.graphics.drawable.Drawable cursor = field.getTextCursorDrawable();
-            if (cursor != null) {
-                cursor = cursor.mutate();
-                cursor.setTint(Workspace.COLOR_FOLDER);
-                field.setTextCursorDrawable(cursor);
-            }
-            android.graphics.drawable.Drawable left = field.getTextSelectHandleLeft();
-            if (left != null) {
-                left = left.mutate();
-                left.setTint(Workspace.COLOR_FOLDER);
-                field.setTextSelectHandleLeft(left);
-            }
-            android.graphics.drawable.Drawable right = field.getTextSelectHandleRight();
-            if (right != null) {
-                right = right.mutate();
-                right.setTint(Workspace.COLOR_FOLDER);
-                field.setTextSelectHandleRight(right);
-            }
-            android.graphics.drawable.Drawable center = field.getTextSelectHandle();
-            if (center != null) {
-                center = center.mutate();
-                center.setTint(Workspace.COLOR_FOLDER);
-                field.setTextSelectHandle(center);
-            }
-        }
     }
 }

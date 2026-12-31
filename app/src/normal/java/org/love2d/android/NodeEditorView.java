@@ -494,7 +494,7 @@ final class NodeEditorView extends FrameLayout {
         heading.close.setOnClickListener(view -> dialog.dismiss());
         View[] cells = new View[4];
         EditText[] fields = new EditText[3];
-        EditText text = new EditText(activity);
+        EditText text = new CodeLoveEditText(activity);
         text.setTextSize(14);
         text.setTextColor(Workspace.COLOR_TEXT);
         text.setHintTextColor(Workspace.COLOR_MUTED);
@@ -505,7 +505,6 @@ final class NodeEditorView extends FrameLayout {
         text.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         text.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
         text.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
-        ui.applyParameterSelectionAppearance(text);
         text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(NodeGraph.MAX_TEXT_LENGTH)});
         if (original != null) text.setText(original.text);
         cells[0] = fields[0] = text;
@@ -521,7 +520,7 @@ final class NodeEditorView extends FrameLayout {
             cell.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
             int label = i == 0 ? R.string.cl_node_graphics_width_input : R.string.cl_node_graphics_height_input;
             cell.addView(ui.catalogText(activity.getString(label), 12, Workspace.COLOR_MUTED));
-            EditText field = new EditText(activity);
+            EditText field = new CodeLoveEditText(activity);
             sizes[i] = field;
             fields[i + 1] = field;
             cells[i + 1] = cell;
@@ -533,7 +532,6 @@ final class NodeEditorView extends FrameLayout {
             field.setTextColor(Workspace.COLOR_TEXT);
             field.setGravity(Gravity.CENTER);
             field.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
-            ui.applyParameterSelectionAppearance(field);
             float initial = original != null ? (i == 0 ? original.width : original.height)
                     : i == 0 ? 420 : 320;
             field.setText(Integer.toString(Math.round(initial)));

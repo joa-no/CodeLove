@@ -7,10 +7,9 @@ import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.MotionEvent;
-import android.widget.EditText;
 
 /** Tap to type; horizontal motion adjusts a detached numeric draft without opening the IME. */
-final class NodeScrubNumberField extends EditText {
+final class NodeScrubNumberField extends CodeLoveEditText {
     private final Paint arrows = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
     private boolean scrubEnabled = true, tracking, dragging;

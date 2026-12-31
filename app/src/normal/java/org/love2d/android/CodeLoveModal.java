@@ -729,7 +729,7 @@ final class CodeLoveModal {
                          String label, PasswordAction action) {
         if (notReady(activity) || action == null) return;
         LinearLayout body = body(activity, title, detail);
-        EditText field = new EditText(activity);
+        EditText field = new CodeLoveEditText(activity);
         field.setSingleLine(true);
         field.setTextSize(15);
         field.setTextColor(Workspace.COLOR_TEXT);

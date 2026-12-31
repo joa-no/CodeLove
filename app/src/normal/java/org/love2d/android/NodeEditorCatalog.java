@@ -80,7 +80,7 @@ final class NodeEditorCatalog {
                 activity.getString(R.string.cl_node_catalog), android.R.string.cancel, -1, 0, false);
         heading.close.setOnClickListener(v -> dialog.dismiss());
         panel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        EditText search = new EditText(activity);
+        EditText search = new CodeLoveEditText(activity);
         search.setSingleLine(true);
         search.setTextSize(13);
         search.setTextColor(Workspace.COLOR_TEXT);

@@ -161,10 +161,11 @@ final class WorkspaceFiles {
     }
 
     private View buildSearch() {
-        search = new EditText(activity);
+        search = new CodeLoveEditText(activity);
         host.bindLanguage(() -> search.setHint(activity.getString(R.string.cl_search_files)));
         host.bindAppearance(() -> search.setHintTextColor(COLOR_MUTED));
         host.bindAppearance(() -> search.setTextColor(COLOR_TEXT));
+        host.bindAppearance(() -> CodeLoveEditText.applySelectionAppearance(search));
         search.setTextSize(14);
         search.setSingleLine(true);
         host.bindAppearance(() -> search.setBackground(host.box(COLOR_FIELD, 12, true)));

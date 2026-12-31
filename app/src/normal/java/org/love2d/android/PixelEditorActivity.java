@@ -423,7 +423,7 @@ public final class PixelEditorActivity extends Activity {
     }
 
     EditText field(LinearLayout panel, String value, int type, int max) {
-        EditText input = new EditText(this);
+        EditText input = new CodeLoveEditText(this);
         input.setSingleLine();
         input.setInputType(type);
         input.setTextColor(COLOR_TEXT);

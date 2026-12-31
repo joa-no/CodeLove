@@ -124,7 +124,7 @@ final class CodeLoveFindBar {
                 waiting = false;
                 if (jumpOnResult) {
                     jumpOnResult = false;
-                    if (!searcher.isMatchedPositionSelected()) searcher.gotoNext();
+                    if (!searcher.isMatchedPositionSelected()) keepInputFocus(searcher::gotoNext);
                 }
                 refresh();
             });
@@ -221,10 +221,30 @@ final class CodeLoveFindBar {
         refresh();
     }
 
+    private void keepInputFocus(Runnable action) {
+        if (!query.hasFocus() && !replacement.hasFocus()) {
+            action.run();
+            return;
+        }
+        // Sora requests focus when selecting a match. Prevent that request from
+        // redirecting the IME while the user is typing in either search field.
+        int focusability = editor.getFocusable();
+        boolean touchFocusable = editor.isFocusableInTouchMode();
+        editor.setFocusable(false);
+        try {
+            action.run();
+        } finally {
+            editor.setFocusableInTouchMode(touchFocusable);
+            editor.setFocusable(focusability);
+        }
+    }
+
     private void move(boolean backwards) {
         if (!active || waiting || !searcher.hasQuery()) return;
-        if (backwards) searcher.gotoPrevious();
-        else searcher.gotoNext();
+        keepInputFocus(() -> {
+            if (backwards) searcher.gotoPrevious();
+            else searcher.gotoNext();
+        });
         refresh();
     }
 
@@ -240,7 +260,7 @@ final class CodeLoveFindBar {
             return;
         }
         jumpOnResult = true;
-        searcher.replaceCurrentMatch(replacement.getText().toString());
+        keepInputFocus(() -> searcher.replaceCurrentMatch(replacement.getText().toString()));
     }
 
     private void replaceEveryMatch() {
@@ -262,14 +282,16 @@ final class CodeLoveFindBar {
         }
         if (original.equals(updated)) return;
         int caret = editor.getCursor().getLeft();
-        content.beginBatchEdit();
-        try {
-            content.replace(0, content.length(), updated);
-        } finally {
-            content.endBatchEdit();
-        }
-        var pos = content.getIndexer().getCharPosition(Math.min(caret, content.length()));
-        editor.setSelection(pos.line, pos.column, true);
+        keepInputFocus(() -> {
+            content.beginBatchEdit();
+            try {
+                content.replace(0, content.length(), updated);
+            } finally {
+                content.endBatchEdit();
+            }
+            var pos = content.getIndexer().getCharPosition(Math.min(caret, content.length()));
+            editor.setSelection(pos.line, pos.column, true);
+        });
     }
 
     private void setExpanded(boolean value) {
@@ -316,6 +338,7 @@ final class CodeLoveFindBar {
 
     void applyAppearance() {
         for (EditText field : new EditText[]{query, replacement}) {
+            CodeLoveEditText.applySelectionAppearance(field);
             field.setTextColor(Workspace.COLOR_TEXT);
             field.setHintTextColor(Workspace.COLOR_MUTED);
             field.setBackground(CodeLoveModal.background(activity, Workspace.COLOR_FIELD, 9, true));
@@ -345,7 +368,7 @@ final class CodeLoveFindBar {
     }
 
     private EditText field(int action) {
-        EditText input = new EditText(activity);
+        EditText input = new CodeLoveEditText(activity);
         input.setSingleLine(true);
         input.setTextSize(14);
         input.setPadding(dp(9), 0, dp(9), 0);

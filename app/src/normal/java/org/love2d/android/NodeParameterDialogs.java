@@ -203,7 +203,7 @@ final class NodeParameterDialogs {
         if (named) {
             TextView label = ui.catalogText(activity.getString(ui.parameterNameLabel(originalKind)), 12, Workspace.COLOR_MUTED);
             panel.addView(label, 3);
-            variableField = new EditText(activity);
+            variableField = new CodeLoveEditText(activity);
             styleVariantField(variableField, NodeGraph.ValueType.TEXT, originalName, call ? NodeGraph.MAX_REFERENCE_LENGTH : originalKind.isVariable()
                     ? NodeGraph.MAX_VARIABLE_PATH : NodeGraph.MAX_VARIABLE_NAME_LENGTH);
             variableField.setContentDescription(label.getText());
@@ -447,7 +447,7 @@ final class NodeParameterDialogs {
             cell.addView(group);
         } else {
             EditText field = type == NodeGraph.ValueType.NUMBER
-                    ? new NodeScrubNumberField(activity, step) : new EditText(activity);
+                    ? new NodeScrubNumberField(activity, step) : new CodeLoveEditText(activity);
             styleVariantField(field, type, initial, NodeGraph.MAX_TEXT_LENGTH);
             if (type == NodeGraph.ValueType.TEXT) {
                 field.setSingleLine(false);
@@ -667,7 +667,7 @@ final class NodeParameterDialogs {
     }
 
     private EditText variantField(NodeGraph.ValueType type, String value, int maxLength) {
-        EditText field = new EditText(activity);
+        EditText field = new CodeLoveEditText(activity);
         styleVariantField(field, type, value, maxLength);
         return field;
     }
@@ -686,7 +686,6 @@ final class NodeParameterDialogs {
         }
         field.setMinHeight(ui.dp(44));
         field.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
-        ui.applyParameterSelectionAppearance(field);
         field.setInputType(numeric ? android.text.InputType.TYPE_CLASS_NUMBER
                 | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
                 : android.text.InputType.TYPE_CLASS_TEXT);
@@ -1012,7 +1011,7 @@ final class NodeParameterDialogs {
                 boolean frameField = animationCreator && port == 3;
                 NodeGraph.ScrubStep step = NodeGraph.ScrubStep.forInput(node.kind, port);
                 EditText value = numeric && !frameField
-                        ? new NodeScrubNumberField(activity, step) : new EditText(activity);
+                        ? new NodeScrubNumberField(activity, step) : new CodeLoveEditText(activity);
                 fields[i] = value;
                 value.setSingleLine(!multiline);
                 value.setTextSize(14);
@@ -1021,7 +1020,6 @@ final class NodeParameterDialogs {
                 int horizontalPadding = value instanceof NodeScrubNumberField ? 23 : 10;
                 value.setPadding(ui.dp(horizontalPadding), ui.dp(6), ui.dp(horizontalPadding), ui.dp(6));
                 value.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
-                ui.applyParameterSelectionAppearance(value);
                 // The frame count and ordered sequence share the existing numeric IME.
                 // Keep the text key listener so repeated comma separators are accepted.
                 value.setRawInputType(numeric || frameField
@@ -1456,7 +1454,7 @@ final class NodeParameterDialogs {
                 if (literal) slider.setProgress(colorProgress(source.text()));
                 else slider.setThumb(null);
             } else {
-                EditText value = new EditText(activity);
+                EditText value = new CodeLoveEditText(activity);
                 fields[i] = value;
                 value.setSingleLine(true);
                 value.setTextSize(14);
@@ -1464,7 +1462,6 @@ final class NodeParameterDialogs {
                 value.setGravity(Gravity.CENTER);
                 value.setPadding(ui.dp(6), 0, ui.dp(6), 0);
                 value.setBackground(ui.surface(Workspace.COLOR_FIELD, 8));
-                ui.applyParameterSelectionAppearance(value);
                 // Keep existing decimal/exponent literals intact while requesting a numeric keyboard.
                 value.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER
                         | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -1769,7 +1766,7 @@ final class NodeParameterDialogs {
         } else {
             // A quick field is deliberately single-line. Multiline values keep
             // their existing full parameter editor and are not flattened.
-            field = new EditText(activity);
+            field = new CodeLoveEditText(activity);
             styleVariantField(field, type, original, port < 0 && kind.isVariable() ? NodeGraph.MAX_VARIABLE_PATH
                     : port < 0 && kind.hasNamedParameter()
                     ? kind.isVariable() || kind.isMedia() || kind.isTable() || kind.isNamedPhysics() || kind.isAnimation() ? NodeGraph.MAX_VARIABLE_NAME_LENGTH : NodeGraph.MAX_REFERENCE_LENGTH
