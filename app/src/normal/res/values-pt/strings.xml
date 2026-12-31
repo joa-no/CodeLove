@@ -817,7 +817,6 @@
     <string name="cl_find_count">Ocorrência %1$d de %2$d</string>
     <string name="cl_find_too_large">A substituição ultrapassaria o limite de tamanho do arquivo no editor.</string>
     <string name="s3_editor">Editor 3D</string>
-    <string name="s3_create">Crie uma cena 3D editável.</string>
     <string name="s3_scene">Cena</string>
     <string name="s3_transform">Transformação</string>
     <string name="s3_position">Posição</string>

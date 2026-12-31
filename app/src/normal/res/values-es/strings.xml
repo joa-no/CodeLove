@@ -817,7 +817,6 @@
     <string name="cl_find_count">Coincidencia %1$d de %2$d</string>
     <string name="cl_find_too_large">El reemplazo superaría el límite de tamaño del archivo en el editor.</string>
     <string name="s3_editor">Editor 3D</string>
-    <string name="s3_create">Crea una escena 3D editable.</string>
     <string name="s3_scene">Escena</string>
     <string name="s3_transform">Transformación</string>
     <string name="s3_position">Posición</string>

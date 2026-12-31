@@ -957,8 +957,7 @@ final class WorkspaceFiles {
             host.overlay().chooseFileEditor(
                     () -> newFileName(folder, false, storage, folderId),
                     () -> newFileName(folder, true, storage, folderId),
-                    storage.isLocal() ? () -> newSprite(folder, storage, folderId) : null,
-                    storage.isLocal() ? () -> newScene(folder, storage, folderId) : null);
+                    storage.isLocal() ? () -> newSprite(folder, storage, folderId) : null);
         } catch (IOException | RuntimeException error) {
             Log.w(TAG, "Cannot identify file destination", error);
             CodeLoveNotice.error(activity, R.string.cl_cannot_create_file);

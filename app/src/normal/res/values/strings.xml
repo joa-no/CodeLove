@@ -817,7 +817,6 @@
     <string name="cl_find_count">Match %1$d of %2$d</string>
     <string name="cl_find_too_large">Replacement would exceed the editor file size limit.</string>
     <string name="s3_editor">3D Editor</string>
-    <string name="s3_create">Create an editable 3D scene.</string>
     <string name="s3_scene">Scene</string>
     <string name="s3_transform">Transform</string>
     <string name="s3_position">Position</string>
