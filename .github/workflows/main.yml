@@ -85,12 +85,13 @@ jobs:
         java -cp "$RUNNER_TEMP/pixel-editor-check" org.love2d.android.PixelDocumentCheck
         java -cp "$RUNNER_TEMP/pixel-editor-check" org.love2d.android.PixelPaletteCheck
 
-    - name: Check 3D scene documents and GLB export
+    - name: Check 3D scene documents, GLB export and gizmos
       run: |
         mkdir -p "$RUNNER_TEMP/scene3d-check"
         javac --release 17 -d "$RUNNER_TEMP/scene3d-check" \
           app/src/normal/java/org/love2d/android/Scene3dDocument.java \
           app/src/normal/java/org/love2d/android/Scene3dGltf.java \
+          app/src/normal/java/org/love2d/android/Scene3dGizmoMath.java \
           app/src/normal/java/org/love2d/android/ExportArtifactPolicy.java \
           app/src/normal/java/org/love2d/android/EditorTextCodec.java \
           app/src/testOffline/java/org/love2d/android/Scene3dCheck.java

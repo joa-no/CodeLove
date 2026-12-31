@@ -153,7 +153,7 @@ end
 function love.resize() layout() end
 function love.update(dt)
     elapsed=elapsed+dt
-    if elapsed>=1/30 then elapsed=0;updateState() end
+    if elapsed>=1/60 then elapsed=0;updateState() end
     scene:update_nodes(root,environment)
     pick()
 end
@@ -177,21 +177,7 @@ local function selected()
     end
     g.setColor(unpack(state.accent));g.setLineWidth(1.6)
     for _,e in ipairs(edges) do g.line(points[e[1]][1],points[e[1]][2],points[e[2]][1],points[e[2]][2]) end
-    local x,y,z=(b.min.x+b.max.x)*.5,(b.min.y+b.max.y)*.5,(b.min.z+b.max.z)*.5
-    local cx,cy=project(x,y,z)
-    local length=math.max(.65,math.min(2,(b.max.x-b.min.x+b.max.y-b.min.y+b.max.z-b.min.z)/3))
-    local axes={{x+length,y,z,1,.24,.29,"X"},{x,y+length,z,.33,.95,.32,"Y"},{x,y,z+length,.3,.53,1,"Z"}}
-    for _,a in ipairs(axes) do
-        local ex,ey=project(a[1],a[2],a[3]);g.setColor(a[4],a[5],a[6],1);g.setLineWidth(3)
-        g.line(cx,cy,ex,ey)
-        local dx,dy=ex-cx,ey-cy
-        local len=math.sqrt(dx*dx+dy*dy)
-        if len>5 then
-            dx,dy=dx/len,dy/len
-            g.polygon("fill",ex,ey,ex-dx*10-dy*4,ey-dy*10+dx*4,ex-dx*10+dy*4,ey-dy*10-dx*4)
-        end
-        g.print(a[7],ex+5,ey-6)
-    end
+
 end
 local function viewAxes()
     if not state then return end

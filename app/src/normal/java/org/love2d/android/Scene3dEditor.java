@@ -20,7 +20,8 @@ import java.util.*;
 /** Native editor chrome over the isolated Menori SDL viewport. */
 final class Scene3dEditor implements AutoCloseable {
     private static final int TEXTURE_REQUEST=7401;
-    private static final int SELECT=0,MOVE=1,ROTATE=2,SCALE=3,ORBIT=4,PAN=5;
+    private static final int SELECT=0,MOVE=Scene3dGizmoMath.MOVE,ROTATE=Scene3dGizmoMath.ROTATE,
+            SCALE=Scene3dGizmoMath.SCALE,ORBIT=4,PAN=5;
     private static final int HISTORY_LIMIT=16;
     private record Revision(Scene3dDocument doc,long number,String selected){}
     private final GameActivity activity;
@@ -39,6 +40,7 @@ final class Scene3dEditor implements AutoCloseable {
     private ViewGroup host;
     private LinearLayout page,objectRows,transformBody,materialBody;
     private FrameLayout viewport;
+    private Scene3dGizmoView gizmo;
     private ScrollView inspector;
     private TextView title,textureText;
     private ImageView texturePreview;
@@ -132,8 +134,8 @@ final class Scene3dEditor implements AutoCloseable {
         LinearLayout content=box(false);content.setGravity(Gravity.TOP);page.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         viewport=new FrameLayout(locale);
         LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,-1,1);vp.rightMargin=dp(6);content.addView(viewport,vp);
-        View gestures=new View(locale);gestures.setContentDescription(l(R.string.s3_viewport));viewport.addView(gestures,new FrameLayout.LayoutParams(-1,-1));
-        installGestures(gestures);
+        gizmo=new Scene3dGizmoView(locale);gizmo.setContentDescription(l(R.string.s3_viewport));viewport.addView(gizmo,new FrameLayout.LayoutParams(-1,-1));
+        installGestures(gizmo);
         LinearLayout bar=box(true);bar.setGravity(Gravity.TOP);bar.setPadding(dp(5),dp(5),dp(5),dp(5));
         bar.setBackground(CodeLoveModal.background(activity,COLOR_PANEL,10,true));
         FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(52),-2,Gravity.TOP|Gravity.LEFT);bp.setMargins(dp(7),dp(7),0,0);viewport.addView(bar,bp);
@@ -219,13 +221,14 @@ final class Scene3dEditor implements AutoCloseable {
         view[2]=viewport.getWidth()/(float)host.getWidth();view[3]=viewport.getHeight()/(float)host.getHeight();schedule();
     }
     private void schedule(){
+        if(!closed&&gizmo!=null)gizmo.update(item(),camera,tool);
         if(!closed&&!scheduled){scheduled=true;if(page!=null)page.postOnAnimation(publish);else handler.post(publish);}
     }
     private Scene3dDocument.Item item(){return doc.find(selected);}
     private void select(String id){
         if(closed||busy)return;finishInput();selected=id;pendingPick=false;refresh();
     }
-    private void setTool(int value){finishInput();tool=value;refresh();}
+    private void setTool(int value){finishInput();pendingPick=false;tool=value;refresh();}
     private void refresh(){
         if(closed||page==null)return;
         refreshing=true;
@@ -411,51 +414,88 @@ final class Scene3dEditor implements AutoCloseable {
     }
     private void frameSelection(){
         Scene3dDocument.Item i=item();if(i==null){camera[3]=0;camera[4]=.5f;camera[5]=0;camera[2]=6;}
-        else{camera[3]=i.position[0];camera[4]=i.position[1];camera[5]=i.position[2];camera[2]=Math.max(2,Math.max(i.scale[0],Math.max(i.scale[1],i.scale[2]))*4);}
+        else{camera[3]=i.position[0];camera[4]=i.position[1];camera[5]=i.position[2];camera[2]=clamp(Math.max(i.scale[0],Math.max(i.scale[1],i.scale[2]))*4,2,70);}
         schedule();
     }
     private static float clamp(float v,float min,float max){return Math.max(min,Math.min(max,v));}
-    private void installGestures(View view){
+    private Scene3dGizmoMath.Drag axisDrag;
+    private String dragTarget;
+
+    private void updateTransformFields(Scene3dDocument.Item item,int group){
+        for(int a=0;a<3;a++){
+            EditText f=fields[group][a];String value=number(values(item,group)[a]);
+            if(!f.hasFocus()&&!value.contentEquals(f.getText()))f.setText(value);
+        }
+    }
+    private void releaseAxis(){
+        axisDrag=null;dragTarget=null;gizmo.release();
+    }
+    private void installGestures(Scene3dGizmoView view){
         ScaleGestureDetector scale=new ScaleGestureDetector(locale,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-            @Override public boolean onScale(ScaleGestureDetector d){pinching=true;camera[2]=clamp(camera[2]/d.getScaleFactor(),.6f,70);schedule();return true;}
+            @Override public boolean onScale(ScaleGestureDetector d){
+                pinching=true;releaseAxis();camera[2]=clamp(camera[2]/d.getScaleFactor(),.6f,70);schedule();return true;
+            }
         });
+        scale.setQuickScaleEnabled(false);
+        scale.setStylusScaleEnabled(false);
         view.setOnTouchListener((v,event)->{
-            if(busy||closed)return true;scale.onTouchEvent(event);
+            if(busy||closed)return true;
             float x=event.getX(),y=event.getY();
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
+                finishInput();pendingPick=false;handler.removeCallbacks(poll);releaseAxis();
+                dragging=false;gestureChanged=false;pinching=false;
+                lastX=downX=x;lastY=downY=y;
+                axisDrag=view.start(x,y);dragTarget=axisDrag==null?null:selected;
+            }
+            scale.onTouchEvent(event);
             switch(event.getActionMasked()){
-                case MotionEvent.ACTION_DOWN:finishInput();dragging=false;gestureChanged=false;pinching=false;lastX=downX=x;lastY=downY=y;return true;
-                case MotionEvent.ACTION_POINTER_DOWN:pinching=true;return true;
+                case MotionEvent.ACTION_DOWN:return true;
+                case MotionEvent.ACTION_POINTER_DOWN:pinching=true;releaseAxis();return true;
                 case MotionEvent.ACTION_MOVE:
                     if(event.getPointerCount()>1||pinching){lastX=x;lastY=y;return true;}
-                    if(!dragging&&Math.hypot(x-downX,y-downY)>dp(6))dragging=true;
+                    if(!dragging&&Math.hypot(x-downX,y-downY)>dp(4))dragging=true;
                     if(dragging){
-                        float dx=(x-lastX)/dp(1),dy=(y-lastY)/dp(1);
-                        Scene3dDocument.Item i=item();boolean transform=i!=null&&(tool==MOVE||tool==ROTATE||tool==SCALE);
-                        if(transform){
-                            if(!gestureChanged){beginChange();gestureChanged=true;}
-                            if(tool==MOVE){
-                                float speed=camera[2]*.0035f;
-                                i.position[0]=clamp(i.position[0]+dx*speed,-1000,1000);
-                                i.position[2]=clamp(i.position[2]+dy*speed,-1000,1000);
-                            }else if(tool==ROTATE){
-                                i.rotation[1]=(i.rotation[1]+dx*.7f)%360;
-                                i.rotation[0]=(i.rotation[0]+dy*.7f)%360;
-                            }else{
-                                float factor=(float)Math.exp((dx-dy)*.009f);
-                                for(int a=0;a<3;a++)i.scale[a]=clamp(i.scale[a]*factor,.01f,100);
+                        if(axisDrag!=null){
+                            Scene3dDocument.Item i=doc.find(dragTarget);
+                            if(i!=null&&i.id.equals(selected)){
+                                int group=axisDrag.g.mode-1;
+                                float[] next=axisDrag.values(new Scene3dGizmoMath.Pt(x,y));
+                                float[] previous=values(i,group);
+                                if(!Arrays.equals(previous,next)){
+                                    if(!gestureChanged){
+                                        beginChange();gestureChanged=true;
+                                        title.setText(file.path.getName()+" •");tint(saveButton,true);
+                                        undoButton.setAlpha(1);redoButton.setAlpha(.4f);
+                                    }
+                                    System.arraycopy(next,0,previous,0,3);
+                                    updateTransformFields(i,group);schedule();
+                                }
                             }
-                        }else if(tool==PAN){
-                            float speed=camera[2]*.002f;
-                            camera[3]-=dx*speed*(float)Math.cos(camera[0]);camera[5]+=dx*speed*(float)Math.sin(camera[0]);
-                            camera[4]=clamp(camera[4]+dy*speed,-1000,1000);
-                        }else{camera[0]-=dx*.009f;camera[1]=clamp(camera[1]+dy*.007f,-1.3f,1.3f);}
-                        schedule();
+                        }else{
+                            float dx=(x-lastX)/dp(1),dy=(y-lastY)/dp(1);
+                            if(tool==PAN){
+                                Scene3dGizmoMath.Projection p=new Scene3dGizmoMath.Projection(camera,v.getWidth(),v.getHeight());
+                                double speed=camera[2]/p.focal*dp(1);
+                                Scene3dGizmoMath.Vec shift=p.right.mul(-dx*speed).add(p.up.mul(dy*speed));
+                                camera[3]=clamp(camera[3]+(float)shift.x(),-1000,1000);
+                                camera[4]=clamp(camera[4]+(float)shift.y(),-1000,1000);
+                                camera[5]=clamp(camera[5]+(float)shift.z(),-1000,1000);
+                            }else{
+                                camera[0]=(camera[0]-dx*.009f)%((float)(2*Math.PI));
+                                camera[1]=clamp(camera[1]+dy*.007f,-1.3f,1.3f);
+                            }
+                            schedule();
+                        }
                     }lastX=x;lastY=y;return true;
                 case MotionEvent.ACTION_UP:
-                    if(!dragging&&!pinching&&tool==SELECT){pickSerial++;pickX=clamp(x/v.getWidth(),0,1);pickY=clamp(y/v.getHeight(),0,1);
-                        pendingPick=true;pickDeadline=SystemClock.uptimeMillis()+1800;schedule();handler.removeCallbacks(poll);handler.postDelayed(poll,80);}
-                    if(gestureChanged)refresh();return true;
-                case MotionEvent.ACTION_CANCEL:if(gestureChanged)refresh();return true;
+                    if(!dragging&&!pinching&&axisDrag==null&&tool<=SCALE){
+                        pickSerial++;pickX=clamp(x/v.getWidth(),0,1);pickY=clamp(y/v.getHeight(),0,1);
+                        pendingPick=true;pickDeadline=SystemClock.uptimeMillis()+1800;schedule();
+                        handler.removeCallbacks(poll);handler.postDelayed(poll,80);
+                    }
+                    releaseAxis();if(gestureChanged)refresh();return true;
+                case MotionEvent.ACTION_CANCEL:
+                    releaseAxis();if(gestureChanged)refresh();return true;
             }return true;
         });
     }

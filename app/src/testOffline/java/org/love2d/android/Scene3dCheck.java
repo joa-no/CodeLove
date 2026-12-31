@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import static org.love2d.android.Scene3dGizmoMath.*;
 
 public final class Scene3dCheck {
     private static void check(boolean v){if(!v)throw new AssertionError();}
@@ -22,7 +23,57 @@ public final class Scene3dCheck {
         int bin=b.getInt();check(bin%4==0&&b.getInt()==0x004e4942&&b.remaining()==bin);
         return new String(json,StandardCharsets.UTF_8);
     }
+    private static void near(double actual,double expected){if(Math.abs(actual-expected)>.0005)throw new AssertionError(actual+" != "+expected);}
+    private static void checkGizmos(){
+        Scene3dDocument.Item i=new Scene3dDocument.Item(Scene3dDocument.Shape.BOX,"Gizmo");
+        i.position[1]=.5f;
+        for(float yaw:new float[]{.65f,1.2f,-.9f,2.5f}){
+            Projection p=new Projection(new float[]{yaw,.38f,6,0,.5f,0},1000,600);
+            Geometry g=new Geometry(p,i,MOVE,1);
+            near(g.center.x(),500);near(g.center.y(),300);
+            check(g.hit(g.center)==-1&&g.hit(new Pt(10,10))==-1);
+            for(int a=0;a<3;a++){
+                if(g.paths[a].length==0)continue;
+                Pt tip=g.paths[a][1];
+                check(g.hit(tip)==a);
+                Drag drag=g.start(a,tip,i);
+                Pt target=p.project(g.pivot.add(g.axes[a].mul(g.length+.25)));
+                float[] result=drag.values(target);
+                for(int k=0;k<3;k++)near(result[k],i.position[k]+(k==a?.25:0));
+                float[] reset=drag.values(tip);
+                for(int k=0;k<3;k++)near(reset[k],i.position[k]);
+            }
+        }
+        Projection p=new Projection(new float[]{.65f,.38f,6,0,.5f,0},1000,600);
+        i.rotation[1]=90;
+        Geometry scale=new Geometry(p,i,SCALE,1);
+        near(scale.axes[0].z(),-1);
+        Pt tip=scale.paths[0][1];
+        check(scale.hit(tip)==0);
+        float[] scaled=scale.start(0,tip,i).values(p.project(scale.pivot.add(scale.axes[0].mul(scale.length*1.5))));
+        near(scaled[0],1.5);near(scaled[1],1);near(scaled[2],1);
+        i.rotation=new float[]{0,0,0};
+        Geometry ring=new Geometry(p,i,ROTATE,1);
+        for(int a=0;a<3;a++){
+            Pt start=ring.paths[a][4],end=ring.paths[a][12];
+            Drag d=ring.start(a,start,i);
+            float[] rotated=d.values(end);
+            for(int k=0;k<3;k++)near(rotated[k],k==a?45:0);
+        }
+        // No selectable fake arrow when X lies along the view direction.
+        Geometry aligned=new Geometry(new Projection(new float[]{(float)(Math.PI*.5),0,6,0,.5f,0},1000,600),i,MOVE,1);
+        check(aligned.paths[0].length==0);
+        // Rotate a pre-rotated node: verify the exported orientation, not Euler representation.
+        i.rotation=new float[]{20,30,40};
+        ring=new Geometry(p,i,ROTATE,1);
+        float[] initial=Scene3dGltf.quaternion(i.rotation);
+        float[] after=Scene3dGltf.quaternion(ring.start(2,ring.paths[2][4],i).values(ring.paths[2][12]));
+        double c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8);
+        near(after[0],c*initial[0]-s*initial[1]);near(after[1],c*initial[1]+s*initial[0]);
+        near(after[2],c*initial[2]+s*initial[3]);near(after[3],c*initial[3]-s*initial[2]);
+    }
     public static void main(String[] args)throws Exception{
+        checkGizmos();
         Scene3dDocument d=new Scene3dDocument();
         for(Scene3dDocument.Shape shape:Scene3dDocument.Shape.values()){
             Scene3dGltf.Mesh m=Scene3dGltf.mesh(shape);
@@ -58,6 +109,6 @@ public final class Scene3dCheck {
         check(!ExportArtifactPolicy.gameEditorSource("world.glb",false,0));
         check(!ExportArtifactPolicy.gameEditorSource("world.cl3d",true,0));
         check(EditorTextCodec.isNonTextFilename("scene.cl3d")&&EditorTextCodec.isNonTextFilename("scene.glb"));
-        System.out.println("3D scene round trip, bounds, primitive winding, GLB and export policy passed");
+        System.out.println("3D scene round trip, bounds, primitive winding, GLB, export policy and gizmo checks passed");
     }
 }

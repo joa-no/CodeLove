@@ -1,0 +1,212 @@
+// Copyright (c) 2026 joa-no (original CodeLove contributions)
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.love2d.android;
+
+/** Shared screen geometry, hit testing and axis-constrained transforms; no Android dependencies. */
+final class Scene3dGizmoMath {
+    static final int MOVE=1, ROTATE=2, SCALE=3;
+    static final int RING_STEPS=64;
+    record Vec(double x,double y,double z) {
+        Vec add(Vec v){return new Vec(x+v.x,y+v.y,z+v.z);}
+        Vec sub(Vec v){return new Vec(x-v.x,y-v.y,z-v.z);}
+        Vec mul(double s){return new Vec(x*s,y*s,z*s);}
+        double dot(Vec v){return x*v.x+y*v.y+z*v.z;}
+        Vec cross(Vec v){return new Vec(y*v.z-z*v.y,z*v.x-x*v.z,x*v.y-y*v.x);}
+        Vec unit(){return mul(1/Math.sqrt(dot(this)));}
+    }
+    record Pt(double x,double y) {
+        double distance(Pt p){return Math.hypot(x-p.x,y-p.y);}
+    }
+    private static final Vec[] AXES={new Vec(1,0,0),new Vec(0,1,0),new Vec(0,0,1)};
+    private static Vec vec(float[] a){return new Vec(a[0],a[1],a[2]);}
+    private static double clamp(double v,double min,double max){return Math.max(min,Math.min(max,v));}
+
+    /** Matches the Menori perspective camera (48-degree vertical FOV, Y up). */
+    static final class Projection {
+        final Vec eye,forward,right,up;
+        final double width,height,focal;
+        Projection(float[] camera,double w,double h){
+            width=w;height=h;
+            Vec center=new Vec(camera[3],camera[4],camera[5]);
+            double yaw=camera[0],pitch=camera[1],d=camera[2];
+            eye=center.add(new Vec(Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch),Math.cos(pitch)*Math.cos(yaw)).mul(d));
+            forward=center.sub(eye).unit();right=forward.cross(AXES[1]).unit();up=right.cross(forward);
+            focal=h*.5/Math.tan(Math.toRadians(24));
+        }
+        double depth(Vec p){return p.sub(eye).dot(forward);}
+        Pt project(Vec p){
+            Vec v=p.sub(eye);double z=v.dot(forward);
+            if(z<=.1||z>=100)return null;
+            return new Pt(width*.5+focal*v.dot(right)/z,height*.5-focal*v.dot(up)/z);
+        }
+        Vec ray(Pt p){return forward.add(right.mul((p.x-width*.5)/focal)).add(up.mul((height*.5-p.y)/focal)).unit();}
+    }
+    private static Vec rotate(Vec axis,float[] q){
+        Vec v=new Vec(q[0],q[1],q[2]),t=v.cross(axis).mul(2);
+        return axis.add(t.mul(q[3])).add(v.cross(t));
+    }
+
+    static final class Geometry {
+        final Projection projection;
+        final int mode;
+        final Vec pivot;
+        final Pt center;
+        final double length,density;
+        final Vec[] axes=new Vec[3];
+        final Pt[][] paths=new Pt[3][];
+        Geometry(Projection p,Scene3dDocument.Item item,int mode,double density){
+            this.projection=p;this.mode=mode;this.density=density;pivot=vec(item.position);
+            center=p.project(pivot);
+            length=Math.max(.001,72*density*p.depth(pivot)/p.focal);
+            float[] q=Scene3dGltf.quaternion(item.rotation);
+            for(int a=0;a<3;a++){
+                axes[a]=mode==SCALE?rotate(AXES[a],q):AXES[a];
+                if(center==null){paths[a]=new Pt[0];continue;}
+                if(mode==ROTATE){
+                    paths[a]=new Pt[RING_STEPS+1];
+                    for(int k=0;k<=RING_STEPS;k++){
+                        double angle=k*Math.PI*2/RING_STEPS;
+                        paths[a][k]=p.project(pivot.add(AXES[(a+1)%3].mul(length*Math.cos(angle))).add(AXES[(a+2)%3].mul(length*Math.sin(angle))));
+                    }
+                }else{
+                    Pt end=p.project(pivot.add(axes[a].mul(length)));
+                    paths[a]=end==null||end.distance(center)<18*density?new Pt[0]:new Pt[]{center,end};
+                }
+            }
+        }
+        int hit(Pt touch){
+            if(center==null||touch.distance(center)<12*density)return -1;
+            int best=-1;double distance=16*density;
+            for(int a=0;a<3;a++){
+                Pt[] path=paths[a];
+                for(int k=1;k<path.length;k++){
+                    Pt start=path[k-1],end=path[k];
+                    if(start==null||end==null)continue;
+                    double f=segment(start,end,touch);
+                    // The overlapping origin belongs to no axis.
+                    if(mode!=ROTATE&&f<.16)continue;
+                    double d=touch.distance(new Pt(start.x+(end.x-start.x)*f,start.y+(end.y-start.y)*f));
+                    if(d<distance){distance=d;best=a;}
+                }
+            }
+            return best;
+        }
+        Drag start(int axis,Pt touch,Scene3dDocument.Item item){return new Drag(this,axis,touch,item);}
+    }
+    private static double segment(Pt a,Pt b,Pt p){
+        double dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy;
+        return den<1e-10?0:clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/den,0,1);
+    }
+
+    static final class Drag {
+        final Geometry g;
+        final int axis;
+        final Pt start;
+        final float[] initial;
+        final double startParameter;
+        final boolean rayDrag;
+        double angle,lastAngle;
+        boolean planeDrag;
+        Pt lastTouch;
+        final double ringAngle;
+        Drag(Geometry g,int axis,Pt start,Scene3dDocument.Item item){
+            this.g=g;this.axis=axis;this.start=start;lastTouch=start;
+            initial=(g.mode==MOVE?item.position:g.mode==ROTATE?item.rotation:item.scale).clone();
+            startParameter=g.mode==ROTATE?0:axisParameter(start);
+            rayDrag=Double.isFinite(startParameter);
+            double a=g.mode==ROTATE?planeAngle(start):Double.NaN;
+            planeDrag=Double.isFinite(a);lastAngle=a;
+            ringAngle=g.mode==ROTATE?nearestRingAngle(start):0;
+        }
+        private double axisParameter(Pt p){
+            Vec direction=g.projection.ray(p),a=g.axes[axis],w=g.pivot.sub(g.projection.eye);
+            double b=a.dot(direction),den=1-b*b;
+            if(den<.05)return Double.NaN;
+            return (b*direction.dot(w)-a.dot(w))/den;
+        }
+        private double planeAngle(Pt p){
+            Vec ray=g.projection.ray(p);
+            double den=g.axes[axis].dot(ray);
+            if(Math.abs(den)<.12)return Double.NaN;
+            double t=g.axes[axis].dot(g.pivot.sub(g.projection.eye))/den;
+            if(t<=.1||t>=100)return Double.NaN;
+            Vec v=g.projection.eye.add(ray.mul(t)).sub(g.pivot);
+            if(v.dot(v)<g.length*g.length*.04)return Double.NaN;
+            return Math.atan2(v.dot(AXES[(axis+2)%3]),v.dot(AXES[(axis+1)%3]));
+        }
+        private double nearestRingAngle(Pt p){
+            Pt[] path=g.paths[axis];double best=Double.POSITIVE_INFINITY,a=0;
+            for(int k=1;k<path.length;k++){
+                Pt s=path[k-1],e=path[k];if(s==null||e==null)continue;
+                double f=segment(s,e,p),d=p.distance(new Pt(s.x+(e.x-s.x)*f,s.y+(e.y-s.y)*f));
+                if(d<best){best=d;a=(k-1+f)*2*Math.PI/RING_STEPS;}
+            }
+            return a;
+        }
+        private double screenDelta(Pt p){
+            Pt a=g.center,b=g.paths[axis][1];
+            double dx=b.x-a.x,dy=b.y-a.y;
+            return ((p.x-start.x)*dx+(p.y-start.y)*dy)/(dx*dx+dy*dy)*g.length;
+        }
+        private double tangentDelta(Pt p,double a){
+            Vec u=AXES[(axis+1)%3],v=AXES[(axis+2)%3];
+            Pt r=g.projection.project(g.pivot.add(u.mul(g.length*Math.cos(a))).add(v.mul(g.length*Math.sin(a))));
+            Pt s=g.projection.project(g.pivot.add(u.mul(g.length*Math.cos(a+.04))).add(v.mul(g.length*Math.sin(a+.04))));
+            if(r==null||s==null)return 0;
+            double dx=s.x-r.x,dy=s.y-r.y,den=dx*dx+dy*dy;
+            return den<.25?0:clamp(((p.x-lastTouch.x)*dx+(p.y-lastTouch.y)*dy)/den*.04,-.3,.3);
+        }
+        private double previousDelta;
+        float[] values(Pt p){
+            float[] result=initial.clone();
+            if(g.mode==ROTATE){
+                double a=planeAngle(p);
+                if(planeDrag&&Double.isFinite(a)){
+                    angle+=Math.atan2(Math.sin(a-lastAngle),Math.cos(a-lastAngle));lastAngle=a;
+                }else{
+                    planeDrag=false;angle+=tangentDelta(p,ringAngle+angle);
+                }
+                lastTouch=p;
+                if(Math.abs(angle)>1e-7)result=rotation(initial,axis,angle);
+            }else{
+                double current=rayDrag?axisParameter(p):Double.NaN;
+                // Keep the last valid value if the ray approaches parallelism mid-drag.
+                double delta=rayDrag?(Double.isFinite(current)?current-startParameter:previousDelta):screenDelta(p);
+                previousDelta=delta;
+                if(g.mode==MOVE)result[axis]=(float)clamp(initial[axis]+delta,-1000,1000);
+                else result[axis]=(float)clamp(initial[axis]*(1+delta/g.length),.01,100);
+            }
+            return result;
+        }
+    }
+
+    /** Compose a world-axis rotation with the start orientation, in the GLB Euler convention. */
+    private static float[] rotation(float[] start,int axis,double angle){
+        float[] q=Scene3dGltf.quaternion(start);
+        Vec a=AXES[axis].mul(Math.sin(angle*.5)),b=new Vec(q[0],q[1],q[2]);
+        double aw=Math.cos(angle*.5),w=aw*q[3]-a.dot(b);
+        Vec v=b.mul(aw).add(a.mul(q[3])).add(a.cross(b));
+        double x=v.x,y=v.y,z=v.z;
+        double sinY=clamp(2*(w*y-z*x),-1,1);
+        double rx,ry=Math.asin(sinY),rz;
+        if(Math.abs(sinY)>.9999999){
+            rx=2*Math.atan2(x,w);rz=0;
+        }else{
+            rx=Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y));
+            rz=Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z));
+        }
+        double[] first={Math.toDegrees(rx),Math.toDegrees(ry),Math.toDegrees(rz)};
+        double[] second={first[0]+180,180-first[1],first[2]+180};
+        double d1=0,d2=0;
+        for(int i=0;i<3;i++){
+            first[i]+=360*Math.rint((start[i]-first[i])/360);
+            second[i]+=360*Math.rint((start[i]-second[i])/360);
+            d1+=Math.pow(first[i]-start[i],2);d2+=Math.pow(second[i]-start[i],2);
+        }
+        double[] best=d1<=d2?first:second;
+        float[] result=new float[3];
+        for(int i=0;i<3;i++)result[i]=(float)(Math.abs(best[i])<=36000?best[i]:best[i]%360);
+        return result;
+    }
+}
