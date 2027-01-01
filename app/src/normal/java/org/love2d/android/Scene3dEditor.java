@@ -43,7 +43,7 @@ final class Scene3dEditor implements AutoCloseable {
     private ScrollView inspector;
     private TextView title,textureText;
     private ImageView texturePreview;
-    private View undoButton,redoButton,saveButton,exportButton;
+    private View undoButton,redoButton,saveButton,exportButton,deleteButton,panelButton;
     private final View[] tools=new View[6];
     private final TextView[][] fields=new TextView[3][3];
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -109,6 +109,8 @@ final class Scene3dEditor implements AutoCloseable {
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-2,-1);hp.leftMargin=dp(8);header.addView(heading,hp);
         title=text("",13,false);title.setTextColor(COLOR_MUTED);
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,-1,1);tp.leftMargin=dp(10);header.addView(title,tp);
+        panelButton=icon(WorkspaceIconView.S3_PANEL,R.string.px_panel,this::toggleInspector);
+        headerButton(header,panelButton);panelButton.setSelected(true);tint(panelButton,true);
         undoButton=icon(WorkspaceIconView.UNDO,R.string.cl_editor_undo,()->history(false));headerButton(header,undoButton);
         redoButton=icon(WorkspaceIconView.REDO,R.string.cl_editor_redo,()->history(true));headerButton(header,redoButton);
         saveButton=icon(WorkspaceIconView.SAVE,R.string.s3_save,this::save);headerButton(header,saveButton);
@@ -120,11 +122,16 @@ final class Scene3dEditor implements AutoCloseable {
         installGestures(gizmo);
         LinearLayout bar=box(true);bar.setGravity(Gravity.TOP);bar.setPadding(dp(5),dp(5),dp(5),dp(5));
         bar.setBackground(CodeLoveModal.background(activity,COLOR_PANEL,10,true));
-        FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(52),-2,Gravity.TOP|Gravity.LEFT);bp.setMargins(dp(7),dp(7),0,0);viewport.addView(bar,bp);
+        ScrollView toolScroll=new ScrollView(locale);
+        toolScroll.setVerticalScrollBarEnabled(false);
+        toolScroll.addView(bar,new ScrollView.LayoutParams(-1,-2));
+        FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(52),-2,Gravity.TOP|Gravity.LEFT);bp.setMargins(dp(7),dp(7),0,dp(7));viewport.addView(toolScroll,bp);
         int[] kinds={WorkspaceIconView.S3_SELECT,WorkspaceIconView.S3_MOVE,WorkspaceIconView.S3_ROTATE,WorkspaceIconView.S3_SCALE};
         int[] names={R.string.s3_select,R.string.s3_move,R.string.s3_rotate,R.string.s3_scale};
         for(int i=0;i<4;i++){final int index=i;tools[i]=icon(kinds[i],names[i],()->setTool(index));addTool(bar,tools[i]);}
         addTool(bar,icon(WorkspaceIconView.PLUS,R.string.s3_add,this::addObject));
+        deleteButton=icon(WorkspaceIconView.NODE_DELETE,R.string.cl_delete,this::deleteSelected);
+        addTool(bar,deleteButton);
         LinearLayout cameras=box(false);
         cameras.setPadding(dp(3),dp(3),dp(3),dp(3));cameras.setBackground(CodeLoveModal.background(activity,COLOR_PANEL,10,true));
         FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);cp.setMargins(0,0,dp(8),dp(8));viewport.addView(cameras,cp);
@@ -133,24 +140,35 @@ final class Scene3dEditor implements AutoCloseable {
         headerButton(cameras,icon(WorkspaceIconView.SEARCH,R.string.s3_frame,this::frameSelection));
         inspector=new ScrollView(locale);inspector.setFillViewport(false);
         inspector.setBackgroundColor(COLOR_OUTER);
-        content.addView(inspector,new LinearLayout.LayoutParams(dp(280),-1));
+        content.addView(inspector,new LinearLayout.LayoutParams(inspectorWidth(),-1));
         LinearLayout panels=box(true);panels.setGravity(Gravity.TOP);inspector.addView(panels,new ScrollView.LayoutParams(-1,-2));
         objectRows=section(panels,R.string.s3_scene);
         transformBody=section(panels,R.string.s3_transform);buildTransforms();
         materialBody=section(panels,R.string.s3_material);buildMaterial();
         viewport.addOnLayoutChangeListener((v,a,b,c,d,e,f,h,i)->measureViewport());
         host.addOnLayoutChangeListener((v,a,b,c,d,e,f,h,i)->{
-            if(closed)return;int width=Math.max(dp(200),Math.min(dp(340),(int)(host.getWidth()*.34f)));
+            if(closed)return;int width=inspectorWidth();
             if(inspector.getLayoutParams().width!=width){inspector.getLayoutParams().width=width;inspector.requestLayout();}
             viewport.post(this::measureViewport);
         });
         page.post(()->{measureViewport();refresh();});
     }
+    private int inspectorWidth(){
+        return Math.max(dp(212),Math.min(dp(288),Math.round(host.getWidth()*.26f)));
+    }
+    private void toggleInspector(){
+        boolean show=inspector.getVisibility()!=View.VISIBLE;
+        inspector.setVisibility(show?View.VISIBLE:View.GONE);
+        LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)viewport.getLayoutParams();
+        params.rightMargin=show?dp(6):0;
+        viewport.setLayoutParams(params);
+        panelButton.setSelected(show);tint(panelButton,show);
+    }
     private void addTool(LinearLayout bar,View b){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(42),dp(42));p.bottomMargin=dp(4);bar.addView(b,p);
     }
     private LinearLayout section(LinearLayout parent,int name){
-        LinearLayout card=box(true);card.setGravity(Gravity.TOP);card.setPadding(dp(10),dp(7),dp(10),dp(10));
+        LinearLayout card=box(true);card.setGravity(Gravity.TOP);card.setPadding(dp(7),dp(5),dp(7),dp(7));
         card.setBackground(CodeLoveModal.background(activity,COLOR_PANEL,10,true));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(7);parent.addView(card,p);
         LinearLayout h=box(false);TextView label=text(l(name),16,true);h.addView(label,new LinearLayout.LayoutParams(0,dp(32),1));
@@ -175,6 +193,8 @@ final class Scene3dEditor implements AutoCloseable {
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);if(axis>0)p.leftMargin=dp(4);row.addView(cell,p);
                 TextView x=text(new String[]{"X","Y","Z"}[axis],12,true);x.setTextColor(axes[axis]);cell.addView(x);
                 TextView field=text("",13,false);fields[group][axis]=field;
+                field.setHorizontallyScrolling(false);
+                field.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 field.setPadding(dp(3),0,0,0);
                 String label=l(labels[group])+" "+"XYZ".charAt(axis);
                 cell.addView(field,new LinearLayout.LayoutParams(0,-1,1));
@@ -286,9 +306,8 @@ final class Scene3dEditor implements AutoCloseable {
         }
         if(doc.items.isEmpty())objectRows.addView(text(l(R.string.s3_empty),13,false),new LinearLayout.LayoutParams(-1,dp(36)));
         Scene3dDocument.Item item=item();
-        if(item!=null){
-            TextView remove=action(l(R.string.cl_delete),this::deleteSelected);objectRows.addView(remove,new LinearLayout.LayoutParams(-1,dp(34)));
-        }
+        deleteButton.setEnabled(item!=null);
+        deleteButton.setAlpha(item==null?.4f:1f);
         for(int k=0;k<3;k++)for(int a=0;a<3;a++){
             TextView f=fields[k][a];f.setEnabled(item!=null&&!busy);
             f.setText(item==null?"":number(values(item,k)[a]));

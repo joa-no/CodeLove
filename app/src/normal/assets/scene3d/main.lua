@@ -66,7 +66,9 @@ local function model(shape, shader)
     if shape=="PLANE" then material.mesh_cull_mode="none" end
     return menori.ModelNode(mesh(shape),material)
 end
+local outline
 local function layout()
+    outline=nil
     local w,h=g.getDimensions()
     local v=state and state.view or {0,0,1,1}
     vx,vy=math.floor(v[1]*w+.5),math.floor(v[2]*h+.5)
@@ -90,7 +92,7 @@ local function apply(s)
     local seen,usedTextures={},{}
     for _,item in ipairs(s.objects) do
         local n=nodes[item.id]
-        if not n then n=model(item.shape);nodes[item.id]=n;root:attach(n) end
+        if not n then n=model(item.shape);n.editorShape=item.shape;nodes[item.id]=n;root:attach(n) end
         seen[item.id]=true;usedTextures[item.texture]=true
         n:set_position(vec3(unpack(item.p)))
         n:set_rotation(quat(unpack(item.q)))
@@ -181,9 +183,61 @@ local function handles(n)
     for axis=1,3 do if active~=axis then drawAxis(axis) end end
     if active>0 then drawAxis(active) end
 end
+-- All current primitives are convex. Their projected hull traces the visible
+-- silhouette, including perspective and non-uniform scale.
+local vertices={}
+local function silhouette(n)
+    local mesh=n.mesh
+    local localPoints=vertices[mesh]
+    if not localPoints then
+        localPoints={}
+        for i=1,mesh.lg_mesh:getVertexCount() do
+            local x,y,z=mesh.lg_mesh:getVertexAttribute(i,mesh.vertex_attribute_index)
+            localPoints[i]=vec3(x,y,z)
+        end
+        vertices[mesh]=localPoints
+    end
+    local points={}
+    local eye=camera.eye
+    local forward=camera.center-eye
+    for _,v in ipairs(localPoints) do
+        local p=n.world_matrix:multiply_vec3(v)
+        local depth=(p.x-eye.x)*forward.x+(p.y-eye.y)*forward.y+(p.z-eye.z)*forward.z
+        if depth<=0 then return {} end
+        local x,y=project(p.x,p.y,p.z)
+        points[#points+1]={x,y}
+    end
+    table.sort(points,function(a,b) return a[1]<b[1] or (a[1]==b[1] and a[2]<b[2]) end)
+    local hull={}
+    local function append(p,base)
+        while #hull>=base+2 do
+            local a,b=hull[#hull-1],hull[#hull]
+            if (b[1]-a[1])*(p[2]-a[2])>(b[2]-a[2])*(p[1]-a[1]) then break end
+            hull[#hull]=nil
+        end
+        hull[#hull+1]=p
+    end
+    for i=1,#points do append(points[i],0) end
+    local base=#hull-1
+    for i=#points-1,1,-1 do append(points[i],base) end
+    local line={}
+    for _,p in ipairs(hull) do
+        if line[#line-1]~=p[1] or line[#line]~=p[2] then
+            line[#line+1]=p[1];line[#line+1]=p[2]
+        end
+    end
+    return line
+end
 local function selected()
     local n=state and nodes[state.selected]
     if not n or not n.render_flag then return end
+    g.setColor(unpack(state.accent));g.setLineWidth(1.6)
+    if n.editorShape~="BOX" then
+        outline=outline or silhouette(n)
+        if #outline>=4 then g.line(outline) end
+        handles(n)
+        return
+    end
     -- Transform the local corners once, preserving the mesh orientation.
     local b=n.mesh.bound
     local points={}
@@ -195,7 +249,6 @@ local function selected()
             end
         end
     end
-    g.setColor(unpack(state.accent));g.setLineWidth(1.6)
     for _,e in ipairs(edges) do
         local a,b=points[e[1]],points[e[2]]
         if a[1]~=b[1] or a[2]~=b[2] then g.line(a[1],a[2],b[1],b[2]) end

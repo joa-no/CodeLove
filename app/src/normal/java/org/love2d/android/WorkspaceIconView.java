@@ -55,7 +55,7 @@ final class WorkspaceIconView extends View {
 
     static final int S3_BOX = 41, S3_SPHERE = 42, S3_CYLINDER = 43, S3_PLANE = 44;
     static final int S3_SELECT = 45, S3_MOVE = 46, S3_ROTATE = 47, S3_SCALE = 48;
-    static final int S3_EXPORT = 49, S3_EYE = 50, S3_EYE_OFF = 51, S3_ORBIT = 52, S3_HAND = 53;
+    static final int S3_EXPORT = 49, S3_EYE = 50, S3_EYE_OFF = 51, S3_ORBIT = 52, S3_HAND = 53, S3_PANEL = 54;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -122,6 +122,9 @@ final class WorkspaceIconView extends View {
                 if(kind==S3_EYE_OFF){path.moveTo(4,3);path.lineTo(20,21);}break;
             case S3_ORBIT:
                 path.addOval(2,8,22,16,Path.Direction.CW);path.addOval(8,2,16,22,Path.Direction.CW);break;
+            case S3_PANEL:
+                path.addRoundRect(2,4,22,20,2,2,Path.Direction.CW);
+                path.moveTo(15,4);path.lineTo(15,20);break;
             case S3_HAND:
                 path.moveTo(5,12);path.lineTo(5,8);path.quadTo(5,5,8,7);path.lineTo(8,12);
                 path.lineTo(8,4);path.quadTo(10,2,12,4);path.lineTo(12,11);
