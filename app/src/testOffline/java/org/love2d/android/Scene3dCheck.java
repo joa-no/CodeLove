@@ -24,6 +24,55 @@ public final class Scene3dCheck {
         return new String(json,StandardCharsets.UTF_8);
     }
     private static void near(double actual,double expected){if(!Double.isFinite(actual)||Math.abs(actual-expected)>.0005)throw new AssertionError(actual+" != "+expected);}
+    private static void checkSceneTools(){
+        float[] camera={0,0,6,0,0,0};
+        Projection p=new Projection(camera,1000,600);
+        Scene3dDocument doc=new Scene3dDocument();
+        Scene3dDocument.Item box=new Scene3dDocument.Item(Scene3dDocument.Shape.BOX,"box");
+        box.rotation[2]=45;doc.items.add(box);
+        check(box.id.equals(pick(doc,p,new Pt(500,300))));
+        check(pick(doc,p,new Pt(560,240))==null);
+        Scene3dDocument.Item sphere=new Scene3dDocument.Item(Scene3dDocument.Shape.SPHERE,"sphere");
+        sphere.position[2]=2;sphere.scale[2]=.25f;doc.items.add(sphere);
+        check(sphere.id.equals(pick(doc,p,new Pt(500,300))));
+        sphere.visible=false;
+        check(box.id.equals(pick(doc,p,new Pt(500,300))));
+        sphere.visible=true;box.visible=false;
+        check(pick(doc,p,new Pt(570,230))==null);
+        for(Scene3dDocument.Shape shape:Scene3dDocument.Shape.values()){
+            Scene3dDocument.Item i=new Scene3dDocument.Item(shape,"test");
+            i.rotation=new float[]{53,18,43};i.scale=new float[]{100,20,47};
+            i.position=new float[]{-999,20,850};
+            float[] c={.7f,-.43f,6,0,0,0};
+            frame(c,420,600,i);
+            Projection framed=new Projection(c,420,600);
+            Scene3dDocument alone=new Scene3dDocument();alone.items.add(i);
+            check(i.id.equals(pick(alone,framed,new Pt(210,300))));
+            for(float[] v:Scene3dGltf.mesh(shape).vertices){
+                float[] q=Scene3dGltf.quaternion(i.rotation);
+                Vec xyz=new Vec(v[0]*100,v[1]*20,v[2]*47),axis=new Vec(q[0],q[1],q[2]);
+                Vec twice=axis.cross(xyz).mul(2);
+                Pt pt=framed.project(new Vec(-999,20,850).add(xyz).add(twice.mul(q[3])).add(axis.cross(twice)));
+                check(pt!=null&&pt.x()>0&&pt.x()<420&&pt.y()>0&&pt.y()<600);
+            }
+            Scene3dDocument.Item copy=i.copy();
+            place(alone,copy,i,c,1000,600);
+            for(float value:copy.position)check(Scene3dDocument.validValue(0,value));
+            check(!Arrays.equals(copy.position,i.position));
+        }
+        box.visible=true;box.position=new float[]{1000,1000,1000};
+        box.scale=new float[]{5,5,5};doc.items.clear();doc.items.add(box);
+        Scene3dDocument.Item duplicate=box.copy();
+        place(doc,duplicate,box,camera,1000,600);
+        check(duplicate.position[0]<993||duplicate.position[1]<993||duplicate.position[2]<995);
+        float[] shifted={.5f,.4f,6,23,8,-4};
+        place(doc,sphere,null,shifted,1000,600);
+        check(Arrays.equals(sphere.position,new float[]{23,8,-4}));
+        Pinch pinch=new Pinch();pinch.reset(200);
+        near(pinch.factor(204,2),1);near(pinch.factor(194,2),1);
+        near(pinch.factor(221,2),221.0/210);near(pinch.factor(230,2),230.0/221);
+        pinch.reset(200);near(pinch.factor(196,2),1);
+    }
     private static void checkNavigation(){
         for(float pitch:new float[]{-.95f,0,.65f}){
             float[] camera={.8f,pitch,6,0,.5f,0};
@@ -38,8 +87,8 @@ public final class Scene3dCheck {
             near(camera[3],0);near(camera[4],.5);near(camera[5],0);
             navigate(camera,1000,600,500,300,500,300,200);
             near(camera[2],.6);
-            navigate(camera,1000,600,500,300,500,300,.001);
-            near(camera[2],70);
+            navigate(camera,1000,600,500,300,500,300,.0001);
+            near(camera[2],800);
         }
     }
     private static void checkGizmos(){
@@ -98,6 +147,7 @@ public final class Scene3dCheck {
         near(after[2],c*initial[2]+s*initial[3]);near(after[3],c*initial[3]-s*initial[2]);
     }
     public static void main(String[] args)throws Exception{
+        checkSceneTools();
         checkNavigation();
         checkGizmos();
         // Touch scrub increments and document bounds match manual numeric entry.

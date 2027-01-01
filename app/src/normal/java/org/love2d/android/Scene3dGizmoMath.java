@@ -6,6 +6,7 @@ package org.love2d.android;
 /** Shared screen geometry, hit testing and axis-constrained transforms; no Android dependencies. */
 final class Scene3dGizmoMath {
     static final int MOVE=1, ROTATE=2, SCALE=3;
+    private static final double FAR=1000,MAX_DISTANCE=800;
     static final int RING_STEPS=64;
     record Vec(double x,double y,double z) {
         Vec add(Vec v){return new Vec(x+v.x,y+v.y,z+v.z);}
@@ -37,7 +38,7 @@ final class Scene3dGizmoMath {
         double depth(Vec p){return p.sub(eye).dot(forward);}
         Pt project(Vec p){
             Vec v=p.sub(eye);double z=v.dot(forward);
-            if(z<=.1||z>=100)return null;
+            if(z<=.1||z>=FAR)return null;
             return new Pt(width*.5+focal*v.dot(right)/z,height*.5-focal*v.dot(up)/z);
         }
         Vec ray(Pt p){return forward.add(right.mul((p.x-width*.5)/focal)).add(up.mul((height*.5-p.y)/focal)).unit();}
@@ -46,7 +47,7 @@ final class Scene3dGizmoMath {
     static void navigate(float[] camera,int width,int height,double x0,double y0,double x1,double y1,double zoom){
         if(width<=0||height<=0||!Double.isFinite(zoom)||zoom<=0)return;
         Projection p=new Projection(camera,width,height);
-        double old=camera[2],next=clamp(old/zoom,.6,70);
+        double old=camera[2],next=clamp(old/zoom,.6,MAX_DISTANCE);
         double horizontal=((x0-width*.5)*old-(x1-width*.5)*next)/p.focal;
         double vertical=((y1-height*.5)*next-(y0-height*.5)*old)/p.focal;
         Vec shift=p.right.mul(horizontal).add(p.up.mul(vertical));
@@ -59,6 +60,153 @@ final class Scene3dGizmoMath {
     private static Vec rotate(Vec axis,float[] q){
         Vec v=new Vec(q[0],q[1],q[2]),t=v.cross(axis).mul(2);
         return axis.add(t.mul(q[3])).add(v.cross(t));
+    }
+
+    /** Ignore small spacing changes during a pan. Accumulate slow pinches until intentional. */
+    static final class Pinch {
+        private double reference;
+        private boolean zooming;
+        void reset(double distance){reference=distance;zooming=false;}
+        double factor(double distance,double density){
+            if(reference<=12*density||distance<=12*density){reset(distance);return 1;}
+            if(!zooming){
+                double threshold=Math.max(5*density,.025*reference);
+                if(Math.abs(distance-reference)<=threshold)return 1;
+                reference+=Math.copySign(threshold,distance-reference);
+                zooming=true;
+            }
+            double ratio=distance/reference;
+            reference=distance;
+            return ratio;
+        }
+    }
+
+    /** Reuse the primitive triangles used for both the viewport and GLB export. */
+    private static final class Primitive {
+        final Vec[] vertices;
+        final int[] indices;
+        Primitive(Scene3dDocument.Shape shape){
+            Scene3dGltf.Mesh mesh=Scene3dGltf.mesh(shape);
+            vertices=new Vec[mesh.vertices.size()];
+            for(int i=0;i<vertices.length;i++)vertices[i]=vec(mesh.vertices.get(i));
+            indices=new int[mesh.indices.size()];
+            for(int i=0;i<indices.length;i++)indices[i]=mesh.indices.get(i);
+        }
+    }
+    private static final java.util.EnumMap<Scene3dDocument.Shape,Primitive> primitives=
+            new java.util.EnumMap<>(Scene3dDocument.Shape.class);
+    private static Primitive mesh(Scene3dDocument.Item i){
+        return primitives.computeIfAbsent(i.shape,Primitive::new);
+    }
+    private static Vec local(Vec v,float[] inverse,float[] scale){
+        Vec r=rotate(v,inverse);
+        return new Vec(r.x/scale[0],r.y/scale[1],r.z/scale[2]);
+    }
+    static String pick(Scene3dDocument doc,Projection p,Pt touch){
+        Vec ray=p.ray(touch);
+        double forward=ray.dot(p.forward),best=FAR/forward;
+        String selected=null;
+        for(Scene3dDocument.Item item:doc.items){
+            if(!item.visible)continue;
+            float[] inverse=Scene3dGltf.quaternion(item.rotation);
+            inverse[3]=-inverse[3];
+            Vec origin=local(p.eye.sub(vec(item.position)),inverse,item.scale);
+            // Keep the direction unnormalized so distances remain comparable across scales.
+            Vec dir=local(ray,inverse,item.scale);
+            // The unit primitives fit inside a local sphere of squared radius 3/4.
+            double closest=Math.max(0,-origin.dot(dir)/dir.dot(dir));
+            Vec separation=origin.add(dir.mul(closest));
+            if(separation.dot(separation)>.750001)continue;
+            Primitive m=mesh(item);
+            for(int k=0;k<m.indices.length;k+=3){
+                Vec a=m.vertices[m.indices[k]],u=m.vertices[m.indices[k+1]].sub(a),v=m.vertices[m.indices[k+2]].sub(a);
+                Vec h=dir.cross(v);
+                double det=u.dot(h);
+                if(Math.abs(det)<1e-12)continue;
+                Vec s=origin.sub(a);
+                double x=s.dot(h)/det;
+                if(x< -1e-7||x>1.0000001)continue;
+                Vec q=s.cross(u);
+                double y=dir.dot(q)/det;
+                if(y< -1e-7||x+y>1.0000001)continue;
+                double distance=v.dot(q)/det;
+                if(distance*forward>.1&&distance<best){best=distance;selected=item.id;}
+            }
+        }
+        return selected;
+    }
+
+    private static Vec offset(Vec vertex,Scene3dDocument.Item i,float[] rotation){
+        return rotate(new Vec(vertex.x*i.scale[0],vertex.y*i.scale[1],vertex.z*i.scale[2]),rotation);
+    }
+    /** Solve for the distance required by each projected vertex, with a margin for handles. */
+    static void frame(float[] camera,int width,int height,Scene3dDocument.Item item){
+        System.arraycopy(item.position,0,camera,3,3);
+        Projection p=new Projection(camera,Math.max(1,width),Math.max(1,height));
+        double distance=.6;
+        float[] rotation=Scene3dGltf.quaternion(item.rotation);
+        for(Vec vertex:mesh(item).vertices){
+            Vec v=offset(vertex,item,rotation);
+            double fit=Math.max(Math.abs(v.dot(p.right))/p.width,Math.abs(v.dot(p.up))/p.height);
+            distance=Math.max(distance,Math.max(.2,fit*p.focal/.32)-v.dot(p.forward));
+        }
+        camera[2]=(float)Math.min(MAX_DISTANCE,distance);
+    }
+
+    private static double[] extents(Scene3dDocument.Item item){
+        float[] rotation=Scene3dGltf.quaternion(item.rotation);
+        double[] radius=new double[3];
+        for(Vec vertex:mesh(item).vertices){
+            Vec v=offset(vertex,item,rotation);
+            radius[0]=Math.max(radius[0],Math.abs(v.x));
+            radius[1]=Math.max(radius[1],Math.abs(v.y));
+            radius[2]=Math.max(radius[2],Math.abs(v.z));
+        }
+        return radius;
+    }
+    /** Search outward from the camera target or source, trying both sides of every object. */
+    static void place(Scene3dDocument doc,Scene3dDocument.Item item,Scene3dDocument.Item source,
+                      float[] camera,int width,int height){
+        float[] start=source==null?new float[]{camera[3],camera[4],camera[5]}:source.position;
+        int count=doc.items.size();
+        double[][] bounds=new double[count][];
+        for(int j=0;j<count;j++)bounds[j]=extents(doc.items.get(j));
+        double[] radius=extents(item);
+        Projection p=new Projection(camera,Math.max(width,1),Math.max(height,1));
+        double best=Double.POSITIVE_INFINITY;
+        float[] candidate=start.clone();
+        for(int step=-1;step<6*count;step++){
+            System.arraycopy(start,0,candidate,0,3);
+            if(step>=0){
+                int j=step/6,a=(step%6)/2;
+                candidate[a]=(float)(doc.items.get(j).position[a]+(step%2==0?1:-1)*(bounds[j][a]+radius[a]+.15));
+                if(!Scene3dDocument.validValue(0,candidate[a]))continue;
+            }
+            boolean free=true;
+            for(int j=0;j<count&&free;j++){
+                float[] center=doc.items.get(j).position;
+                free=false;
+                for(int a=0;a<3;a++)if(Math.abs(center[a]-candidate[a])>=bounds[j][a]+radius[a]+.01){
+                    free=true;break;
+                }
+            }
+            if(!free)continue;
+            Vec delta=vec(candidate).sub(vec(start));
+            double depth=delta.dot(p.forward);
+            double cost=delta.dot(delta)+4*depth*depth;
+            if(cost<best){
+                best=cost;System.arraycopy(candidate,0,item.position,0,3);
+                if(cost==0)break;
+            }
+        }
+        if(!Double.isFinite(best))System.arraycopy(start,0,item.position,0,3);
+        float[] rotation=Scene3dGltf.quaternion(item.rotation);
+        for(Vec v:mesh(item).vertices){
+            Pt point=p.project(vec(item.position).add(offset(v,item,rotation)));
+            if(point==null||point.x<p.width*.08||point.x>p.width*.92||point.y<p.height*.08||point.y>p.height*.92){
+                frame(camera,width,height,item);break;
+            }
+        }
     }
 
     static final class Geometry {
@@ -163,7 +311,7 @@ final class Scene3dGizmoMath {
             double den=g.axes[axis].dot(ray);
             if(Math.abs(den)<.12)return Double.NaN;
             double t=g.axes[axis].dot(g.pivot.sub(g.projection.eye))/den;
-            if(t<=.1||t>=100)return Double.NaN;
+            if(t<=.1||t>=FAR)return Double.NaN;
             Vec v=g.projection.eye.add(ray.mul(t)).sub(g.pivot);
             if(v.dot(v)<g.length*g.length*.04)return Double.NaN;
             return Math.atan2(v.dot(AXES[(axis+2)%3]),v.dot(AXES[(axis+1)%3]));

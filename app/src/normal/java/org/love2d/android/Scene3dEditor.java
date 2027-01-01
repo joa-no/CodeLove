@@ -31,11 +31,10 @@ final class Scene3dEditor implements AutoCloseable {
     private Scene3dDocument doc;
     private String selected,textureTarget;
     private final ArrayDeque<Revision> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
-    private long revision,nextRevision,savedRevision,pickSerial,pickDeadline;
-    private float pickX,pickY;
+    private long revision,nextRevision,savedRevision;
     private final float[] camera={.65f,.38f,6f,0,.5f,0},view={0,0,1,1};
     private int tool=SELECT;
-    private boolean busy,closed,scheduled,dragging,gestureChanged,pinching,pendingPick;
+    private boolean busy,closed,scheduled,dragging,gestureChanged,pinching;
     private float lastX,lastY,downX,downY;
     private ViewGroup host;
     private LinearLayout page,objectRows,transformBody,materialBody;
@@ -54,26 +53,9 @@ final class Scene3dEditor implements AutoCloseable {
     private void publishState(){
         scheduled=false;
         if(closed)return;
-        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,gizmo==null?"false":gizmo.snapshot(),pickSerial,pickX,pickY);}
+        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,gizmo==null?"false":gizmo.snapshot());}
         catch(IOException|RuntimeException e){android.util.Log.e("CodeLove3D","Cannot update renderer",e);}
     }
-    private final Runnable poll=new Runnable(){
-        @Override public void run(){
-            if(closed||!pendingPick)return;
-            if(SystemClock.uptimeMillis()>pickDeadline){pendingPick=false;return;}
-            try{
-                String result=runtime.result();
-                if(result.startsWith(pickSerial+" ")){
-                    pendingPick=false;
-                    String id=result.substring(result.indexOf(' ')+1);
-                    select(doc.find(id)==null?null:id);
-                    return;
-                }
-            }catch(IOException ignored){}
-            handler.postDelayed(this,80);
-        }
-    };
-
     Scene3dEditor(GameActivity activity,Intent intent)throws IOException{
         this.activity=activity;locale=CodeLoveLocale.wrap(activity);
         file=new Scene3dFile(activity,intent);doc=file.document;
@@ -83,7 +65,7 @@ final class Scene3dEditor implements AutoCloseable {
         }
         if(!doc.items.isEmpty())selected=doc.items.get(0).id;
         runtime=new Scene3dRuntime(activity);
-        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,"false",0,0,0);}
+        try{runtime.state(doc,selected,view,camera,COLOR_FOLDER,COLOR_OUTER,tool,"false");}
         catch(IOException|RuntimeException e){runtime.close();throw e;}
     }
     private String l(int id,Object...args){return locale.getString(id,args);}
@@ -233,7 +215,6 @@ final class Scene3dEditor implements AutoCloseable {
             switch(action){
                 case MotionEvent.ACTION_MOVE:
                     if(!dragging&&Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)){
-                        pendingPick=false;
                         initial=values(target,group)[axis];dragging=true;
                         v.getParent().requestDisallowInterceptTouchEvent(true);
                     }
@@ -281,9 +262,9 @@ final class Scene3dEditor implements AutoCloseable {
     }
     private Scene3dDocument.Item item(){return doc.find(selected);}
     private void select(String id){
-        if(closed||busy)return;selected=id;pendingPick=false;refresh();
+        if(closed||busy)return;selected=id;refresh();
     }
-    private void setTool(int value){pendingPick=false;tool=value;refresh();}
+    private void setTool(int value){tool=value;refresh();}
     private void refresh(){
         if(closed||page==null)return;
         title.setText(file.path.getName()+(revision!=savedRevision?" •":""));
@@ -330,7 +311,6 @@ final class Scene3dEditor implements AutoCloseable {
     private void editTransform(int group,int axis,String label){
         Scene3dDocument.Item target=item();
         if(target==null||busy||closed)return;
-        pendingPick=false;
         LinearLayout body=box(true);
         body.setPadding(dp(12),dp(4),dp(12),dp(12));
         body.setBackground(CodeLoveModal.background(activity,COLOR_PANEL,14,true));
@@ -421,9 +401,7 @@ final class Scene3dEditor implements AutoCloseable {
             tile.setOnClickListener(v->{
                 dialog.dismiss();beginChange();
                 Scene3dDocument.Item item=new Scene3dDocument.Item(shape,shapeName(shape)+" "+(doc.items.size()+1));
-                item.position[1]=shape==Scene3dDocument.Shape.PLANE?0:.5f;
-                Scene3dDocument.Item old=item();
-                if(old!=null)item.position[0]=clamp(old.position[0]+1.2f,-1000,1000);
+                Scene3dGizmoMath.place(doc,item,null,camera,viewport.getWidth(),viewport.getHeight());
                 doc.items.add(item);selected=item.id;refresh();
             });
             LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-1,1);
@@ -437,7 +415,9 @@ final class Scene3dEditor implements AutoCloseable {
         b.addView(action(l(R.string.s3_duplicate),()->{dialog.dismiss();if(doc.items.size()>=Scene3dDocument.MAX_OBJECTS){notice(l(R.string.s3_limit));return;}
             beginChange();Scene3dDocument.Item n=new Scene3dDocument.Item(i.shape,i.name+" 2");
             if(n.name.length()>80)n.name=n.name.substring(0,80);
-            n.position=i.position.clone();n.position[0]+=1.1f;n.rotation=i.rotation.clone();n.scale=i.scale.clone();n.color=i.color;n.visible=i.visible;n.texture=i.texture;n.textureName=i.textureName;doc.items.add(n);selected=n.id;refresh();}),new LinearLayout.LayoutParams(-1,dp(42)));
+            n.rotation=i.rotation.clone();n.scale=i.scale.clone();n.color=i.color;n.visible=i.visible;n.texture=i.texture;n.textureName=i.textureName;
+            Scene3dGizmoMath.place(doc,n,i,camera,viewport.getWidth(),viewport.getHeight());
+            doc.items.add(n);selected=n.id;refresh();}),new LinearLayout.LayoutParams(-1,dp(42)));
         b.addView(action(l(R.string.cl_delete),()->{dialog.dismiss();deleteSelected();}),new LinearLayout.LayoutParams(-1,dp(42)));
     }
     private void deleteSelected(){Scene3dDocument.Item i=item();if(i==null)return;beginChange();doc.items.remove(i);selected=doc.items.isEmpty()?null:doc.items.get(Math.max(0,doc.items.size()-1)).id;refresh();}
@@ -521,7 +501,7 @@ final class Scene3dEditor implements AutoCloseable {
     }
     private void frameSelection(){
         Scene3dDocument.Item i=item();if(i==null){camera[3]=0;camera[4]=.5f;camera[5]=0;camera[2]=6;}
-        else{camera[3]=i.position[0];camera[4]=i.position[1];camera[5]=i.position[2];camera[2]=clamp(Math.max(i.scale[0],Math.max(i.scale[1],i.scale[2]))*4,2,70);}
+        else Scene3dGizmoMath.frame(camera,viewport.getWidth(),viewport.getHeight(),i);
         schedule();
     }
     private static float clamp(float v,float min,float max){return Math.max(min,Math.min(max,v));}
@@ -537,15 +517,16 @@ final class Scene3dEditor implements AutoCloseable {
     private void releaseAxis(){
         if(axisDrag!=null){axisDrag=null;dragTarget=null;gizmo.release();schedule();}
     }
+    private final Scene3dGizmoMath.Pinch pinch=new Scene3dGizmoMath.Pinch();
     private float centerX,centerY,span;
     private void twoFingerMotion(View view,MotionEvent event){
         float x=(event.getX(0)+event.getX(1))*.5f,y=(event.getY(0)+event.getY(1))*.5f;
         float distance=(float)Math.hypot(event.getX(1)-event.getX(0),event.getY(1)-event.getY(0));
         if(span>=0){
-            double zoom=span>dp(12)&&distance>dp(12)?distance/span:1;
+            double zoom=pinch.factor(distance,view.getResources().getDisplayMetrics().density);
             Scene3dGizmoMath.navigate(camera,view.getWidth(),view.getHeight(),centerX,centerY,x,y,zoom);
             schedule();
-        }
+        }else pinch.reset(distance);
         centerX=x;centerY=y;span=distance;
     }
     private void installGestures(Scene3dGizmoView view){
@@ -553,7 +534,7 @@ final class Scene3dEditor implements AutoCloseable {
             if(busy||closed)return true;
             float x=event.getX(),y=event.getY();
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
-                pendingPick=false;handler.removeCallbacks(poll);releaseAxis();
+                releaseAxis();
                 dragging=false;gestureChanged=false;pinching=false;
                 lastX=downX=x;lastY=downY=y;
                 axisDrag=view.start(x,y);dragTarget=axisDrag==null?null:selected;
@@ -602,9 +583,8 @@ final class Scene3dEditor implements AutoCloseable {
                     }lastX=x;lastY=y;return true;
                 case MotionEvent.ACTION_UP:
                     if(!dragging&&!pinching&&axisDrag==null&&tool<=SCALE){
-                        pickSerial++;pickX=clamp(x/v.getWidth(),0,1);pickY=clamp(y/v.getHeight(),0,1);
-                        pendingPick=true;pickDeadline=SystemClock.uptimeMillis()+1800;schedule();
-                        handler.removeCallbacks(poll);handler.postDelayed(poll,80);
+                        Scene3dGizmoMath.Projection projection=new Scene3dGizmoMath.Projection(camera,v.getWidth(),v.getHeight());
+                        select(Scene3dGizmoMath.pick(doc,projection,new Scene3dGizmoMath.Pt(x,y)));
                     }
                     releaseAxis();if(gestureChanged)refresh();return true;
                 case MotionEvent.ACTION_CANCEL:

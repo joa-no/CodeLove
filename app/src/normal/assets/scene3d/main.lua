@@ -8,7 +8,7 @@ local root, scene = menori.Node(), menori.Scene()
 local nodes, templates, textures = {}, {}, {}
 local canvas, camera, environment, state, last, grid
 local source = love.filesystem.getSource()
-local elapsed, lastPick = 1, 0
+local elapsed = 1
 local vx,vy,vw,vh = 0,0,1,1
 
 local lit = [[
@@ -76,7 +76,7 @@ local function layout()
     if not canvas or canvas:getWidth()~=cw or canvas:getHeight()~=ch then
         if canvas then canvas:release() end
         canvas=g.newCanvas(cw,ch)
-        camera=menori.PerspectiveCamera(48,cw/ch,.1,100)
+        camera=menori.PerspectiveCamera(48,cw/ch,.1,1000)
         environment=menori.Environment(camera)
     end
     local c=state and state.camera or {.65,.38,6,0,.5,0}
@@ -114,35 +114,6 @@ local function updateState()
         if ok and type(s)=="table" then apply(s);last=raw end
     end
 end
-local function intersect(ray,bound)
-    local near,far=0,math.huge
-    for _,k in ipairs({"x","y","z"}) do
-        local o,d,min,max=ray.origin[k],ray.direction[k],bound.min[k],bound.max[k]
-        if math.abs(d)<1e-7 then
-            if o<min or o>max then return nil end
-        else
-            local a,b=(min-o)/d,(max-o)/d;if a>b then a,b=b,a end
-            near,far=math.max(near,a),math.min(far,b)
-            if near>far then return nil end
-        end
-    end
-    return near
-end
-local function pick()
-    if not state or state.pick<=lastPick then return end
-    lastPick=state.pick
-    local w,h=canvas:getDimensions()
-    local ray=camera:screen_point_to_ray(state.pickX*w,state.pickY*h,{0,0,w,h})
-    local best,id=math.huge,""
-    for key,node in pairs(nodes) do
-        if node.render_flag then
-            local d=intersect(ray,node:calculate_aabb())
-            if d and d<best then best,id=d,key end
-        end
-    end
-    local f=io.open(source.."/pick.tmp","wb")
-    if f then f:write(tostring(lastPick).." "..id);f:close();os.rename(source.."/pick.tmp",source.."/pick.txt") end
-end
 function love.load()
     grid=model("PLANE",gridCode)
     grid:set_scale(40,1,40);grid:set_position(0,-.005,0)
@@ -158,7 +129,6 @@ function love.update(dt)
     elapsed=elapsed+dt
     if elapsed>=1/60 then elapsed=0;updateState() end
     scene:update_nodes(root,environment)
-    pick()
 end
 local function project(x,y,z)
     local w,h=canvas:getDimensions()

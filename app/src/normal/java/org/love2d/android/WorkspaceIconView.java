@@ -89,12 +89,16 @@ final class WorkspaceIconView extends View {
                 path.moveTo(3,7); path.lineTo(12,12); path.lineTo(21,7); path.moveTo(12,12); path.lineTo(12,22);
                 break;
             case S3_SPHERE:
-                path.addCircle(12,12,9,Path.Direction.CW); break;
+                path.addCircle(12,12,9,Path.Direction.CW);
+                path.addOval(8,3,16,21,Path.Direction.CW);
+                path.moveTo(3,12);path.cubicTo(6,16,18,16,21,12);break;
             case S3_CYLINDER:
                 path.addOval(4,3,20,9,Path.Direction.CW);
                 path.moveTo(4,6);path.lineTo(4,18);path.cubicTo(4,22,20,22,20,18);path.lineTo(20,6);break;
             case S3_PLANE:
-                path.moveTo(12,5);path.lineTo(22,12);path.lineTo(12,19);path.lineTo(2,12);path.close();break;
+                path.moveTo(12,5);path.lineTo(22,12);path.lineTo(12,19);path.lineTo(2,12);path.close();
+                path.moveTo(7,8.5f);path.lineTo(17,15.5f);
+                path.moveTo(17,8.5f);path.lineTo(7,15.5f);break;
             case S3_SELECT:
                 path.moveTo(5,3);path.lineTo(20,15);path.lineTo(13,16);path.lineTo(10,22);path.close();break;
             case S3_MOVE:

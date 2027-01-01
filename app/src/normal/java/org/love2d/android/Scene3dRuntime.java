@@ -65,7 +65,7 @@ final class Scene3dRuntime implements AutoCloseable {
         textures.put(bytes,name);return name;
     }
     void state(Scene3dDocument doc,String selected,float[] view,float[] camera,int accent,int background,
-               int tool,String handles,long pick,float pickX,float pickY)throws IOException{
+               int tool,String handles)throws IOException{
         StringJoiner list=new StringJoiner(",","[","]");
         for(Scene3dDocument.Item i:doc.items){
             list.add("{\"id\":"+Scene3dGltf.quote(i.id)+",\"shape\":"+Scene3dGltf.quote(i.shape.name())+
@@ -77,14 +77,10 @@ final class Scene3dRuntime implements AutoCloseable {
                 ",\"view\":"+Scene3dGltf.array(view)+",\"camera\":"+Scene3dGltf.array(camera)+
                 ",\"accent\":"+Scene3dGltf.array(Scene3dGltf.rgba(accent))+
                 ",\"background\":"+Scene3dGltf.array(Scene3dGltf.rgba(background))+
-                ",\"handles\":"+handles+",\"tool\":"+tool+",\"pick\":"+pick+",\"pickX\":"+pickX+",\"pickY\":"+pickY+"}";
+                ",\"handles\":"+handles+",\"tool\":"+tool+"}";
         Path tmp=new File(project,"state.tmp").toPath(),dest=new File(project,"state.json").toPath();
         Files.write(tmp,json.getBytes(StandardCharsets.UTF_8));
         Files.move(tmp,dest,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-    }
-    String result()throws IOException{
-        File p=new File(project,"pick.txt");
-        return p.isFile()&&p.length()<128?new String(Files.readAllBytes(p.toPath()),StandardCharsets.UTF_8):"";
     }
     @Override public void close(){
         if(lease!=null)lease.close();
