@@ -23,7 +23,25 @@ public final class Scene3dCheck {
         int bin=b.getInt();check(bin%4==0&&b.getInt()==0x004e4942&&b.remaining()==bin);
         return new String(json,StandardCharsets.UTF_8);
     }
-    private static void near(double actual,double expected){if(Math.abs(actual-expected)>.0005)throw new AssertionError(actual+" != "+expected);}
+    private static void near(double actual,double expected){if(!Double.isFinite(actual)||Math.abs(actual-expected)>.0005)throw new AssertionError(actual+" != "+expected);}
+    private static void checkNavigation(){
+        for(float pitch:new float[]{-.95f,0,.65f}){
+            float[] camera={.8f,pitch,6,0,.5f,0};
+            Vec center=new Vec(0,.5,0);
+            navigate(camera,1000,600,500,300,620,260,1);
+            Pt moved=new Projection(camera,1000,600).project(center);
+            near(moved.x(),620);near(moved.y(),260);near(camera[2],6);
+            navigate(camera,1000,600,620,260,680,330,2);
+            moved=new Projection(camera,1000,600).project(center);
+            near(moved.x(),680);near(moved.y(),330);near(camera[2],3);
+            navigate(camera,1000,600,680,330,500,300,.5);
+            near(camera[3],0);near(camera[4],.5);near(camera[5],0);
+            navigate(camera,1000,600,500,300,500,300,200);
+            near(camera[2],.6);
+            navigate(camera,1000,600,500,300,500,300,.001);
+            near(camera[2],70);
+        }
+    }
     private static void checkGizmos(){
         Scene3dDocument.Item i=new Scene3dDocument.Item(Scene3dDocument.Shape.BOX,"Gizmo");
         i.position[1]=.5f;
@@ -80,6 +98,7 @@ public final class Scene3dCheck {
         near(after[2],c*initial[2]+s*initial[3]);near(after[3],c*initial[3]-s*initial[2]);
     }
     public static void main(String[] args)throws Exception{
+        checkNavigation();
         checkGizmos();
         // Touch scrub increments and document bounds match manual numeric entry.
         near(Scene3dDocument.scrubValue(0,.5f,25),.75);

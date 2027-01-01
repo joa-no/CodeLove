@@ -35,7 +35,7 @@ final class Scene3dEditor implements AutoCloseable {
     private float pickX,pickY;
     private final float[] camera={.65f,.38f,6f,0,.5f,0},view={0,0,1,1};
     private int tool=SELECT;
-    private boolean busy,closed,refreshing,scheduled,dragging,gestureChanged,pinching,pendingPick;
+    private boolean busy,closed,scheduled,dragging,gestureChanged,pinching,pendingPick;
     private float lastX,lastY,downX,downY;
     private ViewGroup host;
     private LinearLayout page,objectRows,transformBody,materialBody;
@@ -46,7 +46,7 @@ final class Scene3dEditor implements AutoCloseable {
     private ImageView texturePreview;
     private View undoButton,redoButton,saveButton,exportButton;
     private final View[] tools=new View[6];
-    private final EditText[][] fields=new EditText[3][3];
+    private final TextView[][] fields=new TextView[3][3];
     private final Handler handler=new Handler(Looper.getMainLooper());
     private Runnable exit;
     private Bitmap thumbnail;
@@ -192,35 +192,28 @@ final class Scene3dEditor implements AutoCloseable {
                 cell.setBackground(CodeLoveModal.background(activity,COLOR_FIELD,7,true));
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);if(axis>0)p.leftMargin=dp(4);row.addView(cell,p);
                 TextView x=text(new String[]{"X","Y","Z"}[axis],12,true);x.setTextColor(axes[axis]);cell.addView(x);
-                EditText field=new CodeLoveEditText(locale);fields[group][axis]=field;
-                field.setTextSize(13);field.setTextColor(COLOR_TEXT);field.setSingleLine(true);
-                field.setPadding(dp(3),0,0,0);field.setBackgroundColor(Color.TRANSPARENT);
-                field.setGravity(Gravity.CENTER_VERTICAL);
-                field.setSelectAllOnFocus(true);
-                field.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED);
-                field.setImeOptions(EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-                field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
-                field.setContentDescription(l(labels[group])+" "+new String[]{"X","Y","Z"}[axis]);
+                TextView field=text("",13,false);fields[group][axis]=field;
+                field.setPadding(dp(3),0,0,0);
+                String label=l(labels[group])+" "+"XYZ".charAt(axis);
                 cell.addView(field,new LinearLayout.LayoutParams(0,-1,1));
-                field.setOnFocusChangeListener((v,focus)->{if(!focus)commitField(k,a);});
-                field.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_DONE){finishInput();return true;}return false;});
-                // The entire axis cell is a touch target; keep native text selection while typing.
-                View.OnTouchListener scrub=new TransformScrub(k,a,field);
-                cell.setOnTouchListener(scrub);x.setOnTouchListener(scrub);field.setOnTouchListener(scrub);
+                cell.setOnClickListener(v->editTransform(k,a,label));
+                cell.setOnTouchListener(new TransformScrub(k,a,field));
+                cell.setFocusable(true);
+                x.setContentDescription(label);
             }
         }
     }
     /** Horizontal scrub follows the same tap-to-type convention as the Node Editor. */
     private final class TransformScrub implements View.OnTouchListener {
         private final int group,axis;
-        private final EditText field;
+        private final TextView field;
         private final int slop=ViewConfiguration.get(locale).getScaledTouchSlop();
         private View source;
         private Scene3dDocument.Item target;
         private float downX,downY,initial;
-        private boolean dragging,changed,nativeTouch;
+        private boolean dragging,changed;
 
-        TransformScrub(int group,int axis,EditText field){this.group=group;this.axis=axis;this.field=field;}
+        TransformScrub(int group,int axis,TextView field){this.group=group;this.axis=axis;this.field=field;}
         private void release(){
             if(source!=null)source.getParent().requestDisallowInterceptTouchEvent(false);
             source=null;target=null;dragging=changed=false;
@@ -228,17 +221,10 @@ final class Scene3dEditor implements AutoCloseable {
         @Override public boolean onTouch(View v,MotionEvent event){
             int action=event.getActionMasked();
             if(action==MotionEvent.ACTION_DOWN){
-                nativeTouch=false;
                 if(source!=null)release();
                 if(closed||busy||!field.isEnabled()||item()==null)return true;
-                if(v==field&&field.hasFocus()){nativeTouch=true;return false;}
                 source=v;target=item();downX=event.getRawX();downY=event.getRawY();
                 return true;
-            }
-            // A focused text field keeps Android's own cursor and selection gestures.
-            if(nativeTouch){
-                if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)nativeTouch=false;
-                return false;
             }
             if(source==null)return true;
             if(source!=v)return true;
@@ -247,7 +233,7 @@ final class Scene3dEditor implements AutoCloseable {
             switch(action){
                 case MotionEvent.ACTION_MOVE:
                     if(!dragging&&Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)){
-                        finishInput();pendingPick=false;
+                        pendingPick=false;
                         initial=values(target,group)[axis];dragging=true;
                         v.getParent().requestDisallowInterceptTouchEvent(true);
                     }
@@ -264,11 +250,7 @@ final class Scene3dEditor implements AutoCloseable {
                 case MotionEvent.ACTION_UP:
                     boolean tap=!dragging&&Math.abs(dx)<=slop&&Math.abs(dy)<=slop;
                     release();
-                    if(tap){
-                        field.performClick();field.requestFocus();field.selectAll();
-                        InputMethodManager im=(InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                        if(im!=null)im.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
-                    }
+                    if(tap)v.performClick();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_POINTER_DOWN:
@@ -299,12 +281,11 @@ final class Scene3dEditor implements AutoCloseable {
     }
     private Scene3dDocument.Item item(){return doc.find(selected);}
     private void select(String id){
-        if(closed||busy)return;finishInput();selected=id;pendingPick=false;refresh();
+        if(closed||busy)return;selected=id;pendingPick=false;refresh();
     }
-    private void setTool(int value){finishInput();pendingPick=false;tool=value;refresh();}
+    private void setTool(int value){pendingPick=false;tool=value;refresh();}
     private void refresh(){
         if(closed||page==null)return;
-        refreshing=true;
         title.setText(file.path.getName()+(revision!=savedRevision?" •":""));
         undoButton.setAlpha(undo.isEmpty()?.4f:1);redoButton.setAlpha(redo.isEmpty()?.4f:1);
         tint(saveButton,revision!=savedRevision);tint(exportButton,false);
@@ -328,8 +309,8 @@ final class Scene3dEditor implements AutoCloseable {
             TextView remove=action(l(R.string.cl_delete),this::deleteSelected);objectRows.addView(remove,new LinearLayout.LayoutParams(-1,dp(34)));
         }
         for(int k=0;k<3;k++)for(int a=0;a<3;a++){
-            EditText f=fields[k][a];f.setEnabled(item!=null&&!busy);
-            if(!f.hasFocus())f.setText(item==null?"":number(values(item,k)[a]));
+            TextView f=fields[k][a];f.setEnabled(item!=null&&!busy);
+            f.setText(item==null?"":number(values(item,k)[a]));
         }
         textureText.setText(item==null||item.texture.length==0?l(R.string.s3_no_texture):item.textureName);
         if(thumbnail!=null){texturePreview.setImageDrawable(null);thumbnail.recycle();thumbnail=null;}
@@ -338,7 +319,7 @@ final class Scene3dEditor implements AutoCloseable {
             thumbnail=BitmapFactory.decodeByteArray(item.texture,0,item.texture.length,o);
             texturePreview.setImageBitmap(thumbnail);
         }else texturePreview.setImageDrawable(null);
-        refreshing=false;schedule();
+        schedule();
     }
     private static int shapeIcon(Scene3dDocument.Shape type){
         return switch(type){case BOX->WorkspaceIconView.S3_BOX;case SPHERE->WorkspaceIconView.S3_SPHERE;
@@ -346,26 +327,55 @@ final class Scene3dEditor implements AutoCloseable {
     }
     private static float[] values(Scene3dDocument.Item i,int k){return k==0?i.position:k==1?i.rotation:i.scale;}
     private static String number(float f){return String.format(Locale.ROOT,"%.2f",f);}
-    private void commitField(int k,int a){
-        if(refreshing||closed||busy)return;
-        Scene3dDocument.Item i=item();if(i==null)return;
-        try{
-            float f=Float.parseFloat(fields[k][a].getText().toString().replace(',','.'));
-            if(!Scene3dDocument.validValue(k,f))throw new NumberFormatException();
-            float previous=values(i,k)[a];
-            // A tap/focus cycle alone must not truncate a transform displayed with two decimals.
-            if(number(previous).contentEquals(fields[k][a].getText()))return;
-            if(previous!=f){beginChange();values(i,k)[a]=f;markTransformChanged();schedule();}
-        }catch(NumberFormatException ex){fields[k][a].setText(number(values(i,k)[a]));}
-    }
-    private void finishInput(){
-        if(page==null)return;
-        View f=activity.getCurrentFocus();
-        if(f instanceof EditText){
-            f.clearFocus();page.requestFocus();
+    private void editTransform(int group,int axis,String label){
+        Scene3dDocument.Item target=item();
+        if(target==null||busy||closed)return;
+        pendingPick=false;
+        LinearLayout body=box(true);
+        body.setPadding(dp(12),dp(4),dp(12),dp(12));
+        body.setBackground(CodeLoveModal.background(activity,COLOR_PANEL,14,true));
+        CodeLoveDialogHeader header=new CodeLoveDialogHeader(locale,label,R.string.cl_cancel,
+                WorkspaceIconView.CHECK,android.R.string.ok,false);
+        body.addView(header);
+        EditText input=new CodeLoveEditText(locale);
+        input.setSingleLine(true);input.setTextSize(17);input.setTextColor(COLOR_TEXT);
+        input.setBackground(CodeLoveModal.background(activity,COLOR_FIELD,8,true));
+        input.setPadding(dp(12),0,dp(12),0);input.setContentDescription(label);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        float initial=values(target,group)[axis];
+        input.setText(new java.math.BigDecimal(Float.toString(initial)).stripTrailingZeros().toPlainString());
+        body.addView(input,new LinearLayout.LayoutParams(-1,dp(46)));
+        Dialog dialog=CodeLoveModal.show(activity,body);
+        header.close.setOnClickListener(v->dialog.dismiss());
+        header.primary.setOnClickListener(v->{
+            if(closed||busy||target!=item()){dialog.dismiss();return;}
+            float value;
+            try{value=Float.parseFloat(input.getText().toString().replace(',','.'));}
+            catch(NumberFormatException invalid){input.setError(l(R.string.cl_node_invalid_number));return;}
+            if(!Scene3dDocument.validValue(group,value)){
+                input.setError(group==2?"0.01 … 100":group==1?"−36000 … 36000":"−1000 … 1000");return;
+            }
+            if(initial!=value){
+                beginChange();values(target,group)[axis]=value;markTransformChanged();
+                updateTransformFields(target,group);schedule();
+            }
+            dialog.dismiss();
+        });
+        input.setOnEditorActionListener((v,id,event)->{
+            if(id!=EditorInfo.IME_ACTION_DONE)return false;
+            header.primary.performClick();return true;
+        });
+        input.requestFocus();input.selectAll();
+        Window window=dialog.getWindow();
+        if(window!=null)window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                |WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        input.post(()->{
+            if(!dialog.isShowing())return;
             InputMethodManager im=(InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if(im!=null)im.hideSoftInputFromWindow(f.getWindowToken(),0);
-        }
+            if(im!=null)im.showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
+        });
     }
     private Revision current(){return new Revision(doc.copy(),revision,selected);}
     private void markTransformChanged(){
@@ -377,7 +387,7 @@ final class Scene3dEditor implements AutoCloseable {
         redo.clear();revision=++nextRevision;
     }
     private void history(boolean forward){
-        finishInput();ArrayDeque<Revision> from=forward?redo:undo,to=forward?undo:redo;if(from.isEmpty())return;
+        ArrayDeque<Revision> from=forward?redo:undo,to=forward?undo:redo;if(from.isEmpty())return;
         to.addLast(current());Revision r=from.removeLast();doc=r.doc;revision=r.number;selected=r.selected;refresh();
     }
     private String shapeName(Scene3dDocument.Shape shape){
@@ -391,17 +401,34 @@ final class Scene3dEditor implements AutoCloseable {
         Dialog dialog=CodeLoveModal.show(activity,scroll);header.close.setOnClickListener(v->dialog.dismiss());return dialog;
     }
     private void addObject(){
-        finishInput();if(doc.items.size()>=Scene3dDocument.MAX_OBJECTS){notice(l(R.string.s3_limit));return;}
+        if(doc.items.size()>=Scene3dDocument.MAX_OBJECTS){notice(l(R.string.s3_limit));return;}
         LinearLayout b=box(true);Dialog dialog=selectDialog(R.string.s3_add,b);
+        LinearLayout row=null;
+        int index=0;
         for(Scene3dDocument.Shape shape:Scene3dDocument.Shape.values()){
-            TextView row=action(shapeName(shape),()->{
+            if(index%2==0){
+                row=box(false);
+                LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(76));
+                line.topMargin=dp(8);b.addView(row,line);
+            }
+            LinearLayout tile=box(true);tile.setGravity(Gravity.CENTER);
+            tile.setBackground(CodeLoveModal.background(activity,COLOR_FIELD,10,true));
+            tile.addView(new WorkspaceIconView(locale,shapeIcon(shape),COLOR_FOLDER),
+                    new LinearLayout.LayoutParams(dp(30),dp(30)));
+            TextView name=text(shapeName(shape),14,true);name.setGravity(Gravity.CENTER);
+            tile.addView(name,new LinearLayout.LayoutParams(-1,dp(26)));
+            tile.setFocusable(true);
+            tile.setOnClickListener(v->{
                 dialog.dismiss();beginChange();
                 Scene3dDocument.Item item=new Scene3dDocument.Item(shape,shapeName(shape)+" "+(doc.items.size()+1));
                 item.position[1]=shape==Scene3dDocument.Shape.PLANE?0:.5f;
-                Scene3dDocument.Item old=item();if(old!=null)item.position[0]=old.position[0]+1.2f;
+                Scene3dDocument.Item old=item();
+                if(old!=null)item.position[0]=clamp(old.position[0]+1.2f,-1000,1000);
                 doc.items.add(item);selected=item.id;refresh();
             });
-            b.addView(row,new LinearLayout.LayoutParams(-1,dp(42)));
+            LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-1,1);
+            if(index++%2==1)cell.leftMargin=dp(8);
+            row.addView(tile,cell);
         }
     }
     private void itemMenu(){
@@ -413,9 +440,9 @@ final class Scene3dEditor implements AutoCloseable {
             n.position=i.position.clone();n.position[0]+=1.1f;n.rotation=i.rotation.clone();n.scale=i.scale.clone();n.color=i.color;n.visible=i.visible;n.texture=i.texture;n.textureName=i.textureName;doc.items.add(n);selected=n.id;refresh();}),new LinearLayout.LayoutParams(-1,dp(42)));
         b.addView(action(l(R.string.cl_delete),()->{dialog.dismiss();deleteSelected();}),new LinearLayout.LayoutParams(-1,dp(42)));
     }
-    private void deleteSelected(){finishInput();Scene3dDocument.Item i=item();if(i==null)return;beginChange();doc.items.remove(i);selected=doc.items.isEmpty()?null:doc.items.get(Math.max(0,doc.items.size()-1)).id;refresh();}
+    private void deleteSelected(){Scene3dDocument.Item i=item();if(i==null)return;beginChange();doc.items.remove(i);selected=doc.items.isEmpty()?null:doc.items.get(Math.max(0,doc.items.size()-1)).id;refresh();}
     private void chooseColor(){
-        Scene3dDocument.Item i=item();if(i==null)return;finishInput();
+        Scene3dDocument.Item i=item();if(i==null)return;
         LinearLayout b=box(true);Dialog dialog=selectDialog(R.string.s3_color,b);
         for(int c:new int[]{0xffffffff,0xffadafbd,0xffa78bfa,0xffdd745c,0xff7fc894,0xff65a8e6,0xffc9a46e}){
             TextView swatch=action(String.format("#%06X",c&0xffffff),()->{dialog.dismiss();beginChange();i.color=c;refresh();});
@@ -423,12 +450,12 @@ final class Scene3dEditor implements AutoCloseable {
         }
     }
     private void chooseTexture(){
-        Scene3dDocument.Item i=item();if(i==null)return;finishInput();textureTarget=i.id;
+        Scene3dDocument.Item i=item();if(i==null)return;textureTarget=i.id;
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("image/*");intent.addCategory(Intent.CATEGORY_OPENABLE);
         try{activity.startActivityForResult(intent,TEXTURE_REQUEST);}catch(RuntimeException e){textureTarget=null;notice(l(R.string.s3_texture_error));}
     }
     private void removeTexture(){
-        Scene3dDocument.Item i=item();if(i==null||i.texture.length==0)return;finishInput();beginChange();i.texture=new byte[0];i.textureName="";refresh();
+        Scene3dDocument.Item i=item();if(i==null||i.texture.length==0)return;beginChange();i.texture=new byte[0];i.textureName="";refresh();
     }
     boolean onActivityResult(int request,int result,Intent intent){
         if(request!=TEXTURE_REQUEST)return false;
@@ -468,14 +495,14 @@ final class Scene3dEditor implements AutoCloseable {
     }
     private void notice(String message){CodeLoveNotice.show(activity,message);}
     private void save(){
-        finishInput();if(busy||revision==savedRevision)return;busy=true;Scene3dDocument snapshot=doc.copy();long saved=revision;
+        if(busy||revision==savedRevision)return;busy=true;Scene3dDocument snapshot=doc.copy();long saved=revision;
         new Thread(()->{
             try{file.save(snapshot);activity.runOnUiThread(()->{if(!closed){busy=false;savedRevision=saved;refresh();notice(l(R.string.s3_saved));}});}
             catch(IOException|RuntimeException e){android.util.Log.w("CodeLove3D","Scene save",e);activity.runOnUiThread(()->{if(!closed){busy=false;refresh();notice(l(R.string.s3_save_error));}});}
         },"CodeLove-SceneSave").start();
     }
     private void export(){
-        finishInput();if(busy)return;
+        if(busy)return;
         LinearLayout b=box(true);Dialog dialog=selectDialog(R.string.s3_export,b);
         b.addView(action(l(R.string.s3_export_scene),()->{dialog.dismiss();export(null);}),new LinearLayout.LayoutParams(-1,dp(42)));
         if(item()!=null)b.addView(action(l(R.string.s3_export_object),()->{dialog.dismiss();export(selected);}),new LinearLayout.LayoutParams(-1,dp(42)));
@@ -488,7 +515,7 @@ final class Scene3dEditor implements AutoCloseable {
         },"CodeLove-SceneExport").start();
     }
     void requestClose(){
-        if(closed||busy)return;finishInput();
+        if(closed||busy)return;
         if(revision==savedRevision){exit.run();return;}
         CodeLoveModal.confirm(activity,l(R.string.s3_editor),l(R.string.s3_discard_warning),l(R.string.cl_node_discard_exit),l(R.string.cl_cancel),exit,()->{});
     }
@@ -503,37 +530,48 @@ final class Scene3dEditor implements AutoCloseable {
 
     private void updateTransformFields(Scene3dDocument.Item item,int group){
         for(int a=0;a<3;a++){
-            EditText f=fields[group][a];String value=number(values(item,group)[a]);
-            if(!f.hasFocus()&&!value.contentEquals(f.getText()))f.setText(value);
+            TextView f=fields[group][a];String value=number(values(item,group)[a]);
+            if(!value.contentEquals(f.getText()))f.setText(value);
         }
     }
     private void releaseAxis(){
         if(axisDrag!=null){axisDrag=null;dragTarget=null;gizmo.release();schedule();}
     }
+    private float centerX,centerY,span;
+    private void twoFingerMotion(View view,MotionEvent event){
+        float x=(event.getX(0)+event.getX(1))*.5f,y=(event.getY(0)+event.getY(1))*.5f;
+        float distance=(float)Math.hypot(event.getX(1)-event.getX(0),event.getY(1)-event.getY(0));
+        if(span>=0){
+            double zoom=span>dp(12)&&distance>dp(12)?distance/span:1;
+            Scene3dGizmoMath.navigate(camera,view.getWidth(),view.getHeight(),centerX,centerY,x,y,zoom);
+            schedule();
+        }
+        centerX=x;centerY=y;span=distance;
+    }
     private void installGestures(Scene3dGizmoView view){
-        ScaleGestureDetector scale=new ScaleGestureDetector(locale,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-            @Override public boolean onScale(ScaleGestureDetector d){
-                pinching=true;releaseAxis();camera[2]=clamp(camera[2]/d.getScaleFactor(),.6f,70);schedule();return true;
-            }
-        });
-        scale.setQuickScaleEnabled(false);
-        scale.setStylusScaleEnabled(false);
         view.setOnTouchListener((v,event)->{
             if(busy||closed)return true;
             float x=event.getX(),y=event.getY();
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
-                finishInput();pendingPick=false;handler.removeCallbacks(poll);releaseAxis();
+                pendingPick=false;handler.removeCallbacks(poll);releaseAxis();
                 dragging=false;gestureChanged=false;pinching=false;
                 lastX=downX=x;lastY=downY=y;
                 axisDrag=view.start(x,y);dragTarget=axisDrag==null?null:selected;
                 if(axisDrag!=null)schedule();
             }
-            scale.onTouchEvent(event);
             switch(event.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:return true;
-                case MotionEvent.ACTION_POINTER_DOWN:pinching=true;releaseAxis();return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    pinching=true;releaseAxis();span=-1;
+                    if(event.getPointerCount()==2)twoFingerMotion(v,event);
+                    return true;
+                case MotionEvent.ACTION_POINTER_UP:
+                    span=-1;return true;
                 case MotionEvent.ACTION_MOVE:
-                    if(event.getPointerCount()>1||pinching){lastX=x;lastY=y;return true;}
+                    if(pinching){
+                        if(event.getPointerCount()==2)twoFingerMotion(v,event);
+                        return true;
+                    }
                     if(!dragging&&Math.hypot(x-downX,y-downY)>dp(4))dragging=true;
                     if(dragging){
                         if(axisDrag!=null){
@@ -554,12 +592,7 @@ final class Scene3dEditor implements AutoCloseable {
                         }else{
                             float dx=(x-lastX)/dp(1),dy=(y-lastY)/dp(1);
                             if(tool==PAN){
-                                Scene3dGizmoMath.Projection p=new Scene3dGizmoMath.Projection(camera,v.getWidth(),v.getHeight());
-                                double speed=camera[2]/p.focal*dp(1);
-                                Scene3dGizmoMath.Vec shift=p.right.mul(-dx*speed).add(p.up.mul(dy*speed));
-                                camera[3]=clamp(camera[3]+(float)shift.x(),-1000,1000);
-                                camera[4]=clamp(camera[4]+(float)shift.y(),-1000,1000);
-                                camera[5]=clamp(camera[5]+(float)shift.z(),-1000,1000);
+                                Scene3dGizmoMath.navigate(camera,v.getWidth(),v.getHeight(),lastX,lastY,x,y,1);
                             }else{
                                 camera[0]=(camera[0]-dx*.009f)%((float)(2*Math.PI));
                                 camera[1]=clamp(camera[1]+dy*.007f,-1.3f,1.3f);

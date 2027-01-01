@@ -146,6 +146,9 @@ end
 function love.load()
     grid=model("PLANE",gridCode)
     grid:set_scale(40,1,40);grid:set_position(0,-.005,0)
+    -- A background guide must never write depth over scene geometry.
+    grid.layer=-1
+    grid.material.depth_test=false
     root:attach(grid)
     grid.material:set("baseColor",{.11,.12,.16,1})
     layout();updateState()

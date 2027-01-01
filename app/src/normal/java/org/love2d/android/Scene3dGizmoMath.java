@@ -42,6 +42,20 @@ final class Scene3dGizmoMath {
         }
         Vec ray(Pt p){return forward.add(right.mul((p.x-width*.5)/focal)).add(up.mul((height*.5-p.y)/focal)).unit();}
     }
+    /** Keep the target-plane point at the previous gesture center under the new center. */
+    static void navigate(float[] camera,int width,int height,double x0,double y0,double x1,double y1,double zoom){
+        if(width<=0||height<=0||!Double.isFinite(zoom)||zoom<=0)return;
+        Projection p=new Projection(camera,width,height);
+        double old=camera[2],next=clamp(old/zoom,.6,70);
+        double horizontal=((x0-width*.5)*old-(x1-width*.5)*next)/p.focal;
+        double vertical=((y1-height*.5)*next-(y0-height*.5)*old)/p.focal;
+        Vec shift=p.right.mul(horizontal).add(p.up.mul(vertical));
+        camera[2]=(float)next;
+        camera[3]=(float)clamp(camera[3]+shift.x,-1000,1000);
+        camera[4]=(float)clamp(camera[4]+shift.y,-1000,1000);
+        camera[5]=(float)clamp(camera[5]+shift.z,-1000,1000);
+    }
+
     private static Vec rotate(Vec axis,float[] q){
         Vec v=new Vec(q[0],q[1],q[2]),t=v.cross(axis).mul(2);
         return axis.add(t.mul(q[3])).add(v.cross(t));
