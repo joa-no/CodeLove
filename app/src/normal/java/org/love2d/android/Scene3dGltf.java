@@ -11,6 +11,26 @@ import java.util.*;
 /** Shared primitive geometry and self-contained GLB 2.0 writer. No runtime dependency. */
 final class Scene3dGltf {
     private Scene3dGltf() {}
+    private static final String ASSET = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"CodeLove\"},";
+
+    /** Recognize the exact GLB header and JSON prefix emitted by this writer. */
+    static boolean isEditorExport(File file) throws IOException {
+        if (!file.isFile()) return false;
+        byte[] prefix = ASSET.getBytes(StandardCharsets.UTF_8);
+        byte[] header = new byte[20 + prefix.length];
+        if (file.length() < header.length) return false;
+        try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
+            in.readFully(header);
+        }
+        ByteBuffer b = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+        if (b.getInt() != 0x46546c67 || b.getInt() != 2 || b.getInt() != file.length()) return false;
+        int jsonSize = b.getInt();
+        if (jsonSize < prefix.length || jsonSize > file.length() - 20 || b.getInt() != 0x4e4f534a)
+            return false;
+        for (byte value : prefix) if (b.get() != value) return false;
+        return true;
+    }
+
     static final class Mesh {
         final ArrayList<float[]> vertices=new ArrayList<>();
         final ArrayList<Integer> indices=new ArrayList<>();
@@ -121,19 +141,30 @@ final class Scene3dGltf {
         String arr(List<String> l){return "["+String.join(",",l)+"]";}
         byte[] finish(){
             pad();StringJoiner roots=new StringJoiner(",","[","]");for(int i=0;i<nodes.size();i++)roots.add(""+i);
-            String json="{\"asset\":{\"version\":\"2.0\",\"generator\":\"CodeLove\"},\"scene\":0,\"scenes\":[{\"nodes\":"+roots+"}],\"nodes\":"+arr(nodes)+
+            String json=ASSET+"\"scene\":0,\"scenes\":[{\"nodes\":"+roots+"}],\"nodes\":"+arr(nodes)+
                     ",\"meshes\":"+arr(meshes)+",\"materials\":"+arr(materials)+",\"accessors\":"+arr(accessors)+",\"bufferViews\":"+arr(views)+",\"buffers\":[{\"byteLength\":"+bin.size()+"}]"+
                     (images.isEmpty()?"":",\"images\":"+arr(images)+",\"textures\":"+arr(textures)+",\"samplers\":[{\"magFilter\":9729,\"minFilter\":9729,\"wrapS\":10497,\"wrapT\":10497}]")+"}";
+            if (nodes.isEmpty()) json=ASSET+"\"scene\":0,\"scenes\":[{}]}";
             byte[] j=json.getBytes(StandardCharsets.UTF_8),data=bin.toByteArray();int jp=(j.length+3)&~3;
-            ByteBuffer out=ByteBuffer.allocate(12+8+jp+8+data.length).order(ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer out=ByteBuffer.allocate(12+8+jp+(data.length==0?0:8+data.length)).order(ByteOrder.LITTLE_ENDIAN);
             out.putInt(0x46546c67).putInt(2).putInt(out.capacity()).putInt(jp).putInt(0x4e4f534a).put(j);while(out.position()<20+jp)out.put((byte)32);
-            out.putInt(data.length).putInt(0x004e4942).put(data);return out.array();
+            if(data.length>0)out.putInt(data.length).putInt(0x004e4942).put(data);
+            return out.array();
         }
     }
     static byte[] export(Scene3dDocument document,String onlyId) throws IOException {
-        document.encode();Writer w=new Writer();for(Scene3dDocument.Item i:document.items)
-            if((onlyId!=null&&onlyId.equals(i.id))||(onlyId==null&&i.visible))w.add(i);
+        document.encode();
+        Writer w=collect(document,onlyId);
         if(w.nodes.isEmpty())throw new IOException("No objects to export");
         return w.finish();
+    }
+    static byte[] preview(byte[] saved) throws IOException {
+        return collect(Scene3dDocument.decode(saved),null).finish();
+    }
+    private static Writer collect(Scene3dDocument document,String onlyId) {
+        Writer w=new Writer();
+        for(Scene3dDocument.Item i:document.items)
+            if((onlyId!=null&&onlyId.equals(i.id))||(onlyId==null&&i.visible))w.add(i);
+        return w;
     }
 }

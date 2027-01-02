@@ -1073,6 +1073,34 @@ final class ProjectStorage implements CodeEditor.Storage {
                 }
             }
         }
+        // Resolve after copying siblings so directory order cannot affect Play.
+        if (isLocal()) {
+            java.util.Set<String> scenes = new java.util.HashSet<>();
+            for (Entry entry : children) {
+                if (entry.directory || !Scene3dFile.isScene(entry.name)) continue;
+                String asset = entry.name.substring(0, entry.name.length() - 5) + ".glb";
+                validateName(asset);
+                if (!scenes.add(asset)) throw new IOException("Duplicate scene asset: " + asset);
+                File out = new File(destination, asset);
+                if (names.contains(asset)) {
+                    if (!Scene3dGltf.isEditorExport(out)) continue;
+                } else {
+                    if (++count[0] > MAX_ENTRIES) throw new IOException("Projeto grande demais.");
+                    names.add(asset);
+                    if (out.isDirectory()) deleteLocal(out);
+                }
+                inspectInterruptedWrite(entry.file);
+                byte[] scene;
+                try (InputStream in = openInputStream(entry)) {
+                    if (in == null) throw new IOException("Cannot read " + entry.name);
+                    scene = readAll(in, Scene3dDocument.MAX_BYTES);
+                }
+                byte[] model = Scene3dGltf.preview(scene);
+                try (OutputStream output = new FileOutputStream(out)) {
+                    output.write(model);
+                }
+            }
+        }
         File[] existing = destination.listFiles();
         if (existing == null) throw new IOException("Nao consegui listar copia temporaria.");
         for (File child : existing) if (!names.contains(child.getName())) {

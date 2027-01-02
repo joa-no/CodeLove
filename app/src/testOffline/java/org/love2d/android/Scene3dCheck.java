@@ -184,6 +184,24 @@ public final class Scene3dCheck {
         check(Arrays.equals(png,reopened.items.get(0).texture));
         String whole=glb(Scene3dGltf.export(reopened,null));
         check(whole.contains("\"baseColorTexture\"")&&whole.contains("\"BOX\"")&&!whole.contains("\"SPHERE\""));
+        check(whole.equals(glb(Scene3dGltf.preview(bytes))));
+        Scene3dDocument moved=reopened.copy();
+        moved.items.get(0).position[0]=4.75f;
+        byte[] updated=Scene3dGltf.preview(moved.encode());
+        check(glb(updated).contains("\"translation\":[4.75,"));
+        java.io.File asset=java.io.File.createTempFile("scene-", ".glb");
+        try {
+            java.nio.file.Files.write(asset.toPath(),updated);
+            check(Scene3dGltf.isEditorExport(asset));
+            updated[21]='X';
+            java.nio.file.Files.write(asset.toPath(),updated);
+            check(!Scene3dGltf.isEditorExport(asset));
+        } finally { java.nio.file.Files.deleteIfExists(asset.toPath()); }
+        for(Scene3dDocument.Item item:moved.items)item.visible=false;
+        byte[] empty=Scene3dGltf.preview(moved.encode());
+        check(empty.length==20+ByteBuffer.wrap(empty).order(ByteOrder.LITTLE_ENDIAN).getInt(12));
+        check(new String(empty,StandardCharsets.UTF_8).contains("\"scenes\":[{}]"));
+        fails(()->Scene3dGltf.preview(Arrays.copyOf(bytes,bytes.length-1)));
         String single=glb(Scene3dGltf.export(reopened,reopened.items.get(1).id));
         check(single.contains("\"SPHERE\"")&&!single.contains("\"BOX\""));
         float[] q=Scene3dGltf.quaternion(new float[]{0,90,0});
